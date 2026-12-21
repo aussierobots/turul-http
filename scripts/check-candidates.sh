@@ -9,9 +9,15 @@ CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
     export TURUL_RT_NATIVE_CANDIDATE="$candidate"
+    # The suites open thousands of connections, so a candidate starts only once the previous one's ports are mostly free.
+    for _ in $(seq 90); do
+        [ "$(netstat -an | grep -c TIME_WAIT)" -lt 2000 ] && break
+        sleep 1
+    done
     cargo test --release \
         -p turul-http --features turul-http/rt-native,turul-http/hyper,turul-http/conformance,turul-rt-native/candidates \
         -p turul-sse --features turul-sse/stream
     cargo test --release -p turul-http-concurrency --no-default-features --features native
     cargo test --release -p turul-http-soak --no-default-features --features native
+    cargo test --release -p turul-http-rpc --no-default-features --features native
 done

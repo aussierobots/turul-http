@@ -9,6 +9,7 @@ members = [
   "examples/http-client",
   "examples/http-graceful-shutdown",
   "benchmarks/concurrency",
+  "benchmarks/rpc",
   "benchmarks/soak",
 ]
 
@@ -56,6 +57,11 @@ thiserror = { version = "2.0", default-features = false }
 
 # JSON for the examples.
 serde_json = { version = "1", default-features = false, features = ["std"] }
+
+# The JSON-RPC layer the benchmarks put on the transport, and the attribute its handler traits are declared with. No
+# library crate depends on either.
+turul-rpc = { version = "0.2.5", default-features = false, features = ["async", "streams"] }
+async-trait = "0.1"
 
 # Tests only.
 # Property tests of the decoder.

@@ -1,0 +1,31 @@
+[package]
+name = "turul-http-rpc"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "JSON-RPC over HTTP and server-sent events: a server, and a load driver that checks every answer"
+publish = false
+
+[features]
+default = ["tokio"]
+tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
+native = ["dep:turul-rt-native", "turul-rt-native/candidates", "turul-http/rt-native"]
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-http = { workspace = true, features = ["hyper"] }
+turul-sse = { workspace = true, features = ["stream"] }
+turul-rpc = { workspace = true }
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+futures-core = { workspace = true }
+http-body = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+turul-rt-native = { workspace = true, optional = true }
+
+[lints]
+workspace = true

@@ -21,6 +21,7 @@ The runtime crates are path dependencies on a sibling checkout: clone turul-rt a
 
 - `examples/`: five HTTP and SSE examples, on tokio by default and on the native backend with `--no-default-features --features native`.
 - `benchmarks/soak`, `benchmarks/concurrency`, `benchmarks/listen-control`: load harnesses and the connection-burst control.
+- [`benchmarks/rpc`](benchmarks/rpc/README.md): JSON-RPC over HTTP and SSE, the transport layer's cost beside turul-rt's direct dispatch.
 - `docs/plans/`: [traceability](docs/plans/adr-traceability.md) and the [connection-burst investigation](docs/plans/connection-burst-investigation.md).
 
 ## License
