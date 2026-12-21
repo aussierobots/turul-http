@@ -84,7 +84,7 @@ Thousands of operations a second, and server CPU µs for each.
 | worker-local-slots | 30.7 / 27 | 157 / 24 | 164 / 23 | 79 / 53 | 35.1 / 120 | 130 / 31 |
 | worker-local-handoff | 30.0 / 24 | 155 / 24 | 166 / 23 | 79 / 54 | 28.3 / 146 | 130 / 31 |
 
-- The `-slots` candidates stream 59% faster than tokio on 31% less CPU. This harness does not show why.
+- The `-slots` streaming figures come from a scheduling fault, not from a faster handover. This harness's producer yields before each frame; under `-slots` a task that yields takes its worker's empty slot back and runs again before the connection task it has just woken, so more frames are queued by the time that task writes. Later exploratory runs at turul-rt `975d7a4`, not in `results/`, counted 13.4 socket writes a stream against 17 for `worker-local` and tokio. With yielding tasks sent to the queue instead (a throwaway patch of turul-rt), `worker-local-slots` writes and costs what `worker-local` does. turul-rt records this as a known issue. With a producer that does not yield between frames, tokio, `worker-local` and `worker-local-slots` all write twice a stream.
 - On the short requests tokio does as much as any server or more, except that `reference` is 3% ahead on `mixed`.
 
 `disconnect` and `cancel` ran at their pace of 391 a second on every server, and every handler and stream task was released. A `disconnect` took a median 2.2 ms (a connection and the first frame); a `cancel` took its 20 ms give-up and about 2 ms more.
@@ -126,7 +126,7 @@ Time Profiler shares of the server's on-CPU samples under closed load with 64 cl
 | Clock reads | 1.3 | 1.3 | 0.9 | 0.9 | 9.0 | 7.7 |
 | System calls | 5.5 | 11.9 | 2.6 | 7.5 | 23 | 42 |
 
-- **A stream's cost is its socket writes.** They are about half of the server's CPU for a stream of sixteen frames, and tokio makes 23 system calls a stream, which fits one write for each frame. JSON and SSE encoding together are about 5%. Whether frames can share a write has not been investigated.
+- **A stream's cost is its socket writes.** They are about half of the server's CPU for a stream of sixteen frames, and tokio makes 23 system calls a stream, which fits one write for each frame. JSON and SSE encoding together are about 5%. Frames that are ready together already share a write; this harness's producer yields before each one, so they are not ready together.
 - The same stream costs 7 to 10 µs when dispatched with no transport, mostly JSON and allocation.
 - On short requests the reactor and wake-ups are a third of tokio's `unary` CPU and 40% of `worker-local`'s. The native servers make two to three times tokio's system calls on `unary` and `concurrent`.
 
