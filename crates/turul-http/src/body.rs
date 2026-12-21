@@ -49,6 +49,7 @@ enum Kind {
         inner: Pin<Box<Body>>,
         stop: Pin<Box<CancelledFuture>>,
     },
+    Coalesce(Box<Coalesce>),
 }
 
 /// What the two ends of a channel body share.
@@ -157,6 +158,33 @@ impl Body {
         }
     }
 
+    /// Joins data frames into one while they keep arriving, so that a host writes them at once. A batch ends once it
+    /// holds `max_bytes`.
+    ///
+    /// The first frame of the body is passed on as it arrives. After that, a frame with nothing ready behind it is held
+    /// while the task yields, so that its producer can add more, until two yields in a row bring nothing: a producer may
+    /// need a turn of its own between frames. When a batch gains nothing by yielding, the batches after it are passed on
+    /// without yielding: one the first time, then twice as many each time, up to 64. No timer is used. Trailers and the
+    /// end follow what is held, and a failure discards it.
+    ///
+    /// Frames that are ready together reach a host as one write without this; it helps only a producer that yields
+    /// between frames it could have had ready.
+    pub fn coalesce(self, max_bytes: usize) -> Self {
+        Self {
+            kind: Kind::Coalesce(Box::new(Coalesce {
+                inner: self,
+                max_bytes,
+                started: false,
+                single: None,
+                joined: BytesMut::new(),
+                after: None,
+                yielded: None,
+                skip: 0,
+                backoff: 0,
+            })),
+        }
+    }
+
     /// Reads the body to its end, failing with `BodyError::TooLarge` as soon as the total passes `limit`.
     pub async fn collect(self, limit: usize) -> Result<Bytes, BodyError> {
         let mut body = std::pin::pin!(self.limited(limit));
@@ -179,6 +207,7 @@ impl Body {
             Kind::Limited { inner, .. }
             | Kind::Heartbeat { inner, .. }
             | Kind::Until { inner, .. } => inner.failure_signal(),
+            Kind::Coalesce(coalesce) => coalesce.inner.failure_signal(),
             _ => None,
         }
     }
@@ -289,6 +318,7 @@ impl http_body::Body for Body {
                 }
                 other => other,
             },
+            Kind::Coalesce(coalesce) => coalesce.poll_frame(cx),
         }
     }
 
@@ -301,6 +331,7 @@ impl http_body::Body for Body {
             Kind::Limited { inner, .. }
             | Kind::Heartbeat { inner, .. }
             | Kind::Until { inner, .. } => inner.is_end_stream(),
+            Kind::Coalesce(coalesce) => coalesce.is_end_stream(),
         }
     }
 
@@ -313,8 +344,148 @@ impl http_body::Body for Body {
             Kind::Channel { .. } => SizeHint::default(),
             Kind::Wrapped(body) => body.size_hint(),
             Kind::Limited { inner, .. } => inner.size_hint(),
-            Kind::Heartbeat { .. } | Kind::Until { .. } => SizeHint::default(),
+            Kind::Heartbeat { .. } | Kind::Until { .. } | Kind::Coalesce(_) => SizeHint::default(),
         }
+    }
+}
+
+/// The yields made for one batch of [`Body::coalesce`].
+struct Yields {
+    /// How much was held at the first of them, and at the latest.
+    first: usize,
+    latest: usize,
+    /// How many in a row have brought nothing.
+    empty: u8,
+}
+
+/// The state of [`Body::coalesce`].
+struct Coalesce {
+    inner: Body,
+    max_bytes: usize,
+    /// Whether the first data frame has been passed on.
+    started: bool,
+    /// The data held, when it is one frame, which is then passed on without a copy.
+    single: Option<Bytes>,
+    /// The data held, when it is several frames.
+    joined: BytesMut,
+    /// What follows the data held: trailers, or the end.
+    after: Option<Option<Item>>,
+    /// What the yields for this batch have brought, once there has been one.
+    yielded: Option<Yields>,
+    /// Batches still to pass on without yielding.
+    skip: u32,
+    /// What `skip` was last set to.
+    backoff: u32,
+}
+
+impl Coalesce {
+    fn held(&self) -> usize {
+        self.single.as_ref().map_or(self.joined.len(), Bytes::len)
+    }
+
+    fn hold(&mut self, data: Bytes) {
+        if self.held() == 0 {
+            self.single = Some(data);
+            return;
+        }
+        if let Some(first) = self.single.take() {
+            self.joined.extend_from_slice(&first);
+        }
+        self.joined.extend_from_slice(&data);
+    }
+
+    /// Passes on what is held, and settles whether yielding for this batch was worth it.
+    fn release(&mut self) -> Poll<Option<Item>> {
+        if let Some(yields) = self.yielded.take() {
+            self.backoff = if self.held() > yields.first {
+                0
+            } else {
+                (self.backoff * 2).clamp(1, 64)
+            };
+            self.skip = self.backoff;
+        }
+        let data = self
+            .single
+            .take()
+            .unwrap_or_else(|| self.joined.split().freeze());
+        Poll::Ready(Some(Ok(Frame::data(data))))
+    }
+
+    /// Passes on `next`, after what is held if anything is.
+    fn then(&mut self, next: Option<Item>) -> Poll<Option<Item>> {
+        if self.held() == 0 {
+            return Poll::Ready(next);
+        }
+        self.after = Some(next);
+        self.release()
+    }
+
+    fn poll_frame(&mut self, cx: &mut Context<'_>) -> Poll<Option<Item>> {
+        if let Some(after) = self.after.take() {
+            return Poll::Ready(after);
+        }
+        loop {
+            match http_body::Body::poll_frame(Pin::new(&mut self.inner), cx) {
+                Poll::Ready(Some(Ok(frame))) => match frame.into_data() {
+                    Ok(data) if !self.started => {
+                        self.started = true;
+                        return Poll::Ready(Some(Ok(Frame::data(data))));
+                    }
+                    Ok(data) => {
+                        self.hold(data);
+                        if self.held() >= self.max_bytes {
+                            return self.release();
+                        }
+                    }
+                    Err(trailers) => return self.then(Some(Ok(trailers))),
+                },
+                Poll::Ready(Some(Err(error))) => {
+                    self.single = None;
+                    self.joined.clear();
+                    return Poll::Ready(Some(Err(error)));
+                }
+                Poll::Ready(None) => return self.then(None),
+                Poll::Pending => {
+                    let held = self.held();
+                    if held == 0 {
+                        return Poll::Pending;
+                    }
+                    if self.skip > 0 {
+                        self.skip -= 1;
+                        return self.release();
+                    }
+                    match &mut self.yielded {
+                        None => {
+                            self.yielded = Some(Yields {
+                                first: held,
+                                latest: held,
+                                empty: 0,
+                            });
+                        }
+                        Some(yields) if held > yields.latest => {
+                            yields.latest = held;
+                            yields.empty = 0;
+                        }
+                        Some(yields) => {
+                            yields.empty += 1;
+                            if yields.empty == 2 {
+                                return self.release();
+                            }
+                        }
+                    }
+                    cx.waker().wake_by_ref();
+                    return Poll::Pending;
+                }
+            }
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.held() == 0
+            && match &self.after {
+                Some(after) => after.is_none(),
+                None => http_body::Body::is_end_stream(&self.inner),
+            }
     }
 }
 

@@ -2,6 +2,9 @@
 
 use std::future::poll_fn;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 
 use turul_http::http::HeaderMap;
@@ -196,6 +199,165 @@ fn heartbeat_counts_silence_from_the_last_frame() {
         assert_eq!(&frame.into_data().unwrap()[..], b":\n\n");
         let waited = handle.now() - quiet;
         assert!(waited >= interval, "a keep-alive after {waited:?}");
+    });
+}
+
+/// Whether a task was woken, for a body polled by hand.
+#[derive(Default)]
+struct Woken(AtomicBool);
+
+impl Wake for Woken {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+/// One poll of `body`: the data it gave, or `None` when it asked to be polled again. A body that is pending without
+/// having woken its task, ended or failed panics here.
+fn poll_data(body: &mut Body) -> Option<Bytes> {
+    let woken = Arc::new(Woken::default());
+    let waker = Waker::from(Arc::clone(&woken));
+    match http_body::Body::poll_frame(Pin::new(body), &mut Context::from_waker(&waker)) {
+        Poll::Ready(Some(Ok(frame))) => Some(frame.into_data().unwrap()),
+        Poll::Pending => {
+            assert!(woken.0.load(Ordering::SeqCst), "nothing will wake the task");
+            None
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn put(sender: &turul_http::BodySender, data: &'static str) {
+    sender
+        .send(Bytes::from_static(data.as_bytes()))
+        .await
+        .unwrap();
+}
+
+#[test]
+fn coalesce_passes_the_first_frame_on_at_once_and_joins_those_behind_it() {
+    run(|_| async {
+        let (sender, body) = Body::channel(8, 64);
+        let mut body = body.coalesce(1024);
+        put(&sender, "a").await;
+        assert_eq!(poll_data(&mut body).as_deref(), Some(&b"a"[..]));
+        put(&sender, "b").await;
+        put(&sender, "c").await;
+        // Both are ready, so they are one frame after two yields that bring nothing more.
+        assert_eq!(poll_data(&mut body), None);
+        assert_eq!(poll_data(&mut body), None);
+        assert_eq!(poll_data(&mut body).as_deref(), Some(&b"bc"[..]));
+    });
+}
+
+#[test]
+fn coalesce_holds_a_frame_for_as_long_as_each_yield_brings_more() {
+    run(|_| async {
+        let (sender, body) = Body::channel(8, 64);
+        let mut body = body.coalesce(1024);
+        put(&sender, "a").await;
+        poll_data(&mut body);
+        for part in ["b", "c", "d"] {
+            put(&sender, part).await;
+            assert_eq!(poll_data(&mut body), None);
+            assert!(!http_body::Body::is_end_stream(&body));
+            // One yield in between that brings nothing does not end the batch.
+            assert_eq!(poll_data(&mut body), None);
+        }
+        assert_eq!(poll_data(&mut body).as_deref(), Some(&b"bcd"[..]));
+    });
+}
+
+#[test]
+fn coalesce_stops_yielding_when_yields_bring_nothing() {
+    run(|_| async {
+        let (sender, body) = Body::channel(8, 64);
+        let mut body = body.coalesce(1024);
+        put(&sender, "a").await;
+        poll_data(&mut body);
+        // The frames that are passed on at once after each fruitless yield: one, then two, then four.
+        for skipped in [1, 2, 4] {
+            put(&sender, "b").await;
+            assert_eq!(poll_data(&mut body), None);
+            assert_eq!(poll_data(&mut body), None);
+            assert_eq!(poll_data(&mut body).as_deref(), Some(&b"b"[..]));
+            for _ in 0..skipped {
+                put(&sender, "c").await;
+                assert_eq!(poll_data(&mut body).as_deref(), Some(&b"c"[..]));
+            }
+        }
+    });
+}
+
+#[test]
+fn coalesce_holds_no_more_than_its_limit_and_one_frame() {
+    run(|_| async {
+        let (sender, body) = Body::channel(8, 4);
+        let mut body = body.coalesce(6);
+        put(&sender, "0123").await;
+        assert_eq!(poll_data(&mut body).as_deref(), Some(&b"0123"[..]));
+        put(&sender, "4567").await;
+        put(&sender, "89ab").await;
+        put(&sender, "cdef").await;
+        assert_eq!(poll_data(&mut body).as_deref(), Some(&b"456789ab"[..]));
+        // What is over the limit stays in the channel, where it holds the producer back.
+        assert_eq!(poll_data(&mut body), None);
+        assert_eq!(poll_data(&mut body), None);
+        assert_eq!(poll_data(&mut body).as_deref(), Some(&b"cdef"[..]));
+    });
+}
+
+#[test]
+fn coalesce_passes_on_what_it_holds_before_the_trailers_and_the_end() {
+    run(|_| async {
+        for trailers in [false, true] {
+            let (sender, body) = Body::channel(8, 64);
+            let mut body = body.coalesce(1024);
+            put(&sender, "a").await;
+            poll_data(&mut body);
+            put(&sender, "b").await;
+            put(&sender, "c").await;
+            if trailers {
+                sender.send_trailers(HeaderMap::new()).await.unwrap();
+            }
+            drop(sender);
+            assert_eq!(poll_data(&mut body).as_deref(), Some(&b"bc"[..]));
+            if trailers {
+                assert!(next(&mut body).await.unwrap().unwrap().is_trailers());
+            }
+            assert!(next(&mut body).await.is_none());
+        }
+    });
+}
+
+#[test]
+fn coalesce_discards_what_it_holds_when_the_producer_fails() {
+    run(|_| async {
+        let (sender, body) = Body::channel(8, 64);
+        let mut body = body.coalesce(1024);
+        let failed = body.failure_signal().expect("the channel's signal");
+        put(&sender, "a").await;
+        poll_data(&mut body);
+        put(&sender, "b").await;
+        assert_eq!(poll_data(&mut body), None);
+        sender.fail(BodyError::Disconnected);
+        assert!(failed.is_cancelled());
+        assert!(matches!(next(&mut body).await, Some(Err(_))));
+    });
+}
+
+#[test]
+fn a_dropped_coalesced_body_tells_its_producer() {
+    run(|_| async {
+        let (sender, body) = Body::channel(8, 64);
+        let mut body = body.coalesce(1024);
+        put(&sender, "a").await;
+        poll_data(&mut body);
+        put(&sender, "b").await;
+        assert_eq!(poll_data(&mut body), None);
+        drop(body);
+        assert!(sender.is_closed());
+        sender.closed().await;
     });
 }
 

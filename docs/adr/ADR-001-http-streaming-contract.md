@@ -97,6 +97,7 @@ Requests and responses are `http::Request<Body>` and `http::Response<Body>`; `tu
 - `BodySender::closed()` completes when the consumer drops the body (the client went away, or the host stopped reading); `send` then fails with `Disconnected`. A producer that watches it stops work at once.
 - `Body::collect(limit)` reads a body to the end and fails with `BodyError::TooLarge` as soon as the running total passes `limit`, without buffering the rest. `Body::limited(limit)` applies the same cut to a streamed body.
 - Trailers pass through as frames.
+- `Body::coalesce(max_bytes)` is opt-in, and nothing in the server, the client or `EventStream` calls it. It passes the first frame on as it arrives, then joins frames while yielding the task brings more, using no timer. Back-pressure, `failure_signal`, the order of data, trailers and end, and what a failure discards are as without it. Frames that are ready together already share a write, so it helps only a producer that yields between frames; whether a host should use it is open.
 - The error type is `BodyError` (thiserror): `TooLarge`, `Disconnected`, `ProducerPanicked` (the task producing the body panicked), `Source` (the wrapped body's error, boxed, `Send + Sync`). A producer's failure is never read as the end of the body, however it races a poll.
 
 ### D4. `Handler` and `RequestContext`
@@ -288,3 +289,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-20 | A producer that panics fails its body (`BodyError::ProducerPanicked`), closing the correctness issue recorded above (D5). |
 | 2026-12-20 | Independent review: `Server::failed` and `shutdown` read the accept result once (D7); a closing response is read whole (D9); a producer's failure racing a poll is not read as the end (D3); the pool prunes every authority on release and removes empty ones (D9, known gaps); D3 states the channel signature and `ProducerPanicked`; the decoder's memory bound is stated (D10). |
 | 2026-12-21 | Moved from turul-rt at `adb72e0`: its ADR-003, renumbered ADR-001 here with decisions D1 to D11 unchanged, plus the HTTP contract section of its ADR-001 as "Ownership and rules". References to other ADRs now name turul-rt. |
+| 2026-12-22 | D3: `Body::coalesce` added as an opt-in experiment. |
