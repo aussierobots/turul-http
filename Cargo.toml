@@ -47,6 +47,7 @@ hyper = { version = "1", default-features = false, features = ["http1", "server"
 sync_wrapper = { version = "1", default-features = false, features = ["futures"] }
 # The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
 futures-io = { version = "0.3", default-features = false, features = ["std"] }
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 # Polls a channel receiver as a stream, for streaming bodies.
 futures-core = { version = "0.3", default-features = false, features = ["std"] }
 # Channels and notifications that depend on no runtime.

@@ -963,7 +963,9 @@ version = "0.0.1"
 dependencies = [
  "async-trait",
  "futures-core",
+ "futures-io",
  "http-body",
+ "rustix",
  "serde_json",
  "thiserror",
  "turul-http",

@@ -23,6 +23,8 @@ async-trait = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 futures-core = { workspace = true }
+futures-io = { workspace = true }
+rustix = { workspace = true }
 http-body = { workspace = true }
 turul-rt-tokio = { workspace = true, optional = true }
 turul-rt-native = { workspace = true, optional = true }

@@ -1,15 +1,21 @@
-//! `serve WORKERS` serves on a loopback port until its input has a line or ends, and prints `listening ADDR`.
+//! `serve WORKERS` serves on a loopback port until its input has a line or ends, and prints `listening ADDR`; when it
+//! stops it prints the requests it served and, for a native candidate that counts them, the wake-ups it issued.
 //!
 //! `load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` runs ACTIVE clients against a server in another process,
 //! possibly on another backend; with RATE, that many operations a second arrive on a schedule, and latency counts from
 //! each arrival. `direct WORKLOAD SECONDS ACTIVE [WORKERS]` runs the same clients against the dispatchers in this
 //! process, on as many workers as a server has (4 by default). Each prints one tab-separated line and then fails if the
 //! run does not verify. The first second is not measured. The workloads are `unary`, `concurrent`, `notify`, `batch`,
-//! `stream`, `disconnect`, `cancel` and `mixed`; `direct` has no `disconnect` or `cancel`.
+//! `stream`, `disconnect`, `cancel`, `mixed` and `ticks`; `direct` has no `disconnect`, `cancel` or `ticks`.
+//!
+//! A line's `cpu_us_per_op` is the CPU time of the serving process over the measured window divided by the operations it
+//! finished in that window; dispatched directly, that process is also the load's. Times in microseconds that a workload
+//! does not have are `-`.
 
 use std::io::Write;
 use std::time::Duration;
 
+use turul_http_rpc::meter::Usage;
 use turul_http_rpc::{BACKEND, Runtime, Target, Workload, drive, percentile, start};
 use turul_rt::CancellationToken;
 
@@ -21,7 +27,7 @@ fn serve(workers: usize) -> Result<(), Failed> {
     let runtime = Runtime::multi_thread(workers)?;
     let handle = runtime.handle();
     runtime.block_on(async {
-        let server = start(&handle).await?;
+        let (server, meter) = start(&handle).await?;
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         let stop = CancellationToken::new();
@@ -36,8 +42,26 @@ fn serve(workers: usize) -> Result<(), Failed> {
         drop(reader);
         stop.cancelled().await;
         server.shutdown(Duration::from_secs(5)).await;
+        #[cfg(feature = "native")]
+        let wake_ups = runtime.wake_ups();
+        #[cfg(not(feature = "native"))]
+        let wake_ups: Option<usize> = None;
+        println!(
+            "served={}\twake_ups={}",
+            meter.sample().served,
+            wake_ups.map_or_else(|| "-".to_owned(), |wakes| wakes.to_string())
+        );
         Ok::<_, Failed>(())
     })
+}
+
+/// The latency at `fraction` of `sorted`, or `-` if the workload has none.
+fn at(sorted: &[u64], fraction: f64) -> String {
+    if sorted.is_empty() {
+        "-".to_owned()
+    } else {
+        percentile(sorted, fraction).to_string()
+    }
 }
 
 /// Runs `WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` against `target`, prints the line and verifies it.
@@ -77,7 +101,14 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
             .server
             .map_or_else(|| "unknown".to_owned(), |stats| count(stats).to_string())
     };
-    println!(
+    let usage = report.usage.unwrap_or(Usage::default());
+    let seconds = |micros: u64| micros as f64 / 1e6;
+    let per_op = if usage.served == 0 {
+        "-".to_owned()
+    } else {
+        format!("{:.2}", usage.cpu_us as f64 / usage.served as f64)
+    };
+    print!(
         "client={BACKEND}\ttransport={transport}\tworkload={name}\tload={}\toffered_per_s={}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tfailures={}\tlive_after={}\tentered={}\treleased={}\tnotified={}",
         match offered {
             Some(_) => "offered",
@@ -97,6 +128,29 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         server(|stats| stats.entered),
         server(|stats| stats.released),
         server(|stats| stats.notified),
+    );
+    print!(
+        "\twindow_s={:.3}\twindow_ops={}\twindow_cpu_s={:.3}\tcpu_us_per_op={per_op}\twrites={}\twritten={}\treads={}\tpending={}\tconnection_moves={}\tproducer_moves={}",
+        seconds(usage.at_us),
+        usage.served,
+        seconds(usage.cpu_us),
+        usage.writes,
+        usage.written,
+        usage.reads,
+        usage.pending,
+        usage.connection_moves,
+        usage.producer_moves,
+    );
+    println!(
+        "\tfirst_p50_us={}\tfirst_p99_us={}\tgap_p50_us={}\tgap_p99_us={}\tdelivery_p50_us={}\tdelivery_p99_us={}\trelease_p50_us={}\trelease_p99_us={}",
+        at(&report.first_micros, 0.5),
+        at(&report.first_micros, 0.99),
+        at(&report.gap_micros, 0.5),
+        at(&report.gap_micros, 0.99),
+        at(&report.delivery_micros, 0.5),
+        at(&report.delivery_micros, 0.99),
+        at(&report.release_micros, 0.5),
+        at(&report.release_micros, 0.99),
     );
     std::io::stdout().flush()?;
     Ok(report.verify(workload)?)

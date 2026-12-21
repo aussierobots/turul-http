@@ -19,7 +19,7 @@ use turul_rt_native as backend;
 use turul_rt_tokio as backend;
 
 const RUN: Duration = Duration::from_millis(300);
-const WORKLOADS: [&str; 8] = [
+const WORKLOADS: [&str; 9] = [
     "unary",
     "concurrent",
     "notify",
@@ -28,6 +28,7 @@ const WORKLOADS: [&str; 8] = [
     "disconnect",
     "cancel",
     "mixed",
+    "ticks",
 ];
 
 async fn verified(handle: &RuntimeHandle, target: Target, workload: Workload) {
@@ -42,8 +43,32 @@ async fn verified(handle: &RuntimeHandle, target: Target, workload: Workload) {
     )
     .await;
     assert_eq!(report.verify(workload), Ok(()), "{workload:?} {target:?}");
+    let usage = report.usage.expect("the window's cost");
+    assert!(usage.served > 0 && usage.cpu_us > 0, "{usage:?}");
     if workload == Workload::Stream {
         assert!(report.frames_per_second >= u64::from(FRAMES));
+    }
+    if !matches!(target, Target::Http(_)) {
+        return;
+    }
+    assert!(usage.writes > 0 && usage.reads > 0, "{usage:?}");
+    match workload {
+        Workload::Stream => {
+            assert!(!report.first_micros.is_empty() && !report.gap_micros.is_empty());
+        }
+        Workload::Ticks => {
+            assert_eq!(
+                report.delivery_micros.len(),
+                report.first_micros.len() * FRAMES as usize
+            );
+            // The frames are sent apart, so they are read apart.
+            let gaps = &report.gap_micros;
+            assert!(gaps[gaps.len() / 2] >= 1_000, "{gaps:?}");
+        }
+        Workload::Disconnect | Workload::Cancel => {
+            assert!(!report.release_micros.is_empty());
+        }
+        _ => {}
     }
 }
 
@@ -52,7 +77,7 @@ fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let server = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle).await.expect("a server");
         for name in WORKLOADS {
             let workload = Workload::parse(name).expect("a workload");
             verified(&handle, Target::Http(server.local_addr()), workload).await;
@@ -100,7 +125,7 @@ fn an_offered_load_sends_every_scheduled_arrival() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let server = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle).await.expect("a server");
         let target = Target::Http(server.local_addr());
         let report = drive(
             handle.clone(),
@@ -122,7 +147,7 @@ fn an_offered_load_sends_every_scheduled_arrival() {
 /// Waits until the server's handlers have done what `reached` looks for.
 async fn until(handle: &RuntimeHandle, server: &Server, reached: impl Fn(Stats) -> bool) -> Stats {
     for _ in 0..500 {
-        let now = stats(handle, server.local_addr())
+        let (now, _) = stats(handle, server.local_addr())
             .await
             .expect("the server says");
         if reached(now) {
@@ -153,7 +178,7 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let server = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle).await.expect("a server");
         let client = Client::new(Connector, &handle, ClientConfig::default());
         let cancel = CancellationToken::new();
         let options = SendOptions {
@@ -186,7 +211,7 @@ fn leaving_a_stream_releases_its_producer() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let server = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle).await.expect("a server");
         let client = Client::new(Connector, &handle, ClientConfig::default());
         let options = SendOptions {
             deadline: Some(handle.now() + Duration::from_secs(30)),

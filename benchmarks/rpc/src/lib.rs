@@ -2,7 +2,9 @@
 //! checks every answer.
 //!
 //! `POST /rpc` takes a request, a notification or a batch. `POST /rpc/stream` answers one request with a stream of
-//! frames. `GET /stats` says what the server's handlers have done. A load drives a server over a socket
+//! frames, and `POST /rpc/ticks` with one whose frames come [`TICK`] apart, each stamped with when it was sent.
+//! `GET /stats` says what the server's handlers have done and what the process has spent, and `GET /releases` when each
+//! waiting handler was dropped. A load drives a server over a socket
 //! ([`Target::Http`]) or calls the same dispatchers with no transport ([`Target::Direct`]), with the same bodies, request
 //! ids, checks and number of operations in flight, so the difference between the two is the transport.
 //!
@@ -10,15 +12,17 @@
 //! operations arrive on a fixed schedule whatever the server does, and each latency counts from its scheduled arrival.
 //!
 //! Every operation has request ids of its own. An answer must be, byte for byte, the one expected for those ids, and the
-//! expected answers are checked against the JSON-RPC messages they have to be.
+//! expected answers are checked against the JSON-RPC messages they have to be. A stamped event is compared as a message,
+//! its stamp apart.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::future::{pending, poll_fn};
 use std::hint::black_box;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -47,6 +51,10 @@ use turul_rt_native as backend;
 use turul_rt_tokio as backend;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
+pub mod meter;
+
+use meter::{Home, Listening, Meter, Usage, monotonic_ns};
+
 #[cfg(feature = "native")]
 pub const BACKEND: &str = "native";
 #[cfg(not(feature = "native"))]
@@ -56,6 +64,8 @@ pub use backend::Runtime;
 
 pub const BATCH: usize = 10;
 pub const FRAMES: u32 = 16;
+/// How far apart the frames of a `ticks` stream are sent.
+pub const TICK: Duration = Duration::from_millis(2);
 /// How long a client waits for the answer it is going to give up on: long enough for the request to reach its handler.
 const GIVE_UP: Duration = Duration::from_millis(20);
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
@@ -103,6 +113,9 @@ struct Counters {
     entered: AtomicU64,
     released: AtomicU64,
     notified: AtomicU64,
+    /// The key of each waiting handler that was dropped, and when by [`monotonic_ns`].
+    releases: Mutex<Vec<(i64, u64)>>,
+    meter: Arc<Meter>,
 }
 
 impl Counters {
@@ -128,22 +141,35 @@ impl InFlight {
 impl Drop for InFlight {
     fn drop(&mut self) {
         self.0.live.fetch_sub(1, Ordering::SeqCst);
+        self.0.meter.served.fetch_add(1, Ordering::SeqCst);
     }
 }
 
-/// Held by a handler that waits for what never comes, so it ends only by being dropped.
-struct Waiting(Arc<Counters>);
+/// Held by a handler that waits for what never comes, so it ends only by being dropped. `key` names the operation.
+struct Waiting {
+    counters: Arc<Counters>,
+    key: i64,
+}
 
 impl Waiting {
-    fn new(counters: &Arc<Counters>) -> Self {
+    fn new(counters: &Arc<Counters>, key: i64) -> Self {
         counters.entered.fetch_add(1, Ordering::SeqCst);
-        Self(Arc::clone(counters))
+        Self {
+            counters: Arc::clone(counters),
+            key,
+        }
     }
 }
 
 impl Drop for Waiting {
     fn drop(&mut self) {
-        self.0.released.fetch_add(1, Ordering::SeqCst);
+        let at = monotonic_ns();
+        self.counters
+            .releases
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((self.key, at));
+        self.counters.released.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -174,7 +200,10 @@ impl JsonRpcHandler for Methods {
                 Ok(json!(compute(rounds)))
             }
             "wait" => {
-                let _waiting = Waiting::new(&self.0);
+                let key = serde_json::to_value(params).expect("parameters serialise")["op"]
+                    .as_i64()
+                    .unwrap_or(0);
+                let _waiting = Waiting::new(&self.0, key);
                 Ok(pending().await)
             }
             other => Err(RpcError(other.to_owned())),
@@ -200,12 +229,16 @@ struct Frames {
     sent: u32,
     yielded: bool,
     stalled: Option<Waiting>,
+    home: Home,
+    meter: Arc<Meter>,
 }
 
 impl Stream for Frames {
     type Item = Result<JsonRpcFrame, RpcError>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = &mut *self;
+        this.home.visit(&this.meter.producer_moves);
         if self.stalled.is_some() && self.sent == 1 {
             return Poll::Pending;
         }
@@ -248,11 +281,17 @@ impl StreamingJsonRpcHandler for Streamer {
         _session: Option<SessionContext>,
         id: RequestId,
     ) -> Pin<Box<dyn Stream<Item = Result<JsonRpcFrame, RpcError>> + Send>> {
+        let key = match &id {
+            RequestId::Number(number) => *number,
+            _ => 0,
+        };
         Box::pin(Frames {
             id,
             sent: 0,
             yielded: false,
-            stalled: (method == "stall").then(|| Waiting::new(&self.0)),
+            stalled: (method == "stall").then(|| Waiting::new(&self.0, key)),
+            home: Home::default(),
+            meter: Arc::clone(&self.0.meter),
         })
     }
 }
@@ -339,9 +378,24 @@ async fn handle(
             released,
             notified,
         } = service.counters.read();
+        let usage = service.counters.meter.sample().line();
         return Response::new(Body::from(format!(
-            "{live} {entered} {released} {notified}"
+            "{live} {entered} {released} {notified} {usage}"
         )));
+    }
+    if path == "/releases" {
+        let releases = std::mem::take(
+            &mut *service
+                .counters
+                .releases
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        let mut lines = String::new();
+        for (key, at) in releases {
+            writeln!(lines, "{key} {at}").expect("a string takes it");
+        }
+        return Response::new(Body::from(lines));
     }
     let in_flight = InFlight::new(&service.counters);
     let Ok(body) = request.into_body().collect(1 << 20).await else {
@@ -355,14 +409,24 @@ async fn handle(
             Some(reply) => with_type(Body::from(reply), "application/json"),
             None => refused(StatusCode::ACCEPTED),
         },
-        "/rpc/stream" => {
+        "/rpc/stream" | "/rpc/ticks" => {
+            let ticking = path == "/rpc/ticks";
             let Some(mut frames) = service.frames(body).await else {
                 return refused(StatusCode::BAD_REQUEST);
             };
             let (events, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
             cx.spawn(async move {
                 let _in_flight = in_flight;
-                while let Some(frame) = poll_fn(|cx| frames.as_mut().poll_next(cx)).await {
+                let mut first = true;
+                while let Some(mut frame) = poll_fn(|cx| frames.as_mut().poll_next(cx)).await {
+                    if ticking {
+                        if !first {
+                            let runtime = RuntimeHandle::current();
+                            runtime.sleep_until(runtime.now() + TICK).await;
+                        }
+                        stamp(&mut frame);
+                    }
+                    first = false;
                     let event = Event {
                         data: frame.to_json().to_string(),
                         ..Event::default()
@@ -378,17 +442,32 @@ async fn handle(
     }
 }
 
-/// Serves on an ephemeral loopback port, with no connection cap.
-pub async fn start(runtime: &RuntimeHandle) -> std::io::Result<Server> {
+/// Puts the time of sending in a frame: beside the progress, or in the result.
+fn stamp(frame: &mut JsonRpcFrame) {
+    let at = monotonic_ns();
+    match frame {
+        JsonRpcFrame::Progress { progress, .. } => *progress = json!({ "seq": progress, "at": at }),
+        JsonRpcFrame::FinalResult { result, .. } => result["at"] = json!(at),
+        _ => {}
+    }
+}
+
+/// Serves on an ephemeral loopback port, with no connection cap, and gives the meter the server counts in.
+pub async fn start(runtime: &RuntimeHandle) -> std::io::Result<(Server, Arc<Meter>)> {
     let listener = backend::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let service = Service::new();
+    let meter = Arc::clone(&service.counters.meter);
+    let listener = Listening {
+        inner: listener,
+        meter: Arc::clone(&meter),
+    };
     let handler =
         move |request: Request<Body>, cx: RequestContext| handle(Arc::clone(&service), request, cx);
     let config = Config {
         max_connections: None,
         ..Config::default()
     };
-    Server::bind(listener, handler, config, runtime)
+    Ok((Server::bind(listener, handler, config, runtime)?, meter))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,6 +486,8 @@ pub enum Workload {
     Cancel,
     /// Requests that compute for a short time, one in twenty for a hundred times as long.
     Mixed,
+    /// A stream of sixteen stamped frames sent [`TICK`] apart, for the time a frame takes to arrive.
+    Ticks,
 }
 
 impl Workload {
@@ -420,6 +501,7 @@ impl Workload {
             "disconnect" => Self::Disconnect,
             "cancel" => Self::Cancel,
             "mixed" => Self::Mixed,
+            "ticks" => Self::Ticks,
             _ => return None,
         })
     }
@@ -429,9 +511,14 @@ impl Workload {
         if self == Self::Unary { 1 } else { active }
     }
 
-    /// Whether the clients are held to a rate, so that the operations in a second say nothing about capacity. These
-    /// workloads end by the client leaving, which needs a transport to leave.
+    /// Whether the operations take a set time or are held to a rate, so that their number in a second says nothing about
+    /// capacity. These workloads need a transport.
     pub fn paced(self) -> bool {
+        self.closes() || self == Self::Ticks
+    }
+
+    /// Whether every operation ends by the client leaving, which closes its connection.
+    pub fn closes(self) -> bool {
         matches!(self, Self::Disconnect | Self::Cancel)
     }
 }
@@ -465,11 +552,27 @@ impl Template {
     }
 }
 
+/// What a stream's events are checked against.
+enum Events {
+    /// The data of each event, byte for byte.
+    Exact(Vec<Template>),
+    /// The message of each event, once the time it was sent is taken out of it.
+    Stamped,
+}
+
+impl Events {
+    fn len(&self) -> usize {
+        match self {
+            Self::Exact(frames) => frames.len(),
+            Self::Stamped => FRAMES as usize,
+        }
+    }
+}
+
 enum Answer {
     /// The whole body of the reply, which is empty for a notification.
     Reply(Template),
-    /// The data of each event of a stream.
-    Frames(Vec<Template>),
+    Stream(Events),
     /// None comes, and the client gives up.
     Never,
 }
@@ -543,11 +646,11 @@ async fn script(workload: Workload) -> Script {
         body: Template::new(&request(ID_MARK, method, PARAMS), 1),
         status: StatusCode::OK,
         content_type: Some("text/event-stream"),
-        answer: Answer::Frames(
+        answer: Answer::Stream(Events::Exact(
             (1..=FRAMES)
                 .map(|number| Template::new(&frame(ID_MARK, number).to_string(), 1))
                 .collect(),
-        ),
+        )),
     };
     let usual = match workload {
         Workload::Unary | Workload::Concurrent => {
@@ -570,9 +673,22 @@ async fn script(workload: Workload) -> Script {
         }
         Workload::Stream => streamed("stream"),
         Workload::Disconnect => streamed("stall"),
+        Workload::Ticks => Exchange {
+            path: "/rpc/ticks",
+            answer: Answer::Stream(Events::Stamped),
+            ..streamed("stream")
+        },
         Workload::Cancel => Exchange {
             path: "/rpc",
-            body: Template::new(&request(ID_MARK, "wait", PARAMS), 1),
+            // The handler has no request id, so the parameters name the operation.
+            body: Template::new(
+                &request(
+                    ID_MARK,
+                    "wait",
+                    &format!(r#"{{"op":{},"context":{PARAMS}}}"#, ID_MARK + 1),
+                ),
+                2,
+            ),
             status: StatusCode::OK,
             content_type: None,
             answer: Answer::Never,
@@ -603,8 +719,20 @@ fn chain(error: &HttpError) -> Failure {
     text
 }
 
-/// Sends one exchange with request ids from `id` and checks what comes back. Returns the frames of a stream that were
-/// read.
+/// What one operation showed besides being right.
+#[derive(Default)]
+struct Observed {
+    /// The frames of a stream that were read.
+    frames: u32,
+    /// When each event of a stream arrived.
+    arrivals: Vec<Instant>,
+    /// How long each stamped event was on its way, in microseconds.
+    deliveries: Vec<u64>,
+    /// When the client left, by [`monotonic_ns`], and the key its waiting handler is released under.
+    gave_up: Option<(i64, u64)>,
+}
+
+/// Sends one exchange with request ids from `id` and checks what comes back.
 async fn operate(
     runtime: &RuntimeHandle,
     client: &Client<Connector>,
@@ -612,7 +740,8 @@ async fn operate(
     workload: Workload,
     exchange: &Exchange,
     id: i64,
-) -> Result<u32, Failure> {
+    observed: &mut Observed,
+) -> Result<(), Failure> {
     let message = Request::builder()
         .method(Method::POST)
         .uri(format!("http://{addr}{}", exchange.path))
@@ -625,7 +754,10 @@ async fn operate(
         cancel: None,
     };
     let response = match client.send(message, options).await {
-        Err(HttpError::Timeout) if never => return Ok(0),
+        Err(HttpError::Timeout) if never => {
+            observed.gave_up = Some((id + 1, monotonic_ns()));
+            return Ok(());
+        }
         Err(error) => return Err(chain(&error)),
         Ok(_) if never => return Err("a request that is never answered was answered".to_owned()),
         Ok(response) => response,
@@ -650,8 +782,14 @@ async fn operate(
                     .map_err(|error| error.to_string())?;
                 replied(&bytes, reply, id)
             }
-            Answer::Frames(frames) => {
-                read_events(frames, id, body, workload == Workload::Disconnect).await
+            Answer::Stream(events) => {
+                let leave = workload == Workload::Disconnect;
+                read_events(runtime, events, id, body, leave, observed).await?;
+                // The body is dropped by now, which is the client leaving.
+                if leave {
+                    observed.gave_up = Some((id, monotonic_ns()));
+                }
+                Ok(())
             }
             Answer::Never => Err("no answer was expected".to_owned()),
         }
@@ -663,10 +801,10 @@ async fn operate(
 }
 
 /// Checks a whole reply against the one expected for `id`.
-fn replied(got: &[u8], expected: &Template, id: i64) -> Result<u32, Failure> {
+fn replied(got: &[u8], expected: &Template, id: i64) -> Result<(), Failure> {
     let expected = expected.render(id);
     if got == expected.as_bytes() {
-        Ok(0)
+        Ok(())
     } else {
         Err(format!(
             "the reply to {id} was {} where {expected} was expected",
@@ -675,14 +813,31 @@ fn replied(got: &[u8], expected: &Template, id: i64) -> Result<u32, Failure> {
     }
 }
 
+/// Takes the time of sending out of a stamped message.
+fn unstamp(mut message: Value) -> Option<(u64, Value)> {
+    if let Some(progress) = message.pointer_mut("/_meta/progress") {
+        let at = progress.get("at")?.as_u64()?;
+        *progress = progress.get("seq")?.clone();
+        return Some((at, message));
+    }
+    let at = message
+        .get_mut("result")?
+        .as_object_mut()?
+        .remove("at")?
+        .as_u64()?;
+    Some((at, message))
+}
+
 /// Reads an event stream: each event must be the next frame of the answer to `id`, and nothing else may be on the wire.
 /// With `leave`, stops after the first.
 async fn read_events(
-    frames: &[Template],
+    runtime: &RuntimeHandle,
+    events: &Events,
     id: i64,
     mut body: Body,
     leave: bool,
-) -> Result<u32, Failure> {
+    observed: &mut Observed,
+) -> Result<(), Failure> {
     let mut decoder = Decoder::new();
     let (mut read, mut received, mut expected_bytes) = (0, 0, 0);
     while let Some(frame) = poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)).await
@@ -692,24 +847,48 @@ async fn read_events(
         };
         received += data.len();
         for item in decoder.push(data).map_err(|error| error.to_string())? {
-            let Some(template) = frames.get(read) else {
+            if read == events.len() {
                 return Err(format!("after the last frame came {item:?}"));
+            }
+            observed.arrivals.push(runtime.now());
+            let Item::Event(event) = item else {
+                return Err(format!(
+                    "frame {} of the answer to {id} was {item:?}",
+                    read + 1
+                ));
             };
+            let (data, right) = match events {
+                Events::Exact(frames) => {
+                    let data = frames[read].render(id);
+                    let right = event.data == data;
+                    (data, right)
+                }
+                Events::Stamped => {
+                    let sent = serde_json::from_str(&event.data).ok().and_then(unstamp);
+                    let right = sent.is_some_and(|(at, message)| {
+                        observed
+                            .deliveries
+                            .push(monotonic_ns().saturating_sub(at) / 1_000);
+                        message == frame_of(id, read)
+                    });
+                    (event.data.clone(), right)
+                }
+            };
+            expected_bytes += data.len() + EVENT_FRAMING;
+            read += 1;
             let expected = Event {
-                data: template.render(id),
+                data,
                 ..Event::default()
             };
-            expected_bytes += expected.data.len() + EVENT_FRAMING;
-            read += 1;
-            if item != Item::Event(expected) {
-                return Err(format!("frame {read} of the answer to {id} was {item:?}"));
+            if !right || event != expected {
+                return Err(format!("frame {read} of the answer to {id} was {event:?}"));
             }
         }
         if leave && read > 0 {
             break;
         }
     }
-    let wanted = if leave { 1 } else { frames.len() };
+    let wanted = if leave { 1 } else { events.len() };
     if read != wanted {
         Err(format!(
             "{read} frames were read where {wanted} were expected"
@@ -719,8 +898,14 @@ async fn read_events(
             "{received} bytes came where the frames take {expected_bytes}"
         ))
     } else {
-        Ok(read as u32)
+        observed.frames = read as u32;
+        Ok(())
     }
+}
+
+/// The message of the frame that follows `before` others.
+fn frame_of(id: i64, before: usize) -> Value {
+    frame(id, before as u32 + 1)
 }
 
 /// Lets the runtime run other work once, as a connection's task has before its request arrives.
@@ -738,7 +923,12 @@ async fn reschedule() {
 }
 
 /// Dispatches one exchange with no transport and checks what comes back.
-async fn dispatch(service: &Service, exchange: &Exchange, id: i64) -> Result<u32, Failure> {
+async fn dispatch(
+    service: &Service,
+    exchange: &Exchange,
+    id: i64,
+    observed: &mut Observed,
+) -> Result<(), Failure> {
     reschedule().await;
     let body = exchange.body.render(id);
     match &exchange.answer {
@@ -750,7 +940,7 @@ async fn dispatch(service: &Service, exchange: &Exchange, id: i64) -> Result<u32
                 .unwrap_or_default();
             replied(got.as_bytes(), reply, id)
         }
-        Answer::Frames(frames) => {
+        Answer::Stream(Events::Exact(frames)) => {
             let mut stream = service.frames(&body).await.ok_or("not a request")?;
             let mut read = 0;
             while let Some(frame) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
@@ -764,12 +954,15 @@ async fn dispatch(service: &Service, exchange: &Exchange, id: i64) -> Result<u32
                 read += 1;
             }
             if read == frames.len() {
-                Ok(read as u32)
+                observed.frames = read as u32;
+                Ok(())
             } else {
                 Err(format!("the stream ended after {read} frames"))
             }
         }
-        Answer::Never => Err("a dispatch has no client to give up".to_owned()),
+        Answer::Stream(Events::Stamped) | Answer::Never => {
+            Err("this exchange needs a transport".to_owned())
+        }
     }
 }
 
@@ -804,6 +997,20 @@ pub struct Report {
     /// What the handlers did during the load and, for `live`, what was still being worked on a second after it. `None`
     /// if the server could not say.
     pub server: Option<Stats>,
+    /// What the serving process did and spent between the end of the warm-up and the end of the load's schedule, its
+    /// `at_us` the length of that window. `None` if the server could not say. Dispatched directly, the load's own work
+    /// is in it.
+    pub usage: Option<Usage>,
+    /// For a stream, the time from the start of an operation to its first event, in microseconds, ascending.
+    pub first_micros: Vec<u64>,
+    /// The times between one event of a stream and the next as the client read them.
+    pub gap_micros: Vec<u64>,
+    /// The times stamped events took to arrive.
+    pub delivery_micros: Vec<u64>,
+    /// The times from a client leaving to the drop of the handler that was waiting for it.
+    pub release_micros: Vec<u64>,
+    /// Operations a client left whose handler the server did not report as dropped.
+    pub unreleased: u64,
 }
 
 impl Report {
@@ -819,6 +1026,15 @@ impl Report {
         }
         if self.operations == 0 {
             return Err("nothing was measured".to_owned());
+        }
+        if self.usage.is_none_or(|usage| usage.served == 0) {
+            return Err("what the measured window cost is unknown".to_owned());
+        }
+        if self.unreleased > 0 {
+            return Err(format!(
+                "{} clients left and no release of their handlers was reported",
+                self.unreleased
+            ));
         }
         let server = self.server.ok_or("what the server did is unknown")?;
         if server.live != 0 {
@@ -845,12 +1061,44 @@ impl Report {
     }
 }
 
+#[derive(Default)]
 struct Seen {
     micros: Vec<u64>,
     frames: u64,
     passed: u64,
     failures: u64,
     first_failure: Option<String>,
+    first_micros: Vec<u64>,
+    gap_micros: Vec<u64>,
+    delivery_micros: Vec<u64>,
+    /// The operations this client left: the key, when, and whether after the warm-up.
+    gave_up: Vec<(i64, u64, bool)>,
+}
+
+impl Seen {
+    /// Takes what a passed operation that began at `began` showed.
+    fn take(&mut self, observed: &Observed, began: Instant, measured: bool, now: Instant) {
+        self.passed += 1;
+        if let Some((key, at)) = observed.gave_up {
+            self.gave_up.push((key, at, measured));
+        }
+        if !measured {
+            return;
+        }
+        let micros = |from: Instant, to: Instant| to.saturating_duration_since(from).as_micros();
+        self.micros.push(micros(began, now) as u64);
+        self.frames += u64::from(observed.frames);
+        if let Some(first) = observed.arrivals.first() {
+            self.first_micros.push(micros(began, *first) as u64);
+        }
+        self.gap_micros.extend(
+            observed
+                .arrivals
+                .windows(2)
+                .map(|pair| micros(pair[0], pair[1]) as u64),
+        );
+        self.delivery_micros.extend(&observed.deliveries);
+    }
 }
 
 fn client(runtime: &RuntimeHandle) -> Client<Connector> {
@@ -882,15 +1130,9 @@ async fn client_loop(
 ) -> Seen {
     let client = client(&runtime);
     let end = timing.started + timing.run_for;
-    let mut seen = Seen {
-        micros: Vec::new(),
-        frames: 0,
-        passed: 0,
-        failures: 0,
-        first_failure: None,
-    };
+    let mut seen = Seen::default();
     let mut turn = index;
-    let pace = if script.workload.paced() {
+    let pace = if script.workload.closes() {
         CLOSING_INTERVAL * active
     } else {
         Duration::ZERO
@@ -914,20 +1156,22 @@ async fn client_loop(
             _ => &script.usual,
         };
         let id = (index as i64 + 1) * CLIENT_IDS + (turn * BATCH as u64) as i64;
+        let mut observed = Observed::default();
         let outcome = match &way {
             Way::Http(addr) => {
-                operate(&runtime, &client, *addr, script.workload, exchange, id).await
+                let (workload, observed) = (script.workload, &mut observed);
+                operate(&runtime, &client, *addr, workload, exchange, id, observed).await
             }
-            Way::Direct(service) => dispatch(service, exchange, id).await,
+            Way::Direct(service) => {
+                let outcome = dispatch(service, exchange, id, &mut observed).await;
+                service.counters.meter.served.fetch_add(1, Ordering::SeqCst);
+                outcome
+            }
         };
         match outcome {
-            Ok(frames) => {
-                seen.passed += 1;
-                if began >= timing.started + timing.warm_up {
-                    seen.micros
-                        .push(runtime.now().duration_since(began).as_micros() as u64);
-                    seen.frames += u64::from(frames);
-                }
+            Ok(()) => {
+                let measured = began >= timing.started + timing.warm_up;
+                seen.take(&observed, began, measured, runtime.now());
             }
             Err(failure) => {
                 seen.failures += 1;
@@ -944,10 +1188,10 @@ async fn client_loop(
     seen
 }
 
-/// Asks the server at `addr` what its handlers have done.
-pub async fn stats(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<Stats> {
+/// The body of the server's answer to `GET path`.
+async fn get(runtime: &RuntimeHandle, addr: SocketAddr, path: &str) -> Option<String> {
     let request = Request::builder()
-        .uri(format!("http://{addr}/stats"))
+        .uri(format!("http://{addr}{path}"))
         .body(Body::empty())
         .expect("a request");
     let options = SendOptions {
@@ -955,24 +1199,45 @@ pub async fn stats(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<Stats> {
         cancel: None,
     };
     let response = client(runtime).send(request, options).await.ok()?;
-    let body = response.into_body().collect(128).await.ok()?;
-    let mut numbers = std::str::from_utf8(&body)
-        .ok()?
-        .split(' ')
-        .map(|number| number.parse::<u64>().ok());
-    Some(Stats {
-        live: numbers.next()??,
-        entered: numbers.next()??,
-        released: numbers.next()??,
-        notified: numbers.next()??,
-    })
+    if response.status() != StatusCode::OK {
+        return None;
+    }
+    let body = response.into_body().collect(64 << 20).await.ok()?;
+    String::from_utf8(body.to_vec()).ok()
 }
 
-async fn stats_of(runtime: &RuntimeHandle, way: &Way) -> Option<Stats> {
+/// Asks the server at `addr` what its handlers have done and what its process has spent.
+pub async fn stats(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<(Stats, Usage)> {
+    let answer = get(runtime, addr, "/stats").await?;
+    let mut numbers = answer
+        .split(' ')
+        .map_while(|number| number.parse::<u64>().ok());
+    let stats = Stats {
+        live: numbers.next()?,
+        entered: numbers.next()?,
+        released: numbers.next()?,
+        notified: numbers.next()?,
+    };
+    Some((stats, Usage::parse(&mut numbers)?))
+}
+
+async fn stats_of(runtime: &RuntimeHandle, way: &Way) -> Option<(Stats, Usage)> {
     match way {
         Way::Http(addr) => stats(runtime, *addr).await,
-        Way::Direct(service) => Some(service.counters.read()),
+        Way::Direct(service) => Some((service.counters.read(), service.counters.meter.sample())),
     }
+}
+
+/// When the server dropped each handler that was waiting for a client, by the key of the operation.
+async fn releases(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<HashMap<i64, u64>> {
+    get(runtime, addr, "/releases")
+        .await?
+        .lines()
+        .map(|line| {
+            let (key, at) = line.split_once(' ')?;
+            Some((key.parse().ok()?, at.parse().ok()?))
+        })
+        .collect()
 }
 
 /// Runs `active` clients of `workload` against `target`, each on its own connection if there is one. With `offered`,
@@ -992,7 +1257,7 @@ pub async fn drive(
         Target::Http(addr) => Way::Http(addr),
         Target::Direct => Way::Direct(Service::new()),
     };
-    let before = stats_of(&runtime, &way).await;
+    let before = stats_of(&runtime, &way).await.map(|(stats, _)| stats);
     // A moment ahead, so that every client is waiting when the first arrival is due.
     let timing = Timing {
         started: runtime.now() + Duration::from_millis(10),
@@ -1000,6 +1265,17 @@ pub async fn drive(
         run_for,
         offered,
     };
+    // What the server does and spends is sampled where the measured latencies begin and where the schedule ends.
+    let window = runtime.spawn({
+        let (runtime, way) = (runtime.clone(), way.clone());
+        async move {
+            runtime.sleep_until(timing.started + timing.warm_up).await;
+            let from = stats_of(&runtime, &way).await;
+            runtime.sleep_until(timing.started + timing.run_for).await;
+            let to = stats_of(&runtime, &way).await;
+            from.zip(to).map(|((_, from), (_, to))| to.since(from))
+        }
+    });
     let clients: Vec<_> = (0..active as u64)
         .map(|index| {
             runtime.spawn(client_loop(
@@ -1014,10 +1290,15 @@ pub async fn drive(
         .collect();
     let mut report = Report::default();
     let mut frames = 0;
+    let mut gave_up = Vec::new();
     for client in clients {
         match client.await {
             Ok(seen) => {
                 report.micros.extend(seen.micros);
+                report.first_micros.extend(seen.first_micros);
+                report.gap_micros.extend(seen.gap_micros);
+                report.delivery_micros.extend(seen.delivery_micros);
+                gave_up.extend(seen.gave_up);
                 frames += seen.frames;
                 report.passed += seen.passed;
                 report.failures += seen.failures;
@@ -1030,6 +1311,10 @@ pub async fn drive(
         }
     }
     report.micros.sort_unstable();
+    report.first_micros.sort_unstable();
+    report.gap_micros.sort_unstable();
+    report.delivery_micros.sort_unstable();
+    report.usage = window.await.ok().flatten();
     report.operations = report.micros.len() as u64;
     // A server that falls behind an offered rate answers past the end, and that time counts against it.
     let finished = runtime
@@ -1051,12 +1336,25 @@ pub async fn drive(
         .await;
     report.server = before
         .zip(stats_of(&runtime, &way).await)
-        .map(|(before, after)| Stats {
+        .map(|(before, (after, _))| Stats {
             live: after.live,
             entered: after.entered - before.entered,
             released: after.released - before.released,
             notified: after.notified - before.notified,
         });
+    if let Way::Http(addr) = way
+        && !gave_up.is_empty()
+    {
+        let released = releases(&runtime, addr).await.unwrap_or_default();
+        for (key, left, measured) in gave_up {
+            match released.get(&key) {
+                Some(at) if measured => report.release_micros.push(at.saturating_sub(left) / 1_000),
+                Some(_) => {}
+                None => report.unreleased += 1,
+            }
+        }
+        report.release_micros.sort_unstable();
+    }
     report
 }
 
@@ -1080,16 +1378,55 @@ mod tests {
         (1..=FRAMES).map(|number| data(id, number)).collect()
     }
 
-    /// Whether a stream with `events` on the wire passes as the answer to [`ID`].
-    fn read(events: &[String], leave: bool) -> Result<u32, Failure> {
+    /// Whether a stream with `events` on the wire passes as the answer to [`ID`] of `workload`, and what it showed.
+    fn read_as(workload: Workload, events: &[String], leave: bool) -> Result<Observed, Failure> {
         let runtime = Runtime::multi_thread(1).expect("a runtime");
+        let handle = runtime.handle();
         runtime.block_on(async {
-            let script = script(Workload::Stream).await;
-            let Answer::Frames(frames) = &script.usual.answer else {
+            let script = script(workload).await;
+            let Answer::Stream(expected) = &script.usual.answer else {
                 panic!("a stream is answered with frames");
             };
-            read_events(frames, ID, Body::from(events.concat()), leave).await
+            let mut observed = Observed::default();
+            let body = Body::from(events.concat());
+            read_events(&handle, expected, ID, body, leave, &mut observed).await?;
+            Ok(observed)
         })
+    }
+
+    fn read(events: &[String], leave: bool) -> Result<u32, Failure> {
+        read_as(Workload::Stream, events, leave).map(|observed| observed.frames)
+    }
+
+    #[test]
+    fn a_stamped_stream_must_be_the_same_messages_with_their_times() {
+        let sent = |id, number| {
+            let mut message = frame(id, number);
+            if number == FRAMES {
+                message["result"]["at"] = json!(monotonic_ns());
+            } else {
+                let at = monotonic_ns();
+                message["_meta"]["progress"] = json!({ "seq": number, "at": at });
+            }
+            format!("data: {message}\n\n")
+        };
+        let whole: Vec<String> = (1..=FRAMES).map(|number| sent(ID, number)).collect();
+        let observed = read_as(Workload::Ticks, &whole, false).expect("every frame");
+        assert_eq!(observed.deliveries.len(), FRAMES as usize);
+
+        let mut swapped = whole.clone();
+        swapped.swap(3, 4);
+        let mut another_request = whole.clone();
+        another_request[7] = sent(ID + 1, 8);
+        let mut unstamped = whole.clone();
+        unstamped[2] = data(ID, 3);
+        for (what, events) in [
+            ("two frames swapped", swapped),
+            ("another request's frame", another_request),
+            ("a frame with no time", unstamped),
+        ] {
+            assert!(read_as(Workload::Ticks, &events, false).is_err(), "{what}");
+        }
     }
 
     #[test]
@@ -1145,7 +1482,7 @@ mod tests {
                     panic!("{workload:?} is answered with a reply");
                 };
                 let got = reply.render(ID);
-                assert_eq!(replied(got.as_bytes(), reply, ID), Ok(0));
+                assert_eq!(replied(got.as_bytes(), reply, ID), Ok(()));
                 assert!(replied(got.as_bytes(), reply, ID + 1).is_err());
             }
         });
@@ -1162,6 +1499,10 @@ mod tests {
                 released: 4,
                 notified: 4,
             }),
+            usage: Some(Usage {
+                served: 3,
+                ..Usage::default()
+            }),
             ..Report::default()
         };
         for workload in [Workload::Cancel, Workload::Disconnect, Workload::Notify] {
@@ -1173,6 +1514,20 @@ mod tests {
                 "a failure",
                 Report {
                     failures: 1,
+                    ..good()
+                },
+            ),
+            (
+                "a window of unknown cost",
+                Report {
+                    usage: None,
+                    ..good()
+                },
+            ),
+            (
+                "a release not reported",
+                Report {
+                    unreleased: 1,
                     ..good()
                 },
             ),
