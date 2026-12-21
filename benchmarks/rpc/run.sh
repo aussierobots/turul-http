@@ -12,7 +12,7 @@
 #                       offered.tsv and offered.env here.
 #
 # Environment: RUNS (5), DURATION (10, seconds of each load; the first is not measured), ACTIVE (64), SERVERS (default
-# `tokio reference borrowed worker-local borrowed-slots worker-local-slots`), OUT (the TSV); WORKLOADS and TRANSPORTS
+# `tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff`), OUT (the TSV); WORKLOADS and TRANSPORTS
 # (`http direct`) for capacity; LOADS (workload:rate pairs, operations a second) for offered.
 #
 # Over HTTP, cpu_s and max_rss_kib are the server's. Dispatched directly, they are the one process's, load and all.
@@ -77,7 +77,9 @@ one() { # server transport workload run [rate]
   printf 'server=%s\trun=%s\t%s\tcpu_s=%s\tmax_rss_kib=%s\n' "$server" "$run" "$row" "$cpu" "$(max_rss_kib "$dir/time")" >> "$out"
 }
 
-set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots}
+# `owned` and `owned-lending` keep a task on the worker that spawned it, so this server, which places no connection,
+# would run every one on one worker and measure that: they are left out.
+set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff}
 : > "$out"
 for run in $(seq "$runs"); do
   if [ "$study" = offered ]; then
