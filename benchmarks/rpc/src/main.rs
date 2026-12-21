@@ -1,16 +1,21 @@
 //! `serve WORKERS` serves on a loopback port until its input has a line or ends, and prints `listening ADDR`.
 //!
-//! `load ADDR WORKLOAD SECONDS ACTIVE [WORKERS]` runs ACTIVE clients against a server in another process, possibly on
-//! another backend, and prints one tab-separated line. The first second is not measured. The workloads are `unary`,
-//! `concurrent`, `notify`, `batch`, `stream`, `disconnect`, `cancel` and `mixed`.
+//! `load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` runs ACTIVE clients against a server in another process,
+//! possibly on another backend; with RATE, that many operations a second arrive on a schedule, and latency counts from
+//! each arrival. `direct WORKLOAD SECONDS ACTIVE [WORKERS]` runs the same clients against the dispatchers in this
+//! process, on as many workers as a server has (4 by default). Each prints one tab-separated line and then fails if the
+//! run does not verify. The first second is not measured. The workloads are `unary`, `concurrent`, `notify`, `batch`,
+//! `stream`, `disconnect`, `cancel` and `mixed`; `direct` has no `disconnect` or `cancel`.
 
 use std::io::Write;
 use std::time::Duration;
 
-use turul_http_rpc::{BACKEND, Runtime, Workload, drive, percentile, start};
+use turul_http_rpc::{BACKEND, Runtime, Target, Workload, drive, percentile, start};
 use turul_rt::CancellationToken;
 
 type Failed = Box<dyn std::error::Error>;
+
+const USAGE: &str = "usage: serve WORKERS | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 fn serve(workers: usize) -> Result<(), Failed> {
     let runtime = Runtime::multi_thread(workers)?;
@@ -35,26 +40,51 @@ fn serve(workers: usize) -> Result<(), Failed> {
     })
 }
 
-fn load(args: &[String]) -> Result<(), Failed> {
-    let [addr, name, seconds, active, rest @ ..] = args else {
-        return Err("usage: load ADDR WORKLOAD SECONDS ACTIVE [WORKERS]".into());
+/// Runs `WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` against `target`, prints the line and verifies it.
+fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), Failed> {
+    let [name, seconds, active, rest @ ..] = args else {
+        return Err(USAGE.into());
     };
     let workload = Workload::parse(name).ok_or("an unknown workload")?;
+    let transport = match target {
+        Target::Http(_) => "http",
+        Target::Direct if workload.paced() => {
+            return Err("there is no client to leave without a transport".into());
+        }
+        Target::Direct => "direct",
+    };
     let (seconds, active): (u64, usize) = (seconds.parse()?, active.parse()?);
-    let workers = rest.first().map_or(Ok(8), |workers| workers.parse())?;
+    let workers = rest
+        .first()
+        .map_or(Ok(default_workers), |workers| workers.parse())?;
+    let offered: Option<u64> = rest.get(1).map(|rate| rate.parse()).transpose()?;
+    if offered.is_some_and(|rate| rate == 0 || workload.paced()) {
+        return Err("a rate is offered above zero, to a workload that is not paced".into());
+    }
     let runtime = Runtime::multi_thread(workers)?;
     let handle = runtime.handle();
-    let addr = addr.parse()?;
     let report = runtime.block_on(drive(
         handle,
-        addr,
+        target,
         workload,
         active,
+        offered,
         Duration::from_secs(1),
         Duration::from_secs(seconds),
     ));
+    let server = |count: fn(turul_http_rpc::Stats) -> u64| {
+        report
+            .server
+            .map_or_else(|| "unknown".to_owned(), |stats| count(stats).to_string())
+    };
     println!(
-        "client={BACKEND}\tworkload={name}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tfailures={}\tlive_after={}",
+        "client={BACKEND}\ttransport={transport}\tworkload={name}\tload={}\toffered_per_s={}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tfailures={}\tlive_after={}\tentered={}\treleased={}\tnotified={}",
+        match offered {
+            Some(_) => "offered",
+            None if workload.paced() => "paced",
+            None => "closed",
+        },
+        offered.unwrap_or(0),
         workload.clients(active),
         report.operations,
         report.per_second,
@@ -63,14 +93,13 @@ fn load(args: &[String]) -> Result<(), Failed> {
         percentile(&report.micros, 0.95),
         percentile(&report.micros, 0.99),
         report.failures,
-        report
-            .live_after
-            .map_or_else(|| "unknown".to_owned(), |live| live.to_string()),
+        server(|stats| stats.live),
+        server(|stats| stats.entered),
+        server(|stats| stats.released),
+        server(|stats| stats.notified),
     );
-    if let Some(failure) = report.first_failure {
-        eprintln!("first failure: {failure}");
-    }
-    Ok(())
+    std::io::stdout().flush()?;
+    Ok(report.verify(workload)?)
 }
 
 fn main() -> Result<(), Failed> {
@@ -79,7 +108,11 @@ fn main() -> Result<(), Failed> {
         Some((mode, rest)) if mode == "serve" => {
             serve(rest.first().map_or(Ok(4), |workers| workers.parse())?)
         }
-        Some((mode, rest)) if mode == "load" => load(rest),
-        _ => Err("usage: serve WORKERS | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS]".into()),
+        Some((mode, rest)) if mode == "load" => {
+            let (addr, rest) = rest.split_first().ok_or(USAGE)?;
+            load(Target::Http(addr.parse()?), rest, 8)
+        }
+        Some((mode, rest)) if mode == "direct" => load(Target::Direct, rest, 4),
+        _ => Err(USAGE.into()),
     }
 }

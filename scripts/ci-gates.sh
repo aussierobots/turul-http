@@ -4,6 +4,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# Hosted CI builds against the pinned turul-rt; here the sibling checkout is whatever it is, and this says which.
+echo "turul-rt $(git -C ../turul-rt rev-parse HEAD), $(git -C ../turul-rt status --porcelain | wc -l | tr -d ' ') files not committed; pinned $(cat ci/turul-rt.rev)"
+
 fail=0
 run() { echo "=== $1 ==="; shift; if "$@"; then echo "  PASS"; else echo "  FAIL ($*)"; fail=1; fi; }
 
@@ -25,6 +28,7 @@ run "wasm32-wasip2" cargo check -p turul-sse -p turul-http --target wasm32-wasip
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "safe Rust policy" ./scripts/check-lints.sh
+run "crate independence check self-test (a failing cargo)" ./scripts/check-independence.sh --self-test
 run "crate independence" ./scripts/check-independence.sh
 run "tokio check self-test (both paths)" ./scripts/check-tokio.sh --self-test
 run "tokio guarantees" ./scripts/check-tokio.sh

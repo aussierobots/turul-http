@@ -1,49 +1,63 @@
-//! Every workload passes against the server and leaves no handler behind; a wrong answer is counted as a failure.
+//! Every workload verifies, over HTTP and dispatched directly; a wrong server does not; and a client that gives up
+//! releases the handler that was working for it.
 
 use std::time::Duration;
 
-use turul_http::hyper::{Config, Server};
-use turul_http::{Body, Request, RequestContext, Response};
-use turul_http_rpc::{FRAMES, Runtime, Workload, drive, start};
+#[cfg(feature = "native")]
+use turul_http::NativeConnector as Connector;
+#[cfg(not(feature = "native"))]
+use turul_http::TokioConnector as Connector;
+use turul_http::hyper::{Client, ClientConfig, Config, Server};
+use turul_http::{
+    Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
+};
+use turul_http_rpc::{FRAMES, Runtime, Stats, Target, Workload, drive, start, stats};
+use turul_rt::{CancellationToken, RuntimeHandle};
 #[cfg(feature = "native")]
 use turul_rt_native as backend;
 #[cfg(not(feature = "native"))]
 use turul_rt_tokio as backend;
 
 const RUN: Duration = Duration::from_millis(300);
+const WORKLOADS: [&str; 8] = [
+    "unary",
+    "concurrent",
+    "notify",
+    "batch",
+    "stream",
+    "disconnect",
+    "cancel",
+    "mixed",
+];
+
+async fn verified(handle: &RuntimeHandle, target: Target, workload: Workload) {
+    let report = drive(
+        handle.clone(),
+        target,
+        workload,
+        4,
+        None,
+        Duration::ZERO,
+        RUN,
+    )
+    .await;
+    assert_eq!(report.verify(workload), Ok(()), "{workload:?} {target:?}");
+    if workload == Workload::Stream {
+        assert!(report.frames_per_second >= u64::from(FRAMES));
+    }
+}
 
 #[test]
-fn every_workload_is_answered_correctly_and_leaves_nothing_in_flight() {
+fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
         let server = start(&handle).await.expect("a server");
-        for name in [
-            "unary",
-            "concurrent",
-            "notify",
-            "batch",
-            "stream",
-            "disconnect",
-            "cancel",
-            "mixed",
-        ] {
+        for name in WORKLOADS {
             let workload = Workload::parse(name).expect("a workload");
-            let report = drive(
-                handle.clone(),
-                server.local_addr(),
-                workload,
-                4,
-                Duration::ZERO,
-                RUN,
-            )
-            .await;
-            assert_eq!(report.failures, 0, "{name}: {:?}", report.first_failure);
-            assert!(report.operations > 0, "{name}");
-            assert_eq!(report.live_after, Some(0), "{name}");
-            if workload == Workload::Stream {
-                let frames = u64::from(FRAMES);
-                assert!(report.frames_per_second >= frames, "{name}");
+            verified(&handle, Target::Http(server.local_addr()), workload).await;
+            if !workload.paced() {
+                verified(&handle, Target::Direct, workload).await;
             }
         }
         server.shutdown(Duration::from_secs(1)).await;
@@ -51,7 +65,7 @@ fn every_workload_is_answered_correctly_and_leaves_nothing_in_flight() {
 }
 
 #[test]
-fn a_wrong_answer_is_a_failure() {
+fn a_wrong_server_does_not_verify() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
@@ -61,18 +75,144 @@ fn a_wrong_answer_is_a_failure() {
         let wrong = |_: Request<Body>, _: RequestContext| async { Response::new(Body::from("no")) };
         let server = Server::bind(listener, wrong, Config::default(), &handle).expect("a server");
         for workload in [Workload::Concurrent, Workload::Stream, Workload::Cancel] {
+            let target = Target::Http(server.local_addr());
             let report = drive(
                 handle.clone(),
-                server.local_addr(),
+                target,
                 workload,
                 2,
+                None,
                 Duration::ZERO,
                 RUN,
             )
             .await;
             assert!(report.failures > 0, "{workload:?}");
             assert_eq!(report.operations, 0, "{workload:?}");
+            assert_eq!(report.server, None, "{workload:?}");
+            assert!(report.verify(workload).is_err(), "{workload:?}");
         }
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+#[test]
+fn an_offered_load_sends_every_scheduled_arrival() {
+    let runtime = Runtime::multi_thread(2).expect("a runtime");
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let server = start(&handle).await.expect("a server");
+        let target = Target::Http(server.local_addr());
+        let report = drive(
+            handle.clone(),
+            target,
+            Workload::Concurrent,
+            4,
+            Some(200),
+            Duration::ZERO,
+            RUN,
+        )
+        .await;
+        assert_eq!(report.verify(Workload::Concurrent), Ok(()));
+        // Two hundred a second for 300 ms.
+        assert_eq!(report.passed, 60);
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+/// Waits until the server's handlers have done what `reached` looks for.
+async fn until(handle: &RuntimeHandle, server: &Server, reached: impl Fn(Stats) -> bool) -> Stats {
+    for _ in 0..500 {
+        let now = stats(handle, server.local_addr())
+            .await
+            .expect("the server says");
+        if reached(now) {
+            return now;
+        }
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(10))
+            .await;
+    }
+    panic!(
+        "the server never got there: {:?}",
+        stats(handle, server.local_addr()).await
+    );
+}
+
+fn post(server: &Server, path: &str, method: &str) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(format!("http://{}{path}", server.local_addr()))
+        .body(Body::from(format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"{method}"}}"#
+        )))
+        .expect("a request")
+}
+
+#[test]
+fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
+    let runtime = Runtime::multi_thread(2).expect("a runtime");
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let server = start(&handle).await.expect("a server");
+        let client = Client::new(Connector, &handle, ClientConfig::default());
+        let cancel = CancellationToken::new();
+        let options = SendOptions {
+            deadline: Some(handle.now() + Duration::from_secs(30)),
+            cancel: Some(cancel.clone()),
+        };
+        let request = post(&server, "/rpc", "wait");
+        let sent = handle.spawn(async move { client.send(request, options).await.map(drop) });
+
+        let inside = until(&handle, &server, |stats| stats.entered == 1).await;
+        assert_eq!(
+            (inside.released, inside.live),
+            (0, 1),
+            "the handler is active"
+        );
+
+        cancel.cancel();
+        let outcome = sent.await.expect("the send ends");
+        assert!(matches!(outcome, Err(HttpError::Cancelled)), "{outcome:?}");
+        until(&handle, &server, |stats| {
+            stats.released == 1 && stats.live == 0
+        })
+        .await;
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+#[test]
+fn leaving_a_stream_releases_its_producer() {
+    let runtime = Runtime::multi_thread(2).expect("a runtime");
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let server = start(&handle).await.expect("a server");
+        let client = Client::new(Connector, &handle, ClientConfig::default());
+        let options = SendOptions {
+            deadline: Some(handle.now() + Duration::from_secs(30)),
+            cancel: None,
+        };
+        let request = post(&server, "/rpc/stream", "stall");
+        let response = client.send(request, options).await.expect("a response");
+        let mut body = response.into_body();
+        let first = std::future::poll_fn(|cx| {
+            http_body::Body::poll_frame(std::pin::Pin::new(&mut body), cx)
+        })
+        .await;
+        assert!(matches!(first, Some(Ok(_))), "the stream has started");
+
+        let inside = until(&handle, &server, |stats| stats.entered == 1).await;
+        assert_eq!(
+            (inside.released, inside.live),
+            (0, 1),
+            "the producer is active"
+        );
+
+        drop(body);
+        until(&handle, &server, |stats| {
+            stats.released == 1 && stats.live == 0
+        })
+        .await;
         server.shutdown(Duration::from_secs(1)).await;
     });
 }

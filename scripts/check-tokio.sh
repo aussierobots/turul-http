@@ -8,18 +8,20 @@
 #   scripts/check-tokio.sh               check this workspace
 #   scripts/check-tokio.sh --root DIR    check the workspace at DIR
 #   scripts/check-tokio.sh --self-test   prove each path on temp workspaces: a sync-only tokio user must PASS;
-#                                        a tokio `rt` user, and a crate whose own feature forwards to
-#                                        `tokio/net`, must FAIL. Exits non-zero if any is wrong.
+#                                        a tokio `rt` user, a crate whose own feature forwards to `tokio/net`, and
+#                                        any `cargo` command that fails, must FAIL. Exits non-zero if any is wrong.
+# A check whose command fails fails. Environment: CARGO (cargo).
 set -uo pipefail
+CARGO="${CARGO:-cargo}"
 
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 
 check_root() { # $1 = workspace root; returns 0 when every guarantee holds
-  local fail=0 p tree bad
+  local fail=0 p tree bad edges
   cd "$1" || return 1
 
   for p in turul-http turul-sse; do
-    if ! tree=$(cargo tree -p "$p" -e normal --prefix none 2>&1); then
+    if ! tree=$("$CARGO" tree -p "$p" -e normal --prefix none 2>&1); then
       echo "FAIL: cargo tree failed for $p"; echo "$tree"; fail=1; continue
     fi
     if printf '%s\n' "$tree" | grep -q '^tokio '; then
@@ -27,19 +29,29 @@ check_root() { # $1 = workspace root; returns 0 when every guarantee holds
     fi
   done
 
-  if cargo tree --workspace -e normal --prefix none 2>/dev/null | grep -q '^tokio '; then
+  if ! tree=$("$CARGO" tree --workspace -e normal --prefix none 2>&1); then
+    echo "FAIL: cargo tree failed for the workspace"; echo "$tree"; return 1
+  fi
+  if printf '%s\n' "$tree" | grep '^tokio ' > /dev/null; then
     # With depth markers, a node listed directly under a `tokio feature "X"` node enables X. It is either the crate
     # itself or one of the crate's own features that forwards to X; either way its first word is the crate name.
     # tokio's own `default` feature is empty, so a dependent that keeps default features enables nothing by it. The
     # exemption holds only while that is true, so it is read from the resolved metadata and not assumed.
     local default_ok=0
-    if cargo metadata --format-version 1 2>/dev/null | python3 -c '
+    local metadata
+    if ! metadata=$("$CARGO" metadata --format-version 1 2>/dev/null); then
+      echo "FAIL: cargo metadata failed"; return 1
+    fi
+    if printf '%s' "$metadata" | python3 -c '
 import json, sys
 packages = json.load(sys.stdin)["packages"]
 sys.exit(0 if all(p["features"].get("default") == [] for p in packages if p["name"] == "tokio") else 1)'; then
       default_ok=1
     fi
-    bad=$(cargo tree --workspace -e normal,features -i tokio --prefix depth 2>/dev/null | awk -v default_ok="$default_ok" '
+    if ! edges=$("$CARGO" tree --workspace -e normal,features -i tokio --prefix depth 2>/dev/null); then
+      echo "FAIL: cargo tree failed for tokio's features"; return 1
+    fi
+    bad=$(printf '%s\n' "$edges" | awk -v default_ok="$default_ok" '
       { match($0, /^[0-9]+/); depth = substr($0, 1, RLENGTH) + 0; node = substr($0, RLENGTH + 1); at[depth] = node }
       depth > 0 && at[depth - 1] ~ /^tokio feature "/ && at[depth - 1] !~ /^tokio feature "sync"/ \
           && !(default_ok == 1 && at[depth - 1] ~ /^tokio feature "default"/) {
@@ -72,7 +84,7 @@ make_fixture() { # $1 = dir, $2 = the manifest lines after [dependencies] of a c
 }
 
 self_test() {
-  local tmp rc_pass rc_fail rc_forward rc_default ok=0
+  local tmp rc_pass rc_fail rc_forward rc_default broken ok=0
   tmp=$(mktemp -d) || return 1
   make_fixture "$tmp/sync-only" 'tokio = { version = "1", default-features = false, features = ["sync"] }'
   make_fixture "$tmp/sync-default" 'tokio = { version = "1", features = ["sync"] }'
@@ -87,6 +99,17 @@ server = ["dep:tokio", "tokio/net"]'
   "$SELF" --root "$tmp/tokio-rt" > "$tmp/fail.log" 2>&1; rc_fail=$?
   "$SELF" --root "$tmp/tokio-forwarded" > "$tmp/forward.log" 2>&1; rc_forward=$?
   "$SELF" --root "$tmp/sync-default" > "$tmp/default.log" 2>&1; rc_default=$?
+
+  # A cargo that fails for one kind of command and runs the rest, on the workspace that otherwise passes.
+  for broken in 'tree -p' 'tree --workspace -e normal --prefix' metadata '-i tokio'; do
+    printf '#!/bin/sh\ncase "$*" in *"%s"*) exit 101 ;; esac\nexec cargo "$@"\n' "$broken" > "$tmp/cargo"
+    chmod +x "$tmp/cargo"
+    if CARGO="$tmp/cargo" "$SELF" --root "$tmp/sync-only" > "$tmp/broken.log" 2>&1; then
+      echo "  BAD  a failing \`cargo $broken\` should fail"; cat "$tmp/broken.log"; ok=1
+    else
+      echo "  ok   a failing \`cargo $broken\` fails"
+    fi
+  done
 
   if [ "$rc_pass" -eq 0 ]; then echo "  ok   sync-only tokio passes"; else echo "  BAD  sync-only tokio should pass"; cat "$tmp/pass.log"; ok=1; fi
   if [ "$rc_default" -eq 0 ]; then echo "  ok   sync with tokio default features passes"; else echo "  BAD  sync with default features should pass"; cat "$tmp/default.log"; ok=1; fi

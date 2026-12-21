@@ -4,6 +4,10 @@ set -euo pipefail
 printf 'key\tvalue\n'
 printf 'revision\t%s\n' "$(git -C "$(dirname "$0")" rev-parse HEAD)"
 printf 'dirty_files\t%s\n' "$(git -C "$(dirname "$0")" status --porcelain | wc -l | tr -d ' ')"
+# The runtime crates are built from the sibling checkout, which moves on its own.
+runtime="$(dirname "$0")/../../turul-rt"
+printf 'turul_rt_revision\t%s\n' "$(git -C "$runtime" rev-parse HEAD)"
+printf 'turul_rt_dirty_files\t%s\n' "$(git -C "$runtime" status --porcelain | wc -l | tr -d ' ')"
 printf 'os\t%s %s\n' "$(sw_vers -productName)" "$(sw_vers -productVersion)"
 printf 'kernel\t%s\n' "$(uname -srm)"
 printf 'hostname\t%s\n' "$(hostname)"

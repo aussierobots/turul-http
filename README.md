@@ -15,13 +15,13 @@ Pre-release, in development and research. ADR-001 is Proposed; the crates are at
 
 ## Building
 
-The runtime crates are path dependencies on a sibling checkout: clone turul-rt at `../turul-rt`. Hosted CI cannot resolve that path, so the CI workflow does not pass until turul-rt is published or the workflow checks it out. `scripts/ci-gates.sh` runs every gate locally.
+The runtime crates are path dependencies on a sibling checkout: clone turul-rt at `../turul-rt`. `scripts/ci-gates.sh` runs every gate against whatever that checkout holds. Hosted CI checks turul-rt out at the revision in [`ci/turul-rt.rev`](ci/turul-rt.rev), which has to be on its remote, and `scripts/check-pinned.sh` does the same locally from clones.
 
 ## Contents
 
 - `examples/`: five HTTP and SSE examples, on tokio by default and on the native backend with `--no-default-features --features native`.
 - `benchmarks/soak`, `benchmarks/concurrency`, `benchmarks/listen-control`: load harnesses and the connection-burst control.
-- [`benchmarks/rpc`](benchmarks/rpc/README.md): JSON-RPC over HTTP and SSE, the transport layer's cost beside turul-rt's direct dispatch.
+- [`benchmarks/rpc`](benchmarks/rpc/README.md): JSON-RPC over HTTP and SSE, and the same load with no transport.
 - `docs/plans/`: [traceability](docs/plans/adr-traceability.md) and the [connection-burst investigation](docs/plans/connection-burst-investigation.md).
 
 ## License
