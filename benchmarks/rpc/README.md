@@ -55,7 +55,7 @@ The measurements need a quiet machine. To measure fixed revisions while either w
 
 ## Results
 
-Measured 2026-12-21 and 22 at turul-http `520c099` with turul-rt `5a0bbb6`, both clean clones, on an Apple M5 Max (18 logical CPUs), macOS 27.3, rustc 1.100.1. Data and environment are in [`results/`](results/). Medians of five runs (closed and paced) or three (offered). One machine, loopback, load and server sharing its cores: the figures compare servers and transports here and are not capacity figures for a deployment. All 616 load rows verified, with no failures and no handler left behind. Only the reactor native driver was measured, and `owned` and `owned-lending` are left out because the server places no work.
+Measured 2026-12-21 and 22 at turul-http `fc72f34` with turul-rt `5a0bbb6`, both clean clones, on an Apple M5 Max (18 logical CPUs), macOS 27.3, rustc 1.100.1. Data and environment are in [`results/`](results/). Medians of five runs (closed and paced) or three (offered). One machine, loopback, load and server sharing its cores: the figures compare servers and transports here and are not capacity figures for a deployment. All 616 load rows verified, with no failures and no handler left behind. Only the reactor native driver was measured, and `owned` and `owned-lending` are left out because the server places no work.
 
 ### What HTTP costs (tokio)
 
@@ -109,7 +109,7 @@ Latency from the scheduled arrival, p50 / p99 in µs. Every server kept the offe
 
 ### Where the CPU goes
 
-Time Profiler shares of the server's on-CPU samples under closed load with 64 clients (1 for `unary`), with system calls and CPU counted in a run without the profiler. Measured at turul-http `3f75747`; data in [`results/profile/`](results/profile/). µs of server CPU for one operation:
+Time Profiler shares of the server's on-CPU samples under closed load with 64 clients (1 for `unary`), with system calls and CPU counted in a run without the profiler. Measured at turul-http `49fea1c`; data in [`results/profile/`](results/profile/). µs of server CPU for one operation:
 
 | Cost | `unary` tokio | `unary` worker-local | `concurrent` tokio | `concurrent` worker-local | `stream` tokio | `stream` worker-local |
 | --- | --- | --- | --- | --- | --- | --- |

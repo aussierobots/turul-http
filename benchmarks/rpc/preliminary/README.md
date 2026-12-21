@@ -1,6 +1,6 @@
 # Preliminary results
 
-Measured 2026-12-21, 19:45 to 21:01, at turul-http `9cd7286` with turul-rt `6a804b8` beside it. The `.env` files do not
+Measured 2026-12-21, 19:45 to 21:01, at turul-http `4d63b3d` with turul-rt `6a804b8` beside it. The `.env` files do not
 record turul-rt's revision; its HEAD did not move during the window.
 
 Do not cite the load results (`rpc.tsv`):
