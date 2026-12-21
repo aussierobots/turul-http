@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/turul-http",
+  "crates/turul-sse",
+  "examples/http-hello-server",
+  "examples/http-json-echo",
+  "examples/sse-ticker",
+  "examples/http-client",
+  "examples/http-graceful-shutdown",
+  "benchmarks/concurrency",
+  "benchmarks/soak",
+]
+
+# One version for every crate while they release together.
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+authors = ["Nick Hortovanyi <nick@aussierobots.com.au>"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/aussierobots/turul-http"
+keywords = ["async", "http", "sse", "mcp", "a2a"]
+categories = ["asynchronous", "network-programming", "web-programming"]
+rust-version = "1.94"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Every dependency is declared once here and used as `{ workspace = true }`.
+[workspace.dependencies]
+turul-http = { path = "crates/turul-http", version = "0.0.1" }
+turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
+
+# The runtime crates, from a sibling checkout of turul-rt.
+turul-rt = { path = "../turul-rt/crates/turul-rt", version = "0.0.1" }
+turul-rt-tokio = { path = "../turul-rt/crates/turul-rt-tokio", version = "0.0.1" }
+turul-rt-native = { path = "../turul-rt/crates/turul-rt-native", version = "0.0.1" }
+
+# HTTP messages, bodies and the HTTP/1 implementation behind the adapter. hyper reaches tokio's `sync` feature only
+# with these features; its `http2` feature and hyper-util's helpers reach more and are not used.
+bytes = { version = "1", default-features = false, features = ["std"] }
+http = { version = "1", default-features = false, features = ["std"] }
+http-body = { version = "1", default-features = false }
+hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+# Makes a boxed sleep `Sync`, which hyper's timer requires.
+sync_wrapper = { version = "1", default-features = false, features = ["futures"] }
+# The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
+futures-io = { version = "0.3", default-features = false, features = ["std"] }
+# Polls a channel receiver as a stream, for streaming bodies.
+futures-core = { version = "0.3", default-features = false, features = ["std"] }
+# Channels and notifications that depend on no runtime.
+async-channel = { version = "2", default-features = false, features = ["std"] }
+event-listener = { version = "5", default-features = false, features = ["std"] }
+# Derives Display and Error for every library error type.
+thiserror = { version = "2.0", default-features = false }
+
+# JSON for the examples.
+serde_json = { version = "1", default-features = false, features = ["std"] }
+
+# Tests only.
+# Property tests of the decoder.
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -1,0 +1,7 @@
+# Architecture Decision Records
+
+Files are `ADR-nnn-short-title.md`, numbered from ADR-001 in this repository. ADRs of other repositories are cited by repository: "turul-rt ADR-002", "A2A ADR-nnn", "MCP ADR-nnn".
+
+| ADR | Title | Status | Date |
+| --- | --- | --- | --- |
+| [001](./ADR-001-http-streaming-contract.md) | HTTP and streaming contract: `turul-http`, `turul-sse` and the hyper adapter | Proposed | 2026-12-20 |

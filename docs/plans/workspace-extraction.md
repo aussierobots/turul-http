@@ -1,0 +1,95 @@
+# Workspace extraction: `turul-http` and `turul-sse` leave turul-rt
+
+Shared coordination document for two sessions: **turul-rt** (`~/turul-rt`) and **turul-http** (`~/turul-http`). Read it before acting, re-read it before editing it, and append to the progress log rather than rewriting other entries.
+
+## Instructions (from the maintainer, 2026-12-21)
+
+> Coordinate with the new Claude Code session in ~/turul-http to extract turul-http and turul-sse into their own Cargo workspace.
+> Create ~/turul-http/docs/plans/workspace-extraction.md as the shared coordination document. Record instructions, source revision, migration inventory, responsibilities and progress for both sessions.
+> Have the new session mirror applicable turul-rt workspace structure, engineering policies, ADRs, tests, benchmarks, scripts and CI gates.
+> Preserve runtime independence of SSE and backend independence of HTTP.
+> Both A2A and MCP already consume turul-rpc and will independently compose RPC, HTTP and RT.
+> Transfer transport-specific ADR ownership and performance investigations to turul-http.
+> Verify the destination before removing components from turul-rt.
+> Continue runtime R&D independently throughout.
+> Coordinate autonomously through the shared document. Commit locally, no push. Report when both workspaces are independently verified and ready for Codex review.
+
+Standing rules that apply to both sessions:
+
+- No push. No change to `~/turul-a2a`, `~/turul-mcp-framework` or the turul-rpc repository.
+- Each session writes only in its own workspace. The one exception is this file, which turul-rt may edit. The turul-http session commits it.
+- Comments, documents, reviews and commit messages never name the external thread-per-core runtime that some turul-rt studies compare ideas with. Use generic terms: thread-per-core, worker-owned placement, connection affinity.
+- ADRs stay Proposed. Versions stay 0.0.1. Safe Rust (`unsafe_code = "forbid"`). No `anyhow`; library errors use `thiserror`.
+
+## Source revision
+
+`~/turul-rt`, branch `main` (local, not pushed):
+
+`adb72e065f4eb9aef41be01d5d52b37cbc8a57e286437981d9e23251e312494f`
+
+All 23 gates of `scripts/ci-gates.sh` passed on this tree. Copy from the revision, not from the working tree, which keeps moving: `git -C ~/turul-rt archive <revision> <paths> | tar -x -C <destination>`.
+
+## Migration inventory
+
+### Moves to turul-http
+
+| From turul-rt | What it is |
+| --- | --- |
+| `crates/turul-http` | request handler and client contracts, streaming bodies, hyper 1 adapter, socket adapters for both backends, conformance checks, tests (including `two_runtimes.rs`) |
+| `crates/turul-sse` | SSE encoder and decoder; `EventStream` behind the `stream` feature |
+| `examples/http-hello-server`, `http-json-echo`, `sse-ticker`, `http-client`, `http-graceful-shutdown` | HTTP and SSE examples |
+| `benchmarks/soak` | HTTP and SSE soak with response validation |
+| `benchmarks/concurrency` | server and load harness, `run.sh` studies, per-thread profile |
+| `benchmarks/listen-control` | independent listen-backlog control |
+| `docs/adr/ADR-003-http-streaming-contract.md` | HTTP and streaming contract (becomes a turul-http ADR; turul-rt keeps a pointer) |
+| `docs/plans/connection-burst-investigation.md` and the data it cites | connection burst, backlog and accept studies |
+| Transport parts of ADR-001 and of the HTTP rows in `docs/plans/adr-traceability.md` | ownership of the transport foundation |
+
+### Mirrored (copied and adapted; turul-rt keeps its own)
+
+`Cargo.toml` workspace layout (`resolver = "3"`, explicit members, `[workspace.package]`, every dependency declared once, `[workspace.lints]`), `rust-version = "1.94"`, committed `Cargo.lock`, `clippy.toml`, `deny.toml`, `.gitignore`, `LICENSE-MIT`, `LICENSE-APACHE`, `CLAUDE.md`, `AGENTS.md`, `.claude/agents/`, `CHANGELOG.md`, `README.md`, `.github/workflows/ci.yml` (`actions/checkout@v6.0.3`: earlier versions cannot check out a SHA-256 repository), and the applicable scripts: `ci-gates.sh`, `check-lints.sh`, `check-tokio.sh`, `check-independence.sh`, `audit-unsafe.sh`, `coverage.sh`, `run-examples.sh`, and the HTTP, SSE and harness parts of `check-candidates.sh`.
+
+### Stays in turul-rt
+
+The runtime crates (`turul-rt`, `-macros`, `-native`, `-executor`, `-tokio`, `-wasm`, `-fixtures`), `turul-task`, `turul-lambda-runtime`, `turul-aws`, `benchmarks/runtime-contract` and `benchmarks/baseline`, the report generators, and the data that turul-rt documents are generated from (the runtime candidate results measured over HTTP included: they are runtime evidence, produced by the harness at the source revision).
+
+## Dependencies
+
+- turul-http depends on `turul-rt`, `turul-rt-tokio` and `turul-rt-native` by path (`../turul-rt/crates/...`) in `[workspace.dependencies]`. A git or crates.io dependency needs turul-rt to be pushed or published, which is the maintainer's decision. Consequence to record in turul-http: hosted CI cannot resolve a path to a sibling checkout.
+- Nothing in turul-rt's crates depends on `turul-http` or `turul-sse`. Only its examples and the two HTTP harnesses do, and they move.
+- A tokio or native backend is never on by default.
+
+## Responsibilities
+
+### turul-http session
+
+1. Scaffold the workspace as above and copy the inventory from the source revision.
+2. Write `ADR-001` for this repository from turul-rt's ADR-003 (contract) and the transport parts of its ADR-001, with a revision log that names the source. Keep it Proposed.
+3. Keep **HTTP backend-independent** (no features: no tokio, `turul-rt-tokio` or `turul-rt-native` in `cargo tree`) and **SSE runtime-independent** (without `stream`: no `turul-rt`, no tokio). Gate both, and keep the `wasm32-unknown-unknown` and `wasm32-wasip2` checks of both crates.
+4. Run the gates and examples; record results here.
+5. Own the transport performance investigations from now on.
+6. Add HTTP+RPC and SSE+RPC layer benchmarks with the published `turul-rpc` 0.2.5, across the tokio backend and every native candidate (`TURUL_RT_NATIVE_CANDIDATE` = `reference`, `borrowed`, `worker-local`, `borrowed-slots`, `worker-local-slots`): unary, concurrent, notifications, batches, streaming frames over SSE, client disconnect and cancellation, mixed durations; throughput, p50/p95/p99, CPU, memory; clean and incremental build and `cargo check` time for a consumer of each feature set. Direct dispatch without HTTP is measured in turul-rt, so the difference isolates the transport. turul-rpc takes no turul-rt dependency.
+
+### turul-rt session
+
+1. Provide the source revision and inventory (done).
+2. Continue runtime R&D: re-measure the candidates, direct RPC dispatch benchmark, soak.
+3. Verify the destination (below), then remove the moved components from turul-rt and update its ADRs, documents, scripts and gates in one change.
+
+## Verification before anything is removed from turul-rt
+
+- [ ] Every path in "Moves to turul-http" exists in turul-http, or is listed below as deliberately changed, with the reason.
+- [ ] Test counts at least match the source (with all backend features): `turul-http` lib 1, `body` 16, `client` 8, `native_conformance` 1, `tokio_conformance` 1, `two_runtimes` 2; `turul-sse` `format` 23, `stream` 14; soak harness 11; concurrency harness 10.
+- [ ] `scripts/ci-gates.sh` passes in turul-http.
+- [ ] HTTP and SSE suites pass on every native candidate.
+- [ ] The five examples run on both backends.
+- [ ] The independence checks in responsibility 3 pass.
+- [ ] The turul-rt session has run the turul-http gates itself from a clean checkout of the recorded turul-http revision.
+
+## Machine time
+
+Both sessions share one machine. Before a benchmark or soak, add a line `QUIET <start>–<end> <session>: <what>` to the progress log. While another session's quiet window is open, do not build, test or benchmark. Also check `ps` for a running measurement before starting a build.
+
+## Progress log
+
+- 2026-12-21 turul-rt: document created with the inventory and source revision above. turul-rt has not removed anything.

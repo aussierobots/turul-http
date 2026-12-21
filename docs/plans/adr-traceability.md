@@ -1,0 +1,61 @@
+# ADR traceability
+
+The transport rows of turul-rt's audit of 2026-12-20, moved with the crates at revision `adb72e0`. Every ADR is Proposed. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
+
+## Ownership and rules (ADR-001)
+
+| Ref | Expected behaviour | Tests | Native | Tokio | Status | Gap |
+| --- | --- | --- | --- | --- | --- | --- |
+| Driver 1a | No turul public interface exposes a tokio type | none by tool; read by hand | – | – | **Unverified** | No public-API report (`cargo public-api`, rustdoc JSON) is run, though the Confirmation table lists one |
+| Driver 1b | Without `rt-tokio`, no tokio `rt`, `time`, `net`, `process`, `fs`, `io-util` | `scripts/check-tokio.sh` (with self-test), `check-independence.sh` | ✓ (`turul-http` + `rt-native`: tokio `sync` and the empty `default` only) | ✓ (only `turul-rt-tokio` enables more) | **Verified** | The empty `default` feature is not in the criterion's text (P1) |
+| Driver 1c | tokio only through allowlisted crates, `sync` only; `turul-rt`, `turul-rt-native` have none | `cargo deny`, `check-tokio.sh`, `check-independence.sh` (dependency trees, source scan) | ✓ | ✓ | **Verified** | |
+| Unsafe | Safe Rust only; exception by ADR | `check-lints.sh`, `audit-unsafe.sh`, the compiler (`forbid`) | ✓ | ✓ | **Verified** | Dependencies contain unsafe code; they are inventoried, not judged |
+| HTTP contract | `Handler`, `HttpClient`, `Body` (http-body 1, demand-driven) | `body.rs`, conformance (`back_pressure_reaches_the_producer`, `streaming_echo_larger_than_the_channel`) | ✓ | ✓ | **Verified** | One host adapter exists |
+| HTTP rule 1 | Parsing, TLS, crypto from maintained crates | dependency list | – | – | **Partial** | TLS: **Deferred** (D6) |
+| HTTP rule 2 | Limits enforced in `turul-http`, the same on every host | `body_and_header_limits`; `format.rs` event limit | ✓ | ✓ | **Partial** | Head at its limit and `max_headers` untested; one host |
+| HTTP rule 3 | The decoder reads the chunks of any response body, POST included; no `EventSource` | `format.rs` (property: any split decodes alike); `stream::a_post_request_is_answered_with_an_event_stream` | ✓ | ✓ | **Verified** | The POST test was missing until this audit (D9) |
+| HTTP rule 4 | Bounded send buffer; a slow client is disconnected after a grace | `a_client_that_stops_reading_is_cut_off_and_sees_an_error_not_a_clean_end` | ✓ | ✓ | **Verified** | |
+| HTTP rule 5 | Terminology and ownership | documentation; no protocol type in the library sources (`check-independence.sh`) | – | – | **Verified** (mechanical part) | |
+| HTTP rule 6 | Host stream-duration cap; end before it | none | – | – | **Deferred** | `HostCapabilities` (turul-rt ADR-004) |
+| HTTP rule 7 | CORS and browser credentials | none | – | – | **Deferred** | |
+| HTTP rule 8 | axum usable, never required | none | – | – | **Deferred** | |
+| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, TLS, other hosts: **Deferred** | ADR-001's table presents rustls and `HostCapabilities` without a staging mark (P4) |
+| Dependency criteria 1–5 | API report; runtime-free; restricted; feature isolation; behaviour | see Drivers 1a to 1c | | | 2, 3: **Verified**; 1: **Unverified**; 4: **Partial** (some combinations of `turul-http` and `turul-sse`); 5: **Deferred** | |
+| Cross: shutdown order | Stop accepting, close request scopes, flush SSE, cancel after grace | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `stream::shutdown_ends_a_stream_cleanly` | ✓ | ✓ | **Verified** | |
+| Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | One resolver thread per lookup; per-connection scratch buffer; executor queue unbounded; pool keys never removed |
+| Cross: DNS | Never blocks a worker | `a_host_name_resolves_and_connects` | ✓ | no | **Partial** | tokio resolves through its own blocking pool, untested here |
+| Confirmation: cross-host streaming | Chunk splitting, slow consumer, disconnect, mid-stream cancel, event size, duration cap | `format.rs`, `stream.rs`, HTTP conformance | ✓ | ✓ | **Partial** | One adapter; no duration-cap test |
+| Confirmation: backend conformance | All backends pass | conformance on both | ✓ | ✓ | **Verified** | |
+
+## Decisions (ADR-001 D1 to D11)
+
+| Ref | Expected behaviour | Tests | Native | Tokio | Status | Gap |
+| --- | --- | --- | --- | --- | --- | --- |
+| D1 | `turul-http` has no hyper or socket by default; `hyper` adds the adapters; no `hyper-util`, no `h2`; safe Rust | `check-independence.sh` (no hyper without the feature), `check-tokio.sh`, `cargo deny`, wasm32 gates for the io-free parts | ✓ | ✓ | **Verified** | |
+| D1a | HTTP/2 is future work | none | – | – | **Deferred** (decided) | |
+| D2 | `http` types, re-exported | compile | – | – | **Verified** by build | |
+| D3 | `Body`: three constructors; channel capacity counts frames; back-pressure; `closed()`; `collect(limit)`, `limited`; trailers; `BodyError` | `body.rs` (14); `back_pressure_reaches_the_producer`; `disconnect_*` | ✓ | ✓ | **Verified** | Trailers are tested on the body, not across an HTTP/1.1 connection |
+| D4 | `RequestContext`: request id, spawn on the request scope, `cancelled()`, `shutdown()`, deadline, remote address | `a_request_context_spawns_on_its_scope_and_sees_cancellation`, `stream_producer_outlives_the_handler`, `disconnect_cancels_the_request`, `deadline_answers_503`, `shutdown_ends_watching_streams`, `a_handler_cannot_cancel_the_servers_shutdown`, the `peer` route of the conformance handler; ids: `a_server_answers_each_request_with_a_distinct_id` | ✓ | ✓ (ids: tokio only) | **Verified** | |
+| D5 | The request scope is cancelled when the handler future and the body are both dropped, at the deadline, or when the grace expires; the half-close rule; what is not detected; a handler panic is answered `500` before the head and isolated after it | the named checks below | ✓ | ✓ | see rows below | |
+| D5 before dispatch | No handler starts for a client that sends nothing or part of a head | `disconnect_before_dispatch` (asserts `started == 0`) | ✓ | ✓ | **Verified** | |
+| D5 handler panic | `500` while the head is unsent (panic in the call, on first poll, after yielding); what the handler owned is dropped and its request scope cancelled; the server carries on | `handler_panic_answers_500_and_the_server_keeps_serving` | ✓ | ✓ | **Verified** | |
+| D5 panic after the head | The head stays 200, the body does not end as a completed one, another client's connection and new connections are unaffected; a panicking producer task fails its body | `panic_after_the_head_is_sent_ends_only_that_connection` | ✓ | ✓ | **Verified** | The body-panic half passes with and without the adapter's own handling, because the task wrapper already contained it: a regression guard. The producer-panic half failed first (the body ended as complete) and now passes, with `a_sender_dropped_by_a_panic_fails_the_body_and_any_other_drop_ends_it` |
+| D5 request and close together | Handler may or may not start; if it starts it is dropped | `request_and_close_arrive_together` | ✓ | ✓ | **Verified** | Both outcomes are legal by hyper's code; a test cannot force either (D1) |
+| D5 during handler | Handler dropped; neighbours unaffected | `disconnect_during_handler` | ✓ | ✓ | **Partial** | "Neighbours unaffected" is checked only afterwards (`/hello` still answers), not by keeping half the wave connected |
+| D5 during request body | Truncated body never read as complete | `disconnect_during_request_body` | ✓ | ✓ | **Verified** | |
+| D5 during response stream | Producer ends, stream stops growing | `disconnect_during_response_stream` | ✓ | ✓ | **Verified** | The producer ends because `send` fails, not because the scope cancels (D3) |
+| D5 scope tasks | Tasks on the request scope drop with the client | `disconnect_cancels_the_request` | ✓ | ✓ | **Verified** | Killed by the mutation of D3 |
+| D5 outside the scope | Work started with `RuntimeHandle::spawn` is not cancelled | `disconnect_leaves_work_outside_the_request_running` (the work's tick count keeps advancing after the disconnect) | ✓ | ✓ | **Verified** | |
+| D5 deadline | `503` and the handler dropped | `deadline_answers_503` | ✓ | ✓ | **Verified** | |
+| D5 undetected cases | A pipelined buffered request, an unread request body past hyper's buffer: not detected until the handler or deadline ends the request | none | – | – | **Unverified** | Stated limitations, untested |
+| D6 | `Listener`, `Connector` over `futures_io`; TLS staged | conformance on each backend's sockets | ✓ | ✓ | seam: **Verified**; TLS: **Deferred** | |
+| D7 | One accept loop; per-request child scope; accept errors retried; `shutdown(grace)` | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `many_concurrent_connections`, `abrupt` storms; the cap: `connection_cap_rejects_the_excess_and_recovers`, `connection_cap_boundaries` (one, zero, none), `a_server_is_bounded_by_default` | ✓ | ✓ | Shutdown and cap: **Verified**; accept retry and zero grace: **Unverified** | `shutdown` returned with the listener open until the fix of D4 (part 2) |
+| D8 | Limits | `body_and_header_limits`; `body.rs`; `format.rs` | ✓ | ✓ | **Partial** | Head at its limit, `max_headers`, `Body::limited` passing trailers |
+| D9 | Client: pool keyed by authority; reuse only when open; retry only an unsent request; deadline and cancel; `HttpError` kinds | conformance `pool_reuses_connections`, `client_deadline_and_cancel`; `client.rs` (limit, idle timeout, return to pool, connect error, invalid request) | pool basics ✓ | ✓ | **Partial** | `client.rs` runs on tokio only; the stale-connection retry has no test; `Protocol` and `Body` errors untested |
+| D10 | Encoder; decoder (splits, BOM, CR/LF/CRLF, limits); `EventStream` keep-alive, slow-client cut, shutdown end, `closed()` | `format.rs` (23, property tests, linear time on one-byte fragments, bounded default and limit under fragmentation), `stream.rs` (7 on each backend) | ✓ | ✓ | **Verified** | Keep-alive is timed on a real clock; the linear-time check is a wall-clock bound with a margin of more than ten times |
+| D11 | One conformance table on every backend | `tokio_conformance.rs`, `native_conformance.rs` (27 checks, both flavours) | ✓ | ✓ | **Verified** | |
+
+## Unverified or deferred
+
+Unverified: public-API independence by tool; accept-error retry; zero grace; the stale pooled connection retry; the head at its limit and `max_headers`; the undetected-disconnect cases; trailers across a connection; the pool tests on native; a test on either wasm target beyond `cargo check`.
+Deferred: HTTP/2, TLS, CORS, host stream-duration caps, hosts without sockets.
