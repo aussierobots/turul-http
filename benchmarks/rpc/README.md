@@ -44,6 +44,7 @@ cargo test -p turul-http-rpc                  # every workload on both transport
 benchmarks/rpc/run.sh                         # rpc.tsv, rpc.env
 benchmarks/rpc/run.sh offered                 # offered.tsv, offered.env
 benchmarks/rpc/compile_times.sh SCRATCH_DIR   # compile-times.tsv: check and build, clean and after a touch
+benchmarks/rpc/profile.sh OUT_DIR             # where the CPU goes: by kind of work, and syscalls per operation
 ```
 
 The measurements need a quiet machine. To measure fixed revisions while either working tree moves, run the scripts from clones of the two repositories side by side, as `scripts/check-pinned.sh` makes them.
