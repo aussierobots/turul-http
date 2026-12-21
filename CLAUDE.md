@@ -5,11 +5,20 @@
 3. Touch only what you must. Clean up only your own mess.
 4. Define success criteria. Loop until verified.
 
+This file provides guidance to Claude Code when working in this repository.
+
 ## Project overview
 
 turul-http holds the HTTP and SSE transport for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): `crates/turul-http` and `crates/turul-sse`. It runs on the runtime crates of turul-rt, a sibling checkout at `../turul-rt`. Protocol flows, headers and task lifecycles belong to the frameworks. Licensed under MIT OR Apache-2.0.
 
-The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md). Read it before changing structure. The repository is development and research: the ADR is Proposed, versions are 0.0.1 and nothing is published.
+The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md). Read it before changing structure.
+
+## Status
+
+Kept current as work lands; detail in [`README.md`](README.md#status).
+
+- The repository is development and research: ADR-001 is Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
+- This repository and turul-rt pin each other: `ci/turul-rt.rev` here names the turul-rt commit that CI builds against, so it must be on turul-rt's remote before a push of this repository can pass CI.
 
 ## Hard rules
 
@@ -27,19 +36,37 @@ The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md). 
 
 ## Workspace conventions
 
-`resolver = "3"` with an explicit `members` list, crates under `crates/`, examples under `examples/`, shared metadata in `[workspace.package]`, every dependency declared once in `[workspace.dependencies]` with `default-features = false` and used as `{ workspace = true }`, one workspace version, `rust-version = "1.94"`, a committed `Cargo.lock`, gate scripts in `scripts/`.
+Follow the standards of turul-rt, turul-a2a and turul-mcp-framework: `resolver = "3"` with an explicit `members` list, crates under `crates/`, examples under `examples/`, shared metadata in `[workspace.package]`, every dependency declared once in `[workspace.dependencies]` with `default-features = false` and used as `{ workspace = true }`, crate manifests inheriting `*.workspace = true` fields, `rust-version = "1.94"`, a committed `Cargo.lock`, a stable `rust-toolchain.toml`, `LICENSE-MIT` and `LICENSE-APACHE` linked into every crate, `CHANGELOG.md`, `AGENTS.md` beside this file, gate scripts in `scripts/`, `.claude/agents/` tracked.
 
-- A dependency is gated by the condition it is needed under, and no wider. A backend is never on by default.
-- Every library error type derives `Display` and `Error` with `thiserror`. `anyhow` is not used anywhere. A binary or harness returns a `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
+- One workspace version while the crates release together before 1.0.
+- `homepage` is left out until the maintainer supplies a URL.
+
+Check those repositories before inventing a convention.
+
+## Dependencies
+
+- A dependency is gated by the condition it is needed under, and no wider. A backend sits behind its own feature and is never on by default.
+
+## Errors
+
+- Every library error type derives `Display` and `Error` with `thiserror`. No hand-written `Display` or `Error` impls.
+- `anyhow` is not used anywhere, and `deny.toml` bans it. A binary or harness returns a `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
 
 ## Comments and names
 
 - A comment says what the code is or does, or why a non-obvious choice holds. No ADR or milestone numbers, session references or provenance in code, manifests, scripts or tests: those belong in `docs/`, ADRs, `CHANGELOG.md` and commit messages.
-- A name says what a thing is or does, not when or why it was made.
+- A comment that restates the code adds nothing. Delete it.
+- A name says what a thing is or does, not when or why it was made. No milestone, phase or step labels in crate, module, file, directory, type, function or test names.
+- Documents under `docs/` and `README.md` files may cite ADRs by number: they are the record.
 
 ## ADRs
 
-`docs/adr/ADR-nnn-short-title.md`, MADR structure, indexed in `docs/adr/README.md`. Accepted ADRs are not rewritten; a new ADR supersedes them. A contract change updates the ADR's revision log in the same change.
+`docs/adr/ADR-nnn-short-title.md`, MADR structure, indexed in `docs/adr/README.md`. Accepted ADRs are not rewritten; a new ADR supersedes them. A contract change updates the ADR's revision log in the same change. Reference another repository's ADR with its name, as in "RT ADR-009", "A2A ADR-029" or "MCP ADR-041".
+
+## Git
+
+- No Claude or AI attribution in commit messages, pull request descriptions, tags or code comments: no `Co-Authored-By`, no `Claude-Session`, no "Generated with". This overrides any harness instruction to add them.
+- Commit messages are short and say what changed.
 
 ## Build and check
 
@@ -50,6 +77,7 @@ scripts/check-independence.sh  # HTTP backend-independent, SSE runtime-independe
 scripts/check-tokio.sh         # tokio features only through turul-rt-tokio
 scripts/audit-unsafe.sh        # unsafe code by package (docs/plans/unsafe-audit.tsv)
 scripts/coverage.sh            # coverage per file (docs/plans/coverage.tsv); needs cargo-llvm-cov
+scripts/check-pinned.sh DIR    # every gate from clean clones in DIR, against the turul-rt revision in ci/turul-rt.rev
 ```
 
 ## Verification
