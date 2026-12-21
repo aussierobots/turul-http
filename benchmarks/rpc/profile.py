@@ -52,9 +52,11 @@ def category(frames):
         return "allocation"
     if name.startswith(("_platform_mem", "memcpy", "memmove", "memset", "bzero", "memcmp")):
         return "copying and comparing"
-    woken = any(marker in symbol for symbol, _ in frames for marker in LAYERS[0][1])
     if name in POLL:
-        return "locks and wake-up" if woken else "reactor"
+        # The same system call waits for events, registers interest and wakes another thread; only the frames just
+        # above it say which, and those further out name wakers whatever the thread is doing.
+        waking = any(s == "notify" or s.endswith(("::notify", "::wake")) for s, _ in frames[1:8])
+        return "locks and wake-up" if waking else "reactor"
     if name.startswith(SIGNAL):
         return "locks and wake-up"
     for symbol, _ in frames:
