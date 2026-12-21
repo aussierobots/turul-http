@@ -1,5 +1,6 @@
-//! `serve WORKERS` serves on a loopback port until its input has a line or ends, and prints `listening ADDR`; when it
-//! stops it prints the requests it served and, for a native candidate that counts them, the wake-ups it issued.
+//! `serve WORKERS [COALESCE]` serves on a loopback port until its input has a line or ends, and prints
+//! `listening ADDR`; when it stops it prints the requests it served and, for a native candidate that counts them, the
+//! wake-ups it issued. With COALESCE, a stream's frames are joined into writes of about that many bytes.
 //!
 //! `load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` runs ACTIVE clients against a server in another process,
 //! possibly on another backend; with RATE, that many operations a second arrive on a schedule, and latency counts from
@@ -21,13 +22,13 @@ use turul_rt::CancellationToken;
 
 type Failed = Box<dyn std::error::Error>;
 
-const USAGE: &str = "usage: serve WORKERS | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
+const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
-fn serve(workers: usize) -> Result<(), Failed> {
+fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let runtime = Runtime::multi_thread(workers)?;
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, meter) = start(&handle).await?;
+        let (server, meter) = start(&handle, coalesce).await?;
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         let stop = CancellationToken::new();
@@ -159,9 +160,10 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
 fn main() -> Result<(), Failed> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first() {
-        Some((mode, rest)) if mode == "serve" => {
-            serve(rest.first().map_or(Ok(4), |workers| workers.parse())?)
-        }
+        Some((mode, rest)) if mode == "serve" => serve(
+            rest.first().map_or(Ok(4), |workers| workers.parse())?,
+            rest.get(1).map(|bytes| bytes.parse()).transpose()?,
+        ),
         Some((mode, rest)) if mode == "load" => {
             let (addr, rest) = rest.split_first().ok_or(USAGE)?;
             load(Target::Http(addr.parse()?), rest, 8)

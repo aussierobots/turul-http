@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Where a server's CPU goes: for each workload, the share of its on-CPU samples in each kind of work (Instruments Time
-# Profiler, grouped by profile.py, which also names each kind's commonest symbols), and its CPU, system calls and context switches for each operation (ps, top), counted
-# in a run of their own with no profiler attached. Needs Xcode and a quiet machine.
+# Profiler, grouped by profile.py, which also names each kind's commonest symbols), and for each operation its CPU (the
+# load's own sample of the serving process), system calls and context switches (top), counted in a run of their own with
+# no profiler attached. Needs Xcode and a quiet machine.
 #
 # Usage: profile.sh OUT_DIR
 # Environment: SERVERS (`tokio reference worker-local`), WORKLOADS (`unary concurrent stream`), TRANSPORTS
@@ -33,14 +34,16 @@ printf 'server\ttransport\tworkload\tcategory\tshare\tcpu_us_per_op\n' > "$out/p
 printf 'server\ttransport\tworkload\tcategory\tshare\tsymbol\n' > "$out/profile-symbols.tsv"
 
 now() { python3 -c 'import time; print(time.monotonic())'; }
-cpu_seconds() { ps -o time= -p "$1" | awk -F'[:.]' '{ if (NF == 3) print $1 * 60 + $2 + $3 / 100; else print $1 * 3600 + $2 * 60 + $3 + $4 / 100 }'; }
+# The requests a server has answered and the streams it has ended since it started.
+served() { curl -s "http://$1/stats" | awk '{ print $7 }'; }
 # Context switches and BSD system calls of a process since it started.
 counters() {
   top -l 1 -stats pid,csw,sysbsd -pid "$1" | awk -v pid="$1" '$1 == pid { gsub(/[+-]/, ""); if ($2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/) exit 1; print $2, $3; found = 1 } END { exit !found }'
 }
 
 start() { # server transport workload: sets `pid`, the process to look at, and leaves the load running
-  local server=$1 transport=$2 workload=$3 binary=native address
+  local server=$1 transport=$2 workload=$3 binary=native
+  address=
   if [ "$server" = tokio ]; then binary=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_RT_NATIVE_CANDIDATE=$server; fi
   for _ in $(seq 90); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt 500 ] && break; sleep 1; done
   if [ "$transport" = direct ]; then
@@ -71,17 +74,19 @@ for server in ${SERVERS:-tokio reference worker-local}; do
     for transport in ${TRANSPORTS:-http direct}; do
       start "$server" "$transport" "$workload"
       sleep 3
-      first=$(counters "$pid"); cpu0=$(cpu_seconds "$pid"); t0=$(now)
+      first=$(counters "$pid"); t0=$(now); [ -z "$address" ] || done0=$(served "$address")
       sleep 6
-      second=$(counters "$pid"); cpu1=$(cpu_seconds "$pid"); t1=$(now)
+      second=$(counters "$pid"); t1=$(now); [ -z "$address" ] || done1=$(served "$address")
       finish
       per_s=$(tr '\t' '\n' < "$scratch/row" | sed -n 's/^per_s=//p')
+      cpu_us=$(tr '\t' '\n' < "$scratch/row" | sed -n 's/^cpu_us_per_op=//p')
       read -r csw0 sys0 <<< "$first"
       read -r csw1 sys1 <<< "$second"
-      cpu_us=$(awk -v a="$cpu0" -v b="$cpu1" -v s="$t0" -v e="$t1" -v r="$per_s" 'BEGIN { printf "%.3f", (b - a) * 1e6 / (r * (e - s)) }')
+      # The operations between the two counts: the server's own, or for a direct run, which cannot be asked, the rate.
+      if [ -n "$address" ]; then ops=$((done1 - done0)); else ops=$(awk -v r="$per_s" -v s="$t0" -v e="$t1" 'BEGIN { printf "%d", r * (e - s) }'); fi
       awk -v OFS='\t' -v server="$server" -v transport="$transport" -v workload="$workload" -v r="$per_s" -v cpu="$cpu_us" \
-        -v s="$t0" -v e="$t1" -v sys="$((sys1 - sys0))" -v csw="$((csw1 - csw0))" \
-        'BEGIN { n = r * (e - s); print server, transport, workload, r, cpu, sprintf("%.3f", sys / n), sprintf("%.3f", csw / n) }' \
+        -v n="$ops" -v sys="$((sys1 - sys0))" -v csw="$((csw1 - csw0))" \
+        'BEGIN { print server, transport, workload, r, cpu, sprintf("%.3f", sys / n), sprintf("%.3f", csw / n) }' \
         >> "$out/profile-counts.tsv"
 
       start "$server" "$transport" "$workload"

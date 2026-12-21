@@ -16,6 +16,7 @@ There is one definition for both transports (`src/lib.rs`): the same bodies, req
 | `mixed` | a `work` request that computes briefly, one in twenty a hundred times as long | ACTIVE | yes |
 | `disconnect` | a stream the client leaves after its first frame | ACTIVE | no |
 | `cancel` | a request the client gives up on after 20 ms while its handler waits | ACTIVE | no |
+| `ticks` | a stream whose sixteen frames are sent 2 ms apart, each stamped with when | ACTIVE | no |
 
 A direct operation yields to the runtime once and then calls the dispatcher, and for a stream serialises each frame. It has no SSE encoding, channel, socket or HTTP.
 
@@ -28,6 +29,19 @@ turul-rt's `rpc/` figures are a different measurement and are not this harness's
 | `closed` | when the client's last one is answered | `per_s` is the capacity at that number of clients |
 | `paced` | at 400 a second in all (`disconnect`, `cancel`: each closes a connection) | `per_s` is the pace, not a capacity, and the latency of `cancel` is its 20 ms give-up |
 | `offered` | on a fixed schedule, the same for every server, whatever it does | latency counts from the scheduled arrival, so waiting behind a slow operation counts; `per_s` below `offered_per_s` means the server did not keep up |
+
+## Times
+
+p50 and p99 in µs, `-` where a workload has none.
+
+| Columns | From | To |
+| --- | --- | --- |
+| `first_*` | sending a streamed request | reading its first event |
+| `gap_*` | reading one event | reading the next of the same stream |
+| `delivery_*` (`ticks`) | the server sending a frame | the client reading it, on the one machine's monotonic clock |
+| `release_*` (`disconnect`, `cancel`) | the client leaving or giving up | the server releasing the work |
+
+A timer may fire late (tokio's are kept to the millisecond), so the spacing of `ticks` frames is the server's timer as much as its transport.
 
 ## What a run must show
 
@@ -49,7 +63,9 @@ benchmarks/rpc/profile.sh OUT_DIR             # where the CPU goes: by kind of w
 
 The measurements need a quiet machine. To measure fixed revisions while either working tree moves, run the scripts from clones of the two repositories side by side, as `scripts/check-pinned.sh` makes them.
 
-`cpu_s` over HTTP is the server process's over the load, which includes the idle second in which handlers stop. For a direct run it is the whole process's, load and dispatch.
+`window_cpu_s` is the serving process's CPU time over the measured window, `window_ops` the operations it finished in that window, and `cpu_us_per_op` one divided by the other. `total_cpu_s` is the process's over its whole life, start and idle time included. Over HTTP that process is the server; dispatched directly it is the one process, load and dispatch.
+
+A server started with `serve WORKERS COALESCE` joins a stream's frames into writes (`Body::coalesce`); in `run.sh` that is a server named with `+coalesce`.
 
 "Touched" compile times rebuild only the consumer after its own source changes. They say nothing about rebuilding after a change to a library.
 

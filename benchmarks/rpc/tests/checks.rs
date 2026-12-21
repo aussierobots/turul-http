@@ -77,13 +77,27 @@ fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle, None).await.expect("a server");
         for name in WORKLOADS {
             let workload = Workload::parse(name).expect("a workload");
             verified(&handle, Target::Http(server.local_addr()), workload).await;
             if !workload.paced() {
                 verified(&handle, Target::Direct, workload).await;
             }
+        }
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+#[test]
+fn streams_verify_when_a_server_joins_their_frames() {
+    let runtime = Runtime::multi_thread(2).expect("a runtime");
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let (server, _) = start(&handle, Some(16 * 1024)).await.expect("a server");
+        for name in ["stream", "disconnect", "ticks"] {
+            let workload = Workload::parse(name).expect("a workload");
+            verified(&handle, Target::Http(server.local_addr()), workload).await;
         }
         server.shutdown(Duration::from_secs(1)).await;
     });
@@ -125,7 +139,7 @@ fn an_offered_load_sends_every_scheduled_arrival() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle, None).await.expect("a server");
         let target = Target::Http(server.local_addr());
         let report = drive(
             handle.clone(),
@@ -178,7 +192,7 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle, None).await.expect("a server");
         let client = Client::new(Connector, &handle, ClientConfig::default());
         let cancel = CancellationToken::new();
         let options = SendOptions {
@@ -211,7 +225,7 @@ fn leaving_a_stream_releases_its_producer() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&handle).await.expect("a server");
+        let (server, _) = start(&handle, None).await.expect("a server");
         let client = Client::new(Connector, &handle, ClientConfig::default());
         let options = SendOptions {
             deadline: Some(handle.now() + Duration::from_secs(30)),

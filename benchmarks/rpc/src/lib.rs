@@ -322,10 +322,12 @@ struct Service {
     methods: JsonRpcDispatcher<RpcError>,
     streams: StreamingJsonRpcDispatcher<RpcError>,
     counters: Arc<Counters>,
+    /// The most bytes of a stream's frames a server joins into one write, when it joins them.
+    coalesce: Option<usize>,
 }
 
 impl Service {
-    fn new() -> Arc<Self> {
+    fn new(coalesce: Option<usize>) -> Arc<Self> {
         let counters = Arc::<Counters>::default();
         let mut streams = StreamingJsonRpcDispatcher::new();
         for method in ["stream", "stall"] {
@@ -335,6 +337,7 @@ impl Service {
             methods: dispatcher(&counters),
             streams,
             counters,
+            coalesce,
         })
     }
 
@@ -436,6 +439,10 @@ async fn handle(
                     }
                 }
             });
+            let body = match service.coalesce {
+                Some(max_bytes) => body.coalesce(max_bytes),
+                None => body,
+            };
             with_type(body, "text/event-stream")
         }
         _ => refused(StatusCode::NOT_FOUND),
@@ -452,10 +459,14 @@ fn stamp(frame: &mut JsonRpcFrame) {
     }
 }
 
-/// Serves on an ephemeral loopback port, with no connection cap, and gives the meter the server counts in.
-pub async fn start(runtime: &RuntimeHandle) -> std::io::Result<(Server, Arc<Meter>)> {
+/// Serves on an ephemeral loopback port, with no connection cap, and gives the meter the server counts in. With
+/// `coalesce`, a stream's frames are joined into writes of about that many bytes while they keep arriving.
+pub async fn start(
+    runtime: &RuntimeHandle,
+    coalesce: Option<usize>,
+) -> std::io::Result<(Server, Arc<Meter>)> {
     let listener = backend::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
-    let service = Service::new();
+    let service = Service::new(coalesce);
     let meter = Arc::clone(&service.counters.meter);
     let listener = Listening {
         inner: listener,
@@ -1255,7 +1266,7 @@ pub async fn drive(
     let script = Arc::new(script(workload).await);
     let way = match target {
         Target::Http(addr) => Way::Http(addr),
-        Target::Direct => Way::Direct(Service::new()),
+        Target::Direct => Way::Direct(Service::new(None)),
     };
     let before = stats_of(&runtime, &way).await.map(|(stats, _)| stats);
     // A moment ahead, so that every client is waiting when the first arrival is due.
