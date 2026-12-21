@@ -53,6 +53,7 @@ pub const CHECKS: &[Check] = checks![
     back_pressure_reaches_the_producer,
     disconnect_cancels_the_request,
     deadline_answers_503,
+    idle_connection_closes_after_the_header_read_timeout,
     body_and_header_limits,
     graceful_shutdown_completes_requests_in_flight,
     shutdown_grace_expiry_cancels_what_is_left,
@@ -655,6 +656,54 @@ pub async fn deadline_answers_503(transport: &dyn Transport) {
         state.dropped.load(Ordering::SeqCst),
         1,
         "the handler was not dropped"
+    );
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// The header-read timeout runs from the last response: a connection that keeps asking stays open well past it, and one
+/// that goes quiet is closed, no sooner than it.
+pub async fn idle_connection_closes_after_the_header_read_timeout(transport: &dyn Transport) {
+    const TIMEOUT: Duration = Duration::from_millis(400);
+    let state: Arc<State> = Arc::default();
+    let config = Config {
+        header_read_timeout: Some(TIMEOUT),
+        ..config()
+    };
+    let server = serve(transport, &state, config).await;
+    let runtime = transport.runtime();
+    let mut io = transport
+        .connect(server.local_addr())
+        .await
+        .expect("connects");
+    let mut buffer = [0u8; 512];
+    for turn in 0..5 {
+        if turn > 0 {
+            runtime
+                .sleep_until(runtime.now() + Duration::from_millis(150))
+                .await;
+        }
+        raw_write(&mut io, b"GET /hello HTTP/1.1\r\nHost: t\r\n\r\n")
+            .await
+            .expect("the connection is open");
+        let mut seen = Vec::new();
+        while !seen.ends_with(b"hello") {
+            let read = raw_read(&mut io, &mut buffer).await.expect("an answer");
+            assert!(read > 0, "closed while still in use, at request {turn}");
+            seen.extend_from_slice(&buffer[..read]);
+        }
+    }
+
+    let quiet = runtime.now();
+    let after = runtime
+        .timeout(Duration::from_secs(10), raw_read(&mut io, &mut buffer))
+        .await
+        .expect("an idle connection is closed");
+    let waited = runtime.now() - quiet;
+    assert!(matches!(after, Ok(0) | Err(_)), "{after:?}");
+    // The server starts counting once it has written the response, a moment before the client has read it.
+    assert!(
+        waited >= TIMEOUT - Duration::from_millis(50),
+        "closed after {waited:?}"
     );
     server.shutdown(Duration::from_secs(1)).await;
 }

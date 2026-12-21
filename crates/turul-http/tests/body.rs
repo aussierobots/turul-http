@@ -171,6 +171,35 @@ fn heartbeat_fills_silence_and_never_delays_data() {
 }
 
 #[test]
+fn heartbeat_counts_silence_from_the_last_frame() {
+    run(|handle| async move {
+        let interval = Duration::from_millis(200);
+        let (sender, body) = Body::channel(4, 64);
+        let mut body = body.heartbeat(interval, Bytes::from_static(b":\n\n"));
+        // Frames closer together than the interval, over more than it in all.
+        let runtime = handle.clone();
+        handle.spawn(async move {
+            for _ in 0..5 {
+                runtime
+                    .sleep_until(runtime.now() + Duration::from_millis(80))
+                    .await;
+                sender.send(Bytes::from_static(b"data")).await.unwrap();
+            }
+            runtime.sleep_until(runtime.now() + 4 * interval).await;
+        });
+        for _ in 0..5 {
+            let frame = next(&mut body).await.unwrap().unwrap();
+            assert_eq!(&frame.into_data().unwrap()[..], b"data");
+        }
+        let quiet = handle.now();
+        let frame = next(&mut body).await.unwrap().unwrap();
+        assert_eq!(&frame.into_data().unwrap()[..], b":\n\n");
+        let waited = handle.now() - quiet;
+        assert!(waited >= interval, "a keep-alive after {waited:?}");
+    });
+}
+
+#[test]
 fn wrap_adopts_any_body_of_bytes() {
     run(|_| async {
         let inner = http_body_util_full(Bytes::from_static(b"wrapped"));
