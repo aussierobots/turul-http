@@ -1,0 +1,1032 @@
+server	transport	workload	category	share	symbol
+tokio	http	unary	reactor	0.1767	kevent < select
+tokio	http	unary	reactor	0.0027	<tokio::runtime::io::driver::Driver>::turn
+tokio	http	unary	reactor	0.0008	poll_read<mio::net::tcp::stream::TcpStream>
+tokio	http	unary	reactor	0.0008	poll_write<mio::net::tcp::stream::TcpStream>
+tokio	http	unary	reactor	0.0008	<tokio::runtime::io::scheduled_io::ScheduledIo>::poll_readiness
+tokio	http	unary	reactor	0.0008	<isize as std::sys::pal::unix::IsMinusOne>::is_minus_one
+tokio	http	unary	locks and wake-up	0.0916	__psynch_cvwait < wait
+tokio	http	unary	locks and wake-up	0.0638	__psynch_cvsignal < notify_parked_local
+tokio	http	unary	locks and wake-up	0.0035	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	unary	locks and wake-up	0.0027	pthread_mutex_unlock < unlock
+tokio	http	unary	locks and wake-up	0.0024	_pthread_cond_wait < wait
+tokio	http	unary	locks and wake-up	0.0019	pthread_mutex_unlock < <tokio::runtime::io::registration::Registration>::poll_ready
+tokio	http	unary	socket write	0.1220	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+tokio	http	unary	socket write	0.0003	write
+tokio	http	unary	JSON	0.0051	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+tokio	http	unary	JSON	0.0040	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+tokio	http	unary	JSON	0.0040	<serde_json::read::SliceRead>::skip_to_escape
+tokio	http	unary	JSON	0.0040	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+tokio	http	unary	JSON	0.0030	DYLD-STUB$$free
+tokio	http	unary	JSON	0.0027	drop_glue<core::option::Option<serde_json::value::Value>>
+tokio	http	unary	socket read	0.1070	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+tokio	http	unary	allocation	0.0127	_xzm_malloc_tc < alloc
+tokio	http	unary	allocation	0.0094	_xzm_free_tc < dealloc_nonnull
+tokio	http	unary	allocation	0.0054	_xzm_xzone_malloc_tiny < alloc
+tokio	http	unary	allocation	0.0048	_malloc_zone_malloc < alloc
+tokio	http	unary	allocation	0.0043	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+tokio	http	unary	allocation	0.0038	_xzm_free_tc < drop_in_place<serde_json::value::Value>
+tokio	http	unary	clock reads	0.0474	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	unary	clock reads	0.0097	mach_absolute_time < dealloc_nonnull
+tokio	http	unary	clock reads	0.0022	mach_absolute_time < realloc_nonnull
+tokio	http	unary	clock reads	0.0019	mach_absolute_time < drop<event_listener::Inner<()>, alloc::alloc::Global>
+tokio	http	unary	clock reads	0.0013	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	unary	clock reads	0.0008	mach_absolute_time < drop_in_place<serde_json::value::Value>
+tokio	http	unary	HTTP protocol	0.0051	release_shared
+tokio	http	unary	HTTP protocol	0.0022	<http::header::name::StandardHeader>::from_bytes
+tokio	http	unary	HTTP protocol	0.0016	<hyper::proto::h1::role::Server as hyper::proto::h1::Http1Transaction>::parse
+tokio	http	unary	HTTP protocol	0.0013	clz
+tokio	http	unary	HTTP protocol	0.0013	<alloc::collections::vec_deque::iter::Iter<hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>> as core::iter::traits::iterator::Iterator>::fold::<usize, core::iter::adapters::map::map_fold<&hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>, usize, usize, <hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes> as bytes::buf::buf_impl::Buf>::remaining, <usize as core::iter::traits::accum::Sum>::sum<core::iter::adapters::map::Map<alloc::collections::vec_deque::iter::Iter<hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>>, <hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes> as bytes::buf::buf_impl::Buf>::remaining>>::{closure#0}>::{closure#0}>
+tokio	http	unary	HTTP protocol	0.0013	<hyper::proto::h1::conn::State>::try_keep_alive::<hyper::proto::h1::role::Server>
+tokio	http	unary	scheduler	0.0116	atomic_compare_exchange<usize>
+tokio	http	unary	scheduler	0.0024	atomic_load<u8, false>
+tokio	http	unary	scheduler	0.0019	_tlv_get_addr
+tokio	http	unary	scheduler	0.0016	park
+tokio	http	unary	scheduler	0.0013	ok<tokio::runtime::context::current::SetCurrentGuard, std::thread::local::AccessError>
+tokio	http	unary	scheduler	0.0013	now
+tokio	http	unary	copying and comparing	0.0070	_platform_memmove < copy_nonoverlapping<u8>
+tokio	http	unary	copying and comparing	0.0059	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+tokio	http	unary	copying and comparing	0.0022	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+tokio	http	unary	copying and comparing	0.0016	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+tokio	http	unary	copying and comparing	0.0016	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+tokio	http	unary	copying and comparing	0.0013	_platform_memmove < new<turul_http::hyper::server::{impl#4}::call::{async_block_env#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>>
+tokio	http	unary	handler and load	0.0030	{async_fn#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+tokio	http	unary	handler and load	0.0022	call<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+tokio	http	unary	handler and load	0.0022	atomic_add<usize, usize>
+tokio	http	unary	handler and load	0.0008	clone<turul_http_rpc::start::{async_fn#0}::{closure_env#0}, alloc::alloc::Global>
+tokio	http	unary	handler and load	0.0008	turul_http_rpc::handle::{closure#0}
+tokio	http	unary	handler and load	0.0005	core::str::validations::run_utf8_validation
+tokio	http	unary	RPC dispatch	0.0030	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+tokio	http	unary	RPC dispatch	0.0016	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+tokio	http	unary	RPC dispatch	0.0011	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+tokio	http	unary	RPC dispatch	0.0011	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+tokio	http	unary	RPC dispatch	0.0003	or<&alloc::sync::Arc<dyn turul_rpc_server::handler::JsonRpcHandler<Error=turul_http_rpc::RpcError>, alloc::alloc::Global>>
+tokio	http	unary	RPC dispatch	0.0003	core::ptr::drop_glue::<<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}>
+tokio	direct	unary	JSON	0.0178	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+tokio	direct	unary	JSON	0.0150	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+tokio	direct	unary	JSON	0.0122	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+tokio	direct	unary	JSON	0.0084	capacity<alloc::alloc::Global>
+tokio	direct	unary	JSON	0.0075	DYLD-STUB$$free
+tokio	direct	unary	JSON	0.0073	<serde_json::read::SliceRead>::skip_to_escape
+tokio	direct	unary	locks and wake-up	0.1509	__psynch_cvsignal < notify_parked_local
+tokio	direct	unary	locks and wake-up	0.0398	__psynch_cvwait < wait
+tokio	direct	unary	locks and wake-up	0.0188	kevent < wake
+tokio	direct	unary	locks and wake-up	0.0069	_pthread_cond_wait < wait
+tokio	direct	unary	locks and wake-up	0.0037	pthread_mutex_unlock < unlock
+tokio	direct	unary	locks and wake-up	0.0035	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	direct	unary	allocation	0.0305	_xzm_free_tc < dealloc_nonnull
+tokio	direct	unary	allocation	0.0213	_xzm_malloc_tc < alloc
+tokio	direct	unary	allocation	0.0139	_xzm_xzone_malloc_tiny < alloc
+tokio	direct	unary	allocation	0.0126	_malloc_zone_malloc < alloc
+tokio	direct	unary	allocation	0.0103	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+tokio	direct	unary	allocation	0.0099	_free < dealloc_nonnull
+tokio	direct	unary	clock reads	0.0675	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	unary	clock reads	0.0120	mach_absolute_time < dealloc_nonnull
+tokio	direct	unary	clock reads	0.0027	mach_absolute_time < {async_fn#0}
+tokio	direct	unary	clock reads	0.0017	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	unary	clock reads	0.0016	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	unary	copying and comparing	0.0221	_platform_memmove < copy_nonoverlapping<u8>
+tokio	direct	unary	copying and comparing	0.0075	_platform_memcmp < compare<u8>
+tokio	direct	unary	copying and comparing	0.0054	_platform_memmove < realloc_nonnull
+tokio	direct	unary	copying and comparing	0.0047	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+tokio	direct	unary	copying and comparing	0.0044	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_core::de::impls::StringVisitor>
+tokio	direct	unary	copying and comparing	0.0042	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>
+tokio	direct	unary	scheduler	0.0143	atomic_compare_exchange<usize>
+tokio	direct	unary	scheduler	0.0077	park
+tokio	direct	unary	scheduler	0.0017	done
+tokio	direct	unary	scheduler	0.0017	DYLD-STUB$$pthread_mutex_unlock
+tokio	direct	unary	scheduler	0.0013	mach_timebase_info < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	unary	scheduler	0.0010	atomic_load<u8, false>
+tokio	direct	unary	RPC dispatch	0.0044	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+tokio	direct	unary	RPC dispatch	0.0038	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+tokio	direct	unary	RPC dispatch	0.0018	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+tokio	direct	unary	RPC dispatch	0.0016	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+tokio	direct	unary	RPC dispatch	0.0004	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle
+tokio	direct	unary	RPC dispatch	0.0004	turul_rpc_jsonrpc::dispatch::parse_json_rpc_value
+tokio	direct	unary	reactor	0.0118	kevent < select
+tokio	direct	unary	reactor	0.0007	<tokio::runtime::io::driver::Driver>::turn
+tokio	direct	unary	reactor	0.0007	select
+tokio	direct	unary	handler and load	0.0009	{async_fn#0}<turul_http_rpc::RpcError>
+tokio	direct	unary	handler and load	0.0009	DYLD-STUB$$free
+tokio	direct	unary	handler and load	0.0007	turul_http_rpc::client_loop::{closure#0}
+tokio	direct	unary	handler and load	0.0007	<std::sys::pal::unix::time::Timespec as core::cmp::Ord>::cmp
+tokio	direct	unary	handler and load	0.0003	DYLD-STUB$$memcpy
+tokio	direct	unary	handler and load	0.0003	<turul_http_rpc::Template>::render
+tokio	http	concurrent	socket write	0.2088	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+tokio	http	concurrent	socket read	0.1892	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+tokio	http	concurrent	socket read	0.0000	__recvfrom < {closure#0}
+tokio	http	concurrent	socket read	0.0000	recv < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+tokio	http	concurrent	JSON	0.0090	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+tokio	http	concurrent	JSON	0.0058	reserve<u8, alloc::alloc::Global>
+tokio	http	concurrent	JSON	0.0042	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+tokio	http	concurrent	JSON	0.0040	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+tokio	http	concurrent	JSON	0.0027	drop_glue<core::option::Option<serde_json::value::Value>>
+tokio	http	concurrent	JSON	0.0024	capacity<alloc::alloc::Global>
+tokio	http	concurrent	allocation	0.0163	_xzm_malloc_tc < alloc
+tokio	http	concurrent	allocation	0.0161	_xzm_xzone_malloc_tiny < alloc
+tokio	http	concurrent	allocation	0.0146	_xzm_free_tc < dealloc_nonnull
+tokio	http	concurrent	allocation	0.0110	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+tokio	http	concurrent	allocation	0.0054	_free < dealloc_nonnull
+tokio	http	concurrent	allocation	0.0043	_malloc_zone_malloc < alloc
+tokio	http	concurrent	locks and wake-up	0.0287	__psynch_mutexwait < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	concurrent	locks and wake-up	0.0155	__psynch_mutexdrop < unlock
+tokio	http	concurrent	locks and wake-up	0.0092	pthread_mutex_unlock < unlock
+tokio	http	concurrent	locks and wake-up	0.0066	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	concurrent	locks and wake-up	0.0053	pthread_mutex_unlock < <tokio::runtime::io::registration::Registration>::poll_ready
+tokio	http	concurrent	locks and wake-up	0.0030	atomic_compare_exchange<usize>
+tokio	http	concurrent	HTTP protocol	0.0047	release_shared
+tokio	http	concurrent	HTTP protocol	0.0032	<hyper::proto::h1::conn::Conn<turul_http::hyper::bridge::Io<turul_rt_tokio::net::TcpStream>, bytes::bytes::Bytes, hyper::proto::h1::role::Server>>::poll_read_head
+tokio	http	concurrent	HTTP protocol	0.0026	branch<http::response::Response<turul_http::hyper::server::Guarded>, !>
+tokio	http	concurrent	HTTP protocol	0.0026	into_parts<turul_http::body::Body>
+tokio	http	concurrent	HTTP protocol	0.0026	<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<turul_http::hyper::server::Service<turul_http_rpc::start::{closure#0}::{closure#0}>, hyper::body::incoming::Incoming>, turul_http::hyper::server::Guarded, turul_http::hyper::bridge::Io<turul_rt_tokio::net::TcpStream>, hyper::proto::h1::role::Server>>::poll_write
+tokio	http	concurrent	HTTP protocol	0.0024	<turul_http::hyper::server::Service<turul_http_rpc::start::{closure#0}::{closure#0}> as hyper::service::service::Service<http::request::Request<hyper::body::incoming::Incoming>>>::call::{closure#0}
+tokio	http	concurrent	scheduler	0.0038	drop<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>
+tokio	http	concurrent	scheduler	0.0033	ok<tokio::runtime::context::current::SetCurrentGuard, std::thread::local::AccessError>
+tokio	http	concurrent	scheduler	0.0029	<turul_rt::cancel::CancelledFuture as core::future::future::Future>::poll
+tokio	http	concurrent	scheduler	0.0026	inner<turul_rt::cancel::Inner, alloc::alloc::Global>
+tokio	http	concurrent	scheduler	0.0026	<i64 as core::cmp::Ord>::cmp
+tokio	http	concurrent	scheduler	0.0020	atomic_load<usize, false>
+tokio	http	concurrent	clock reads	0.0321	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	concurrent	clock reads	0.0074	mach_absolute_time < dealloc_nonnull
+tokio	http	concurrent	clock reads	0.0013	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	concurrent	clock reads	0.0012	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	concurrent	clock reads	0.0007	mach_absolute_time < drop
+tokio	http	concurrent	copying and comparing	0.0073	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+tokio	http	concurrent	copying and comparing	0.0067	_platform_memmove < copy_nonoverlapping<u8>
+tokio	http	concurrent	copying and comparing	0.0049	_platform_memmove < new<turul_http::hyper::server::{impl#4}::call::{async_block_env#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>>
+tokio	http	concurrent	copying and comparing	0.0022	_platform_memcmp < compare<u8>
+tokio	http	concurrent	copying and comparing	0.0014	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_json::value::de::KeyClassifier>
+tokio	http	concurrent	copying and comparing	0.0013	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_core::de::impls::StringVisitor>
+tokio	http	concurrent	reactor	0.0156	kevent < select
+tokio	http	concurrent	reactor	0.0009	poll_write<mio::net::tcp::stream::TcpStream>
+tokio	http	concurrent	reactor	0.0009	<&mio::net::tcp::stream::TcpStream as core::io::write::Write>::write
+tokio	http	concurrent	reactor	0.0008	<tokio::runtime::io::scheduled_io::ScheduledIo>::poll_readiness
+tokio	http	concurrent	reactor	0.0008	poll_read<mio::net::tcp::stream::TcpStream>
+tokio	http	concurrent	reactor	0.0006	<tokio::runtime::io::registration::Registration>::poll_ready
+tokio	http	concurrent	handler and load	0.0078	{async_fn#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+tokio	http	concurrent	handler and load	0.0041	turul_http_rpc::handle::{closure#0}
+tokio	http	concurrent	handler and load	0.0026	{async_fn#0}
+tokio	http	concurrent	handler and load	0.0011	handle
+tokio	http	concurrent	handler and load	0.0008	core::str::validations::run_utf8_validation
+tokio	http	concurrent	handler and load	0.0007	drop<turul_http_rpc::Service, alloc::alloc::Global>
+tokio	http	concurrent	RPC dispatch	0.0047	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+tokio	http	concurrent	RPC dispatch	0.0011	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+tokio	http	concurrent	RPC dispatch	0.0007	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+tokio	http	concurrent	RPC dispatch	0.0005	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle
+tokio	http	concurrent	RPC dispatch	0.0003	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+tokio	http	concurrent	RPC dispatch	0.0002	core::ptr::drop_glue::<<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_batch::{closure#0}>
+tokio	direct	concurrent	JSON	0.0249	reserve<u8, alloc::alloc::Global>
+tokio	direct	concurrent	JSON	0.0219	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+tokio	direct	concurrent	JSON	0.0183	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+tokio	direct	concurrent	JSON	0.0137	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+tokio	direct	concurrent	JSON	0.0125	capacity<alloc::alloc::Global>
+tokio	direct	concurrent	JSON	0.0106	DYLD-STUB$$free
+tokio	direct	concurrent	allocation	0.0442	_xzm_free_tc < dealloc_nonnull
+tokio	direct	concurrent	allocation	0.0412	_xzm_malloc_tc < alloc
+tokio	direct	concurrent	allocation	0.0286	_free < dealloc_nonnull
+tokio	direct	concurrent	allocation	0.0252	_malloc_zone_malloc < alloc
+tokio	direct	concurrent	allocation	0.0180	_xzm_xzone_malloc_tiny < alloc
+tokio	direct	concurrent	allocation	0.0155	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+tokio	direct	concurrent	copying and comparing	0.0359	_platform_memmove < copy_nonoverlapping<u8>
+tokio	direct	concurrent	copying and comparing	0.0118	_platform_memcmp < compare<u8>
+tokio	direct	concurrent	copying and comparing	0.0085	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+tokio	direct	concurrent	copying and comparing	0.0082	_platform_memmove < realloc_nonnull
+tokio	direct	concurrent	copying and comparing	0.0054	_platform_memmove < <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer>::deserialize_any::<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor>
+tokio	direct	concurrent	copying and comparing	0.0053	_platform_memmove < <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer>::deserialize_str::<serde_core::de::impls::StringVisitor>
+tokio	direct	concurrent	clock reads	0.0173	mach_absolute_time < dealloc_nonnull
+tokio	direct	concurrent	clock reads	0.0121	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	concurrent	clock reads	0.0037	mach_absolute_time < {async_fn#0}
+tokio	direct	concurrent	clock reads	0.0002	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	concurrent	clock reads	0.0001	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	concurrent	RPC dispatch	0.0168	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+tokio	direct	concurrent	RPC dispatch	0.0045	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+tokio	direct	concurrent	RPC dispatch	0.0020	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+tokio	direct	concurrent	RPC dispatch	0.0017	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+tokio	direct	concurrent	RPC dispatch	0.0008	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle
+tokio	direct	concurrent	RPC dispatch	0.0006	core::ptr::drop_glue::<<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}>
+tokio	direct	concurrent	handler and load	0.0025	<alloc::string::String as core::clone::Clone>::clone
+tokio	direct	concurrent	handler and load	0.0017	{async_fn#0}<turul_http_rpc::RpcError>
+tokio	direct	concurrent	handler and load	0.0014	core::ptr::copy_nonoverlapping::<u8>
+tokio	direct	concurrent	handler and load	0.0011	turul_http_rpc::client_loop::{closure#0}
+tokio	direct	concurrent	handler and load	0.0010	DYLD-STUB$$free
+tokio	direct	concurrent	handler and load	0.0005	<turul_http_rpc::Template>::render
+tokio	direct	concurrent	locks and wake-up	0.0024	atomic_compare_exchange<usize>
+tokio	direct	concurrent	locks and wake-up	0.0019	num_searching
+tokio	direct	concurrent	locks and wake-up	0.0003	<atomic_waker::AtomicWaker>::register
+tokio	direct	concurrent	locks and wake-up	0.0001	<atomic_waker::AtomicWaker as turul_rt::task::Register>::register_waker
+tokio	direct	concurrent	locks and wake-up	0.0000	tokio::runtime::task::waker::wake_by_ref
+tokio	direct	concurrent	locks and wake-up	0.0000	will_wake
+tokio	direct	concurrent	scheduler	0.0007	atomic_compare_exchange<usize>
+tokio	direct	concurrent	scheduler	0.0004	_tlv_get_addr
+tokio	direct	concurrent	scheduler	0.0003	turul_rt::context::install
+tokio	direct	concurrent	scheduler	0.0002	{closure#0}
+tokio	direct	concurrent	scheduler	0.0002	next_task
+tokio	direct	concurrent	scheduler	0.0002	<tokio::runtime::scheduler::multi_thread::worker::Context>::run_task
+tokio	direct	concurrent	reactor	0.0018	kevent < select
+tokio	direct	concurrent	socket write	0.0000	write
+tokio	http	stream	socket write	0.4800	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+tokio	http	stream	socket write	0.0000	write
+tokio	http	stream	locks and wake-up	0.0438	__psynch_mutexwait < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	stream	locks and wake-up	0.0222	__psynch_mutexdrop < unlock
+tokio	http	stream	locks and wake-up	0.0152	pthread_mutex_unlock < unlock
+tokio	http	stream	locks and wake-up	0.0114	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	stream	locks and wake-up	0.0056	__psynch_mutexdrop < init
+tokio	http	stream	locks and wake-up	0.0015	_pthread_mutex_firstfit_lock_slow < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	stream	scheduler	0.0079	drop<tokio::runtime::scheduler::multi_thread::handle::Handle, alloc::alloc::Global>
+tokio	http	stream	scheduler	0.0044	replace<event_listener::State<()>>
+tokio	http	stream	scheduler	0.0041	done
+tokio	http	stream	scheduler	0.0040	atomic_sub<usize, usize>
+tokio	http	stream	scheduler	0.0040	turul_rt::context::install
+tokio	http	stream	scheduler	0.0037	drop<dyn turul_rt::handle::Backend, alloc::alloc::Global>
+tokio	http	stream	allocation	0.0111	_xzm_free_tc < dealloc_nonnull
+tokio	http	stream	allocation	0.0100	_xzm_xzone_malloc_tiny < alloc
+tokio	http	stream	allocation	0.0082	_xzm_malloc_tc < alloc
+tokio	http	stream	allocation	0.0045	_malloc_zone_malloc < alloc
+tokio	http	stream	allocation	0.0042	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+tokio	http	stream	allocation	0.0040	_free < dealloc_nonnull
+tokio	http	stream	clock reads	0.0502	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	stream	clock reads	0.0037	mach_absolute_time < dealloc_nonnull
+tokio	http	stream	clock reads	0.0012	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+tokio	http	stream	clock reads	0.0003	mach_absolute_time < drop_glue<turul_http::body::Body>
+tokio	http	stream	clock reads	0.0003	mach_absolute_time < drop
+tokio	http	stream	clock reads	0.0002	mach_absolute_time < drop_glue<alloc::boxed::Box<(dyn http_body::Body<Data=bytes::bytes::Bytes, Error=turul_http::error::BodyError> + core::marker::Send), alloc::alloc::Global>>
+tokio	http	stream	HTTP protocol	0.0040	<turul_http::body::Body as http_body::Body>::poll_frame
+tokio	http	stream	HTTP protocol	0.0033	<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<turul_http::hyper::server::Service<turul_http_rpc::start::{closure#0}::{closure#0}>, hyper::body::incoming::Incoming>, turul_http::hyper::server::Guarded, turul_http::hyper::bridge::Io<turul_rt_tokio::net::TcpStream>, hyper::proto::h1::role::Server>>::poll_write
+tokio	http	stream	HTTP protocol	0.0031	remaining<hyper::proto::h1::encode::ChunkSize, bytes::bytes::Bytes>
+tokio	http	stream	HTTP protocol	0.0017	<async_channel::Receiver<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::error::BodyError>> as futures_core::stream::Stream>::poll_next
+tokio	http	stream	HTTP protocol	0.0013	non_null<alloc::alloc::Global, u8>
+tokio	http	stream	HTTP protocol	0.0011	<deduplicated_symbol>
+tokio	http	stream	JSON	0.0029	drop_glue<core::option::Option<serde_json::value::Value>>
+tokio	http	stream	JSON	0.0022	<hyper::proto::h1::encode::ChunkSize as core::fmt::Write>::write_str
+tokio	http	stream	JSON	0.0020	entry<alloc::string::String, serde_json::value::Value, alloc::alloc::Global>
+tokio	http	stream	JSON	0.0018	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+tokio	http	stream	JSON	0.0017	write_all
+tokio	http	stream	JSON	0.0012	<core::fmt::Formatter>::pad_integral
+tokio	http	stream	socket read	0.0256	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+tokio	http	stream	reactor	0.0154	kevent < select
+tokio	http	stream	reactor	0.0010	is_write_closed
+tokio	http	stream	reactor	0.0009	<&mio::net::tcp::stream::TcpStream as core::io::write::Write>::write
+tokio	http	stream	reactor	0.0008	<tokio::runtime::io::scheduled_io::ScheduledIo>::poll_readiness
+tokio	http	stream	reactor	0.0007	<std::sys::pal::unix::sync::mutex::Mutex>::lock
+tokio	http	stream	reactor	0.0007	poll_write<mio::net::tcp::stream::TcpStream>
+tokio	http	stream	copying and comparing	0.0054	_platform_memmove < copy_nonoverlapping<u8>
+tokio	http	stream	copying and comparing	0.0016	_platform_memmove < {async_fn#0}<turul_sse::stream::{impl#2}::send::{async_fn#0}::{async_block_env#0}>
+tokio	http	stream	copying and comparing	0.0011	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+tokio	http	stream	copying and comparing	0.0008	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+tokio	http	stream	copying and comparing	0.0008	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+tokio	http	stream	copying and comparing	0.0006	_platform_memcmp < compare<u8>
+tokio	http	stream	SSE	0.0040	{async_fn#0}
+tokio	http	stream	SSE	0.0022	core::ptr::drop_glue::<<turul_sse::stream::EventSender>::send::{closure#0}>
+tokio	http	stream	SSE	0.0011	next<core::str::pattern::MatchOnly>
+tokio	http	stream	SSE	0.0011	drop_glue<turul_sse::stream::{impl#2}::send::{async_fn#0}::{async_block_env#0}>
+tokio	http	stream	SSE	0.0004	core::ptr::drop_glue::<<turul_rt::handle::RuntimeHandle>::timeout<<turul_sse::stream::EventSender>::send::{closure#0}::{closure#0}>::{closure#0}>
+tokio	http	stream	SSE	0.0004	<turul_sse::event::Event>::encode
+tokio	http	stream	handler and load	0.0039	{async_block#0}
+tokio	http	stream	handler and load	0.0018	<turul_http_rpc::Frames as futures_core::stream::Stream>::poll_next
+tokio	http	stream	handler and load	0.0016	waker
+tokio	http	stream	handler and load	0.0006	{async_fn#0}
+tokio	http	stream	handler and load	0.0006	spawn_fallible<(), turul_rt::scope::{impl#1}::spawn::{async_block_env#0}<turul_http_rpc::handle::{async_fn#0}::{async_block_env#0}>>
+tokio	http	stream	handler and load	0.0005	call<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+tokio	http	stream	RPC dispatch	0.0032	<futures_util::stream::stream::map::Map<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send>>, <turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0}> as futures_core::stream::Stream>::poll_next
+tokio	http	stream	RPC dispatch	0.0014	<<turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0} as futures_util::fns::FnMut1<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>>>::call_mut
+tokio	http	stream	RPC dispatch	0.0010	map<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>, turul_rpc_server::streaming::JsonRpcFrame, futures_util::stream::stream::map::{impl#3}::poll_next::{closure_env#0}<core::pin::Pin<alloc::boxed::Box<(dyn futures_core::stream::Stream<Item=core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send), alloc::alloc::Global>>, turul_rpc_server::streaming::{impl#1}::handle_request_streaming::{async_fn#0}::{closure_env#0}<turul_http_rpc::RpcError>>>
+tokio	http	stream	RPC dispatch	0.0009	<turul_rpc_server::streaming::JsonRpcFrame>::to_json
+tokio	http	stream	RPC dispatch	0.0007	to_vec<u8, alloc::alloc::Global>
+tokio	http	stream	RPC dispatch	0.0004	{closure#0}
+tokio	direct	stream	JSON	0.0184	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+tokio	direct	stream	JSON	0.0137	<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert
+tokio	direct	stream	JSON	0.0134	format_escaped_str_contents<&mut serde_json::value::{impl#1}::fmt::WriterFormatter, serde_json::ser::CompactFormatter>
+tokio	direct	stream	JSON	0.0127	write_all
+tokio	direct	stream	JSON	0.0096	drop_glue<core::option::Option<serde_json::value::Value>>
+tokio	direct	stream	JSON	0.0081	DYLD-STUB$$free
+tokio	direct	stream	allocation	0.0545	_xzm_free_tc < dealloc_nonnull
+tokio	direct	stream	allocation	0.0407	_xzm_malloc_tc < alloc
+tokio	direct	stream	allocation	0.0218	_xzm_xzone_malloc_tiny < alloc
+tokio	direct	stream	allocation	0.0211	_malloc_zone_malloc < alloc
+tokio	direct	stream	allocation	0.0157	_free < dealloc_nonnull
+tokio	direct	stream	allocation	0.0155	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+tokio	direct	stream	copying and comparing	0.0318	_platform_memmove < copy_nonoverlapping<u8>
+tokio	direct	stream	copying and comparing	0.0132	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+tokio	direct	stream	copying and comparing	0.0093	_platform_memcmp < compare<u8>
+tokio	direct	stream	copying and comparing	0.0076	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+tokio	direct	stream	copying and comparing	0.0062	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+tokio	direct	stream	copying and comparing	0.0061	_platform_memmove < realloc_nonnull
+tokio	direct	stream	RPC dispatch	0.0256	<futures_util::stream::stream::map::Map<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send>>, <turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0}> as futures_core::stream::Stream>::poll_next
+tokio	direct	stream	RPC dispatch	0.0142	<turul_rpc_server::streaming::JsonRpcFrame>::to_json
+tokio	direct	stream	RPC dispatch	0.0130	DYLD-STUB$$malloc
+tokio	direct	stream	RPC dispatch	0.0077	__rustc::__rust_no_alloc_shim_is_unstable_v2
+tokio	direct	stream	RPC dispatch	0.0066	<<turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0} as futures_util::fns::FnMut1<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>>>::call_mut
+tokio	direct	stream	RPC dispatch	0.0033	__rustc::__rdl_alloc
+tokio	direct	stream	handler and load	0.0244	{async_fn#0}
+tokio	direct	stream	handler and load	0.0102	{closure#0}<turul_http_rpc::RpcError>
+tokio	direct	stream	handler and load	0.0100	turul_http_rpc::client_loop::{closure#0}
+tokio	direct	stream	handler and load	0.0045	<turul_http_rpc::Frames as futures_core::stream::Stream>::poll_next
+tokio	direct	stream	handler and load	0.0027	<turul_http_rpc::Template>::render
+tokio	direct	stream	handler and load	0.0018	poll<turul_rt::handle::{impl#0}::spawn::{async_block_env#0}<turul_http_rpc::client_loop::{async_fn_env#0}>, turul_http_rpc::Seen>
+tokio	direct	stream	clock reads	0.0314	mach_absolute_time < dealloc_nonnull
+tokio	direct	stream	clock reads	0.0193	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	stream	clock reads	0.0003	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	stream	clock reads	0.0002	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+tokio	direct	stream	locks and wake-up	0.0299	num_searching
+tokio	direct	stream	locks and wake-up	0.0019	<atomic_waker::AtomicWaker>::register
+tokio	direct	stream	locks and wake-up	0.0011	atomic_compare_exchange<usize>
+tokio	direct	stream	locks and wake-up	0.0009	will_wake
+tokio	direct	stream	locks and wake-up	0.0007	<tokio::runtime::scheduler::multi_thread::idle::Idle>::worker_to_notify
+tokio	direct	stream	locks and wake-up	0.0005	<atomic_waker::AtomicWaker as turul_rt::task::Register>::register_waker
+tokio	direct	stream	scheduler	0.0039	{closure#0}
+tokio	direct	stream	scheduler	0.0037	_tlv_get_addr
+tokio	direct	stream	scheduler	0.0027	atomic_compare_exchange<usize>
+tokio	direct	stream	scheduler	0.0027	<tokio::runtime::scheduler::multi_thread::worker::Context>::run_task
+tokio	direct	stream	scheduler	0.0015	get<isize>
+tokio	direct	stream	scheduler	0.0011	read<u32>
+tokio	direct	stream	reactor	0.0113	kevent < select
+tokio	direct	stream	reactor	0.0004	poll
+tokio	direct	stream	reactor	0.0003	<tokio::runtime::io::driver::Driver>::turn
+tokio	direct	stream	reactor	0.0001	select
+tokio	direct	stream	reactor	0.0000	<mio::poll::Poll>::poll
+tokio	direct	stream	reactor	0.0000	as_slice<mio::sys::unix::selector::Event, alloc::alloc::Global>
+reference	http	unary	reactor	0.1876	kevent < rustix::backend::event::syscalls::kevent
+reference	http	unary	reactor	0.0027	map<i32, rustix::backend::io::errno::Errno, usize, rustix::event::kqueue::kevent_timespec::{closure_env#0}<&std::os::fd::owned::OwnedFd, rustix::buffer::SpareCapacity<rustix::event::kqueue::Event>>>
+reference	http	unary	reactor	0.0025	<async_io::reactor::ReactorLock>::react
+reference	http	unary	reactor	0.0018	<rustix::event::kqueue::Event>::filter
+reference	http	unary	reactor	0.0016	<polling::Poller>::wait
+reference	http	unary	reactor	0.0014	cerror < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+reference	http	unary	locks and wake-up	0.0516	kevent < rustix::backend::event::syscalls::kevent
+reference	http	unary	locks and wake-up	0.0475	__psynch_cvwait < wait
+reference	http	unary	locks and wake-up	0.0431	__psynch_cvsignal < <parking::Inner>::unpark
+reference	http	unary	locks and wake-up	0.0080	compare_exchange
+reference	http	unary	locks and wake-up	0.0055	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+reference	http	unary	locks and wake-up	0.0039	pthread_mutex_trylock < <std::sys::pal::unix::sync::mutex::Mutex>::try_lock
+reference	http	unary	socket read	0.1203	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+reference	http	unary	socket read	0.0002	__recvfrom < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncRead>::poll_read
+reference	http	unary	socket write	0.1011	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+reference	http	unary	socket write	0.0002	__sendto < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+reference	http	unary	JSON	0.0048	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+reference	http	unary	JSON	0.0034	<serde_json::read::SliceRead>::skip_to_escape
+reference	http	unary	JSON	0.0032	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+reference	http	unary	JSON	0.0030	drop_glue<core::option::Option<serde_json::value::Value>>
+reference	http	unary	JSON	0.0027	<core::str::pattern::TwoWaySearcher>::maximal_suffix
+reference	http	unary	JSON	0.0025	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+reference	http	unary	allocation	0.0153	_xzm_free_tc < dealloc_nonnull
+reference	http	unary	allocation	0.0107	_xzm_malloc_tc < alloc
+reference	http	unary	allocation	0.0052	_malloc_zone_malloc < alloc
+reference	http	unary	allocation	0.0039	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+reference	http	unary	allocation	0.0037	_free < dealloc_nonnull
+reference	http	unary	allocation	0.0037	_xzm_xzone_malloc_tiny < alloc
+reference	http	unary	scheduler	0.0258	atomic_compare_exchange<usize>
+reference	http	unary	scheduler	0.0096	<concurrent_queue::bounded::Bounded<async_task::runnable::Runnable>>::pop
+reference	http	unary	scheduler	0.0025	atomic_load<u8, false>
+reference	http	unary	scheduler	0.0018	{async_fn#0}<(), turul_rt_native::worker::{closure#0}::{async_block_env#0}>
+reference	http	unary	scheduler	0.0018	len<async_task::runnable::Runnable<()>>
+reference	http	unary	scheduler	0.0018	<concurrent_queue::unbounded::Unbounded<async_task::runnable::Runnable>>::push
+reference	http	unary	clock reads	0.0420	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+reference	http	unary	clock reads	0.0062	mach_absolute_time < dealloc_nonnull
+reference	http	unary	clock reads	0.0050	mach_absolute_time < realloc_nonnull
+reference	http	unary	clock reads	0.0011	mach_absolute_time < drop
+reference	http	unary	clock reads	0.0009	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+reference	http	unary	clock reads	0.0009	mach_absolute_time < core::ptr::drop_glue::<http::request::Parts>
+reference	http	unary	HTTP protocol	0.0023	release_shared
+reference	http	unary	HTTP protocol	0.0021	as_mut<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker::Send), alloc::alloc::Global>>>
+reference	http	unary	HTTP protocol	0.0014	<hyper::proto::h1::conn::Conn<turul_http::hyper::bridge::Io<turul_rt_native::net::TcpStream>, bytes::bytes::Bytes, hyper::proto::h1::role::Server>>::poll_read_head
+reference	http	unary	HTTP protocol	0.0014	<hyper::proto::h1::role::Server as hyper::proto::h1::Http1Transaction>::parse
+reference	http	unary	HTTP protocol	0.0011	atomic_compare_exchange_weak<usize>
+reference	http	unary	HTTP protocol	0.0009	encode_headers<hyper::proto::h1::role::{impl#1}::encode_headers_with_lower_case::LowercaseWriter>
+reference	http	unary	copying and comparing	0.0068	_platform_memmove < copy_nonoverlapping<u8>
+reference	http	unary	copying and comparing	0.0032	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+reference	http	unary	copying and comparing	0.0021	_platform_memcmp < compare<u8>
+reference	http	unary	copying and comparing	0.0016	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_core::de::impls::StringVisitor>
+reference	http	unary	copying and comparing	0.0016	_platform_memmove < <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer>::deserialize_str::<serde_core::de::impls::StringVisitor>
+reference	http	unary	copying and comparing	0.0014	_platform_memmove < new<turul_http::hyper::server::{impl#4}::call::{async_block_env#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>>
+reference	http	unary	handler and load	0.0016	call<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+reference	http	unary	handler and load	0.0011	{async_fn#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+reference	http	unary	handler and load	0.0007	{async_fn#0}<turul_http_rpc::RpcError>
+reference	http	unary	handler and load	0.0007	mach_timebase_info < <std::sys::pal::unix::time::Timespec>::now
+reference	http	unary	handler and load	0.0007	as_slice
+reference	http	unary	handler and load	0.0007	turul_http_rpc::handle::{closure#0}
+reference	http	unary	RPC dispatch	0.0014	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+reference	http	unary	RPC dispatch	0.0009	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+reference	http	unary	RPC dispatch	0.0009	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+reference	http	unary	RPC dispatch	0.0007	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle
+reference	http	unary	RPC dispatch	0.0005	__rustc::__rdl_alloc
+reference	http	unary	RPC dispatch	0.0002	__rustc::__rust_no_alloc_shim_is_unstable_v2
+reference	direct	unary	JSON	0.0155	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+reference	direct	unary	JSON	0.0152	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+reference	direct	unary	JSON	0.0103	DYLD-STUB$$free
+reference	direct	unary	JSON	0.0096	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+reference	direct	unary	JSON	0.0088	capacity<alloc::alloc::Global>
+reference	direct	unary	JSON	0.0087	<core::str::pattern::TwoWaySearcher>::maximal_suffix
+reference	direct	unary	locks and wake-up	0.1671	__psynch_cvsignal < <parking::Inner>::unpark
+reference	direct	unary	locks and wake-up	0.0491	__psynch_cvwait < wait
+reference	direct	unary	locks and wake-up	0.0093	_pthread_cond_wait < wait
+reference	direct	unary	locks and wake-up	0.0088	compare_exchange
+reference	direct	unary	locks and wake-up	0.0040	pthread_mutex_unlock < unlock
+reference	direct	unary	locks and wake-up	0.0019	pthread_mutex_lock < wait
+reference	direct	unary	allocation	0.0328	_xzm_free_tc < dealloc_nonnull
+reference	direct	unary	allocation	0.0182	_xzm_malloc_tc < alloc
+reference	direct	unary	allocation	0.0109	_xzm_xzone_malloc_tiny < alloc
+reference	direct	unary	allocation	0.0096	_free < dealloc_nonnull
+reference	direct	unary	allocation	0.0088	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+reference	direct	unary	allocation	0.0086	_malloc_zone_malloc < alloc
+reference	direct	unary	scheduler	0.0770	atomic_compare_exchange<usize>
+reference	direct	unary	scheduler	0.0071	<concurrent_queue::bounded::Bounded<async_task::runnable::Runnable>>::pop
+reference	direct	unary	scheduler	0.0036	next<alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>>
+reference	direct	unary	scheduler	0.0036	{async_fn#0}<(), turul_rt_native::worker::{closure#0}::{async_block_env#0}>
+reference	direct	unary	scheduler	0.0022	{closure#0}
+reference	direct	unary	scheduler	0.0019	try_fold<core::slice::iter::Iter<alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>>, core::slice::iter::Iter<alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>>, (), core::iter::adapters::take::{impl#1}::try_fold::check::{closure_env#0}<&alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>, (), core::ops::control_flow::ControlFlow<&alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>, ()>, core::iter::traits::iterator::Iterator::find::check::{closure_env#0}<&alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>, &mut async_executor::{impl#17}::runnable::{async_fn#0}::{closure#0}::{closure_env#0}>>, core::ops::control_flow::ControlFlow<core::ops::control_flow::ControlFlow<&alloc::sync::Arc<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable<()>>, alloc::alloc::Global>, ()>, ()>>
+reference	direct	unary	copying and comparing	0.0234	_platform_memmove < copy_nonoverlapping<u8>
+reference	direct	unary	copying and comparing	0.0096	_platform_memcmp < compare<u8>
+reference	direct	unary	copying and comparing	0.0066	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+reference	direct	unary	copying and comparing	0.0062	_platform_memmove < realloc_nonnull
+reference	direct	unary	copying and comparing	0.0045	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+reference	direct	unary	copying and comparing	0.0036	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+reference	direct	unary	RPC dispatch	0.0056	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+reference	direct	unary	RPC dispatch	0.0047	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+reference	direct	unary	RPC dispatch	0.0012	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+reference	direct	unary	RPC dispatch	0.0008	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+reference	direct	unary	RPC dispatch	0.0006	<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::string::String>
+reference	direct	unary	RPC dispatch	0.0005	hash<alloc::string::String, std::hash::random::DefaultHasher>
+reference	direct	unary	clock reads	0.0070	mach_absolute_time < dealloc_nonnull
+reference	direct	unary	clock reads	0.0044	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	unary	clock reads	0.0022	mach_absolute_time < {async_fn#0}
+reference	direct	unary	clock reads	0.0004	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	unary	clock reads	0.0001	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	unary	handler and load	0.0066	atomic_compare_exchange_weak<usize>
+reference	direct	unary	handler and load	0.0013	{async_fn#0}<turul_http_rpc::RpcError>
+reference	direct	unary	handler and load	0.0009	<async_task::raw::RawTask<async_executor::AsyncCallOnDrop<turul_rt::task::Body<<turul_rt::handle::RuntimeHandle>::spawn<turul_http_rpc::client_loop::{closure#0}>::{closure#0}>, <async_executor::Executor>::spawn_inner<core::result::Result<turul_http_rpc::Seen, turul_rt::task::JoinError>, turul_rt::task::Body<<turul_rt::handle::RuntimeHandle>::spawn<turul_http_rpc::client_loop::{closure#0}>::{closure#0}>>::{closure#0}>, core::result::Result<turul_http_rpc::Seen, turul_rt::task::JoinError>, <async_executor::Executor>::schedule::{closure#0}, ()>>::run
+reference	direct	unary	handler and load	0.0005	non_null<alloc::alloc::Global, u8>
+reference	direct	unary	handler and load	0.0004	as_slice<u8, alloc::alloc::Global>
+reference	direct	unary	handler and load	0.0003	<alloc::string::String as core::clone::Clone>::clone
+reference	direct	unary	reactor	0.0005	DYLD-STUB$$pthread_mutex_trylock
+reference	direct	unary	reactor	0.0003	as_ref<std::sys::pal::unix::sync::mutex::Mutex>
+reference	direct	unary	reactor	0.0001	get<async_io::reactor::Reactor>
+reference	http	concurrent	socket read	0.2878	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+reference	http	concurrent	socket read	0.0002	__recvfrom < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncRead>::poll_read
+reference	http	concurrent	socket read	0.0000	recv < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+reference	http	concurrent	socket write	0.2212	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+reference	http	concurrent	socket write	0.0001	write
+reference	http	concurrent	JSON	0.0047	reserve<u8, alloc::alloc::Global>
+reference	http	concurrent	JSON	0.0045	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+reference	http	concurrent	JSON	0.0044	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+reference	http	concurrent	JSON	0.0040	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+reference	http	concurrent	JSON	0.0027	DYLD-STUB$$free
+reference	http	concurrent	JSON	0.0026	deserialize_any<serde_json::read::StrRead, serde_json::value::de::{impl#0}::deserialize::ValueVisitor>
+reference	http	concurrent	allocation	0.0165	_xzm_free_tc < dealloc_nonnull
+reference	http	concurrent	allocation	0.0111	_xzm_malloc_tc < alloc
+reference	http	concurrent	allocation	0.0076	_xzm_xzone_malloc_tiny < alloc
+reference	http	concurrent	allocation	0.0068	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+reference	http	concurrent	allocation	0.0051	_malloc_zone_malloc < alloc
+reference	http	concurrent	allocation	0.0043	_free < dealloc_nonnull
+reference	http	concurrent	HTTP protocol	0.0044	as_mut<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker::Send), alloc::alloc::Global>>>
+reference	http	concurrent	HTTP protocol	0.0044	into_parts<turul_http::body::Body>
+reference	http	concurrent	HTTP protocol	0.0033	do_call<core::panic::unwind_safe::AssertUnwindSafe<turul_http::hyper::server::{impl#6}::poll::{closure_env#0}>, core::task::poll::Poll<http::response::Response<turul_http::body::Body>>>
+reference	http	concurrent	HTTP protocol	0.0028	release_shared
+reference	http	concurrent	HTTP protocol	0.0024	<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<turul_http::hyper::server::Service<turul_http_rpc::start::{closure#0}::{closure#0}>, hyper::body::incoming::Incoming>, turul_http::hyper::server::Guarded, turul_http::hyper::bridge::Io<turul_rt_native::net::TcpStream>, hyper::proto::h1::role::Server>>::poll_write
+reference	http	concurrent	HTTP protocol	0.0022	<turul_http::hyper::server::Contained as core::future::future::Future>::poll
+reference	http	concurrent	locks and wake-up	0.0180	__psynch_mutexwait < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+reference	http	concurrent	locks and wake-up	0.0109	__psynch_mutexdrop < unlock
+reference	http	concurrent	locks and wake-up	0.0077	pthread_mutex_unlock < unlock
+reference	http	concurrent	locks and wake-up	0.0068	compare_exchange
+reference	http	concurrent	locks and wake-up	0.0068	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+reference	http	concurrent	locks and wake-up	0.0032	pthread_mutexattr_settype < <std::sys::pal::unix::sync::mutex::Mutex>::init
+reference	http	concurrent	clock reads	0.0253	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+reference	http	concurrent	clock reads	0.0065	mach_absolute_time < dealloc_nonnull
+reference	http	concurrent	clock reads	0.0025	mach_absolute_time < drop
+reference	http	concurrent	clock reads	0.0007	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+reference	http	concurrent	clock reads	0.0005	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+reference	http	concurrent	reactor	0.0264	kevent < rustix::backend::event::syscalls::kevent
+reference	http	concurrent	reactor	0.0008	<async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+reference	http	concurrent	reactor	0.0008	atomic_compare_exchange_weak<usize>
+reference	http	concurrent	reactor	0.0006	<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push_or_else::<<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push::{closure#0}>
+reference	http	concurrent	reactor	0.0005	<async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncRead>::poll_read
+reference	http	concurrent	reactor	0.0005	<async_io::reactor::Source>::poll_ready
+reference	http	concurrent	scheduler	0.0023	drop<turul_rt::cancel::Inner, alloc::alloc::Global>
+reference	http	concurrent	scheduler	0.0023	retain_mut<alloc::sync::Weak<turul_rt::cancel::Inner, alloc::alloc::Global>, alloc::alloc::Global, alloc::vec::{impl#1}::retain::{closure_env#0}<alloc::sync::Weak<turul_rt::cancel::Inner, alloc::alloc::Global>, alloc::alloc::Global, fn(&alloc::sync::Weak<turul_rt::cancel::Inner, alloc::alloc::Global>) -> bool>>
+reference	http	concurrent	scheduler	0.0021	inner<turul_rt::cancel::Inner, alloc::alloc::Global>
+reference	http	concurrent	scheduler	0.0013	<turul_rt::cancel::CancelledFuture as core::future::future::Future>::poll
+reference	http	concurrent	scheduler	0.0013	atomic_load<usize, false>
+reference	http	concurrent	scheduler	0.0013	replace<event_listener::State<()>>
+reference	http	concurrent	copying and comparing	0.0077	_platform_memmove < copy_nonoverlapping<u8>
+reference	http	concurrent	copying and comparing	0.0072	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+reference	http	concurrent	copying and comparing	0.0040	_platform_memmove < new<turul_http::hyper::server::{impl#4}::call::{async_block_env#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>>
+reference	http	concurrent	copying and comparing	0.0024	_platform_memcmp < compare<u8>
+reference	http	concurrent	copying and comparing	0.0010	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_json::value::de::KeyClassifier>
+reference	http	concurrent	copying and comparing	0.0009	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+reference	http	concurrent	handler and load	0.0027	{async_fn#0}
+reference	http	concurrent	handler and load	0.0015	turul_http_rpc::handle::{closure#0}
+reference	http	concurrent	handler and load	0.0014	{async_fn#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+reference	http	concurrent	handler and load	0.0009	as_slice
+reference	http	concurrent	handler and load	0.0009	turul_http_rpc::with_type
+reference	http	concurrent	handler and load	0.0009	handle
+reference	http	concurrent	RPC dispatch	0.0023	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+reference	http	concurrent	RPC dispatch	0.0006	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+reference	http	concurrent	RPC dispatch	0.0004	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle
+reference	http	concurrent	RPC dispatch	0.0003	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+reference	http	concurrent	RPC dispatch	0.0003	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+reference	http	concurrent	RPC dispatch	0.0000	write_u8<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds>>
+reference	direct	concurrent	JSON	0.0302	reserve<u8, alloc::alloc::Global>
+reference	direct	concurrent	JSON	0.0233	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+reference	direct	concurrent	JSON	0.0213	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+reference	direct	concurrent	JSON	0.0147	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+reference	direct	concurrent	JSON	0.0122	DYLD-STUB$$free
+reference	direct	concurrent	JSON	0.0120	capacity<alloc::alloc::Global>
+reference	direct	concurrent	allocation	0.0415	_xzm_free_tc < dealloc_nonnull
+reference	direct	concurrent	allocation	0.0264	_xzm_malloc_tc < alloc
+reference	direct	concurrent	allocation	0.0224	_xzm_xzone_malloc_tiny < alloc
+reference	direct	concurrent	allocation	0.0165	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+reference	direct	concurrent	allocation	0.0161	_malloc_zone_malloc < alloc
+reference	direct	concurrent	allocation	0.0132	_free < dealloc_nonnull
+reference	direct	concurrent	copying and comparing	0.0290	_platform_memmove < copy_nonoverlapping<u8>
+reference	direct	concurrent	copying and comparing	0.0100	_platform_memcmp < compare<u8>
+reference	direct	concurrent	copying and comparing	0.0096	_platform_memmove < realloc_nonnull
+reference	direct	concurrent	copying and comparing	0.0057	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+reference	direct	concurrent	copying and comparing	0.0047	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+reference	direct	concurrent	copying and comparing	0.0043	_platform_memmove < <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer>::deserialize_any::<<serde_json::value::Value as serde_core::de::Deserialize>::deserialize::ValueVisitor>
+reference	direct	concurrent	clock reads	0.0196	mach_absolute_time < dealloc_nonnull
+reference	direct	concurrent	clock reads	0.0126	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	concurrent	clock reads	0.0038	mach_absolute_time < {async_fn#0}
+reference	direct	concurrent	clock reads	0.0002	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	concurrent	clock reads	0.0002	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	concurrent	RPC dispatch	0.0193	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+reference	direct	concurrent	RPC dispatch	0.0056	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+reference	direct	concurrent	RPC dispatch	0.0023	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+reference	direct	concurrent	RPC dispatch	0.0021	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+reference	direct	concurrent	RPC dispatch	0.0009	<turul_rpc_jsonrpc::dispatch::JsonRpcMessageResult>::to_json_string
+reference	direct	concurrent	RPC dispatch	0.0008	u8to64_le
+reference	direct	concurrent	handler and load	0.0134	atomic_compare_exchange_weak<usize>
+reference	direct	concurrent	handler and load	0.0017	{async_fn#0}<turul_http_rpc::RpcError>
+reference	direct	concurrent	handler and load	0.0008	turul_http_rpc::client_loop::{closure#0}
+reference	direct	concurrent	handler and load	0.0008	DYLD-STUB$$free
+reference	direct	concurrent	handler and load	0.0006	<alloc::string::String as core::clone::Clone>::clone
+reference	direct	concurrent	handler and load	0.0006	__rustc::__rdl_alloc
+reference	direct	concurrent	scheduler	0.0023	atomic_compare_exchange_weak<usize>
+reference	direct	concurrent	scheduler	0.0008	{closure#0}
+reference	direct	concurrent	scheduler	0.0008	<concurrent_queue::unbounded::Unbounded<async_task::runnable::Runnable>>::pop
+reference	direct	concurrent	scheduler	0.0008	atomic_or<usize, usize>
+reference	direct	concurrent	scheduler	0.0007	<concurrent_queue::unbounded::Unbounded<async_task::runnable::Runnable>>::push
+reference	direct	concurrent	scheduler	0.0006	{async_fn#0}<async_executor::{impl#17}::runnable::{async_fn#0}::{closure_env#0}>
+reference	direct	concurrent	locks and wake-up	0.0035	compare_exchange
+reference	direct	concurrent	locks and wake-up	0.0023	atomic_compare_exchange_weak<usize>
+reference	direct	concurrent	locks and wake-up	0.0023	atomic_compare_exchange<u8>
+reference	direct	concurrent	locks and wake-up	0.0004	<async_executor::Ticker>::wake
+reference	direct	concurrent	locks and wake-up	0.0002	swtch_pri < busy_wait
+reference	direct	concurrent	locks and wake-up	0.0000	_tlv_get_addr
+reference	direct	concurrent	socket write	0.0000	write
+reference	http	stream	socket write	0.4216	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+reference	http	stream	socket write	0.0000	__sendto < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+reference	http	stream	socket write	0.0000	write
+reference	http	stream	locks and wake-up	0.0265	compare_exchange
+reference	http	stream	locks and wake-up	0.0158	__psynch_mutexwait < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+reference	http	stream	locks and wake-up	0.0105	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+reference	http	stream	locks and wake-up	0.0103	pthread_mutex_unlock < unlock
+reference	http	stream	locks and wake-up	0.0103	__psynch_mutexdrop < unlock
+reference	http	stream	locks and wake-up	0.0027	find_key_index<alloc::collections::btree::node::marker::Mut, (std::time::Instant, usize), core::task::wake::Waker, alloc::collections::btree::node::marker::LeafOrInternal, (std::time::Instant, usize)>
+reference	http	stream	socket read	0.0904	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+reference	http	stream	scheduler	0.0057	core::ptr::drop_glue::<core::option::Option<event_listener::EventListener>>
+reference	http	stream	scheduler	0.0050	<turul_rt::cancel::CancelledFuture as core::future::future::Future>::poll
+reference	http	stream	scheduler	0.0046	atomic_compare_exchange_weak<usize>
+reference	http	stream	scheduler	0.0046	done
+reference	http	stream	scheduler	0.0027	replace<event_listener::State<()>>
+reference	http	stream	scheduler	0.0026	drop<dyn turul_rt::handle::Backend, alloc::alloc::Global>
+reference	http	stream	allocation	0.0118	_xzm_free_tc < dealloc_nonnull
+reference	http	stream	allocation	0.0094	_xzm_xzone_malloc_tiny < alloc
+reference	http	stream	allocation	0.0086	_xzm_malloc_tc < alloc
+reference	http	stream	allocation	0.0058	_malloc_zone_malloc < alloc
+reference	http	stream	allocation	0.0038	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+reference	http	stream	allocation	0.0030	_xzm_free_tc < <async_channel::Receiver<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::error::BodyError>> as futures_core::stream::Stream>::poll_next
+reference	http	stream	HTTP protocol	0.0086	<turul_http::body::Body as http_body::Body>::poll_frame
+reference	http	stream	HTTP protocol	0.0069	<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<turul_http::hyper::server::Service<turul_http_rpc::start::{closure#0}::{closure#0}>, hyper::body::incoming::Incoming>, turul_http::hyper::server::Guarded, turul_http::hyper::bridge::Io<turul_rt_native::net::TcpStream>, hyper::proto::h1::role::Server>>::poll_write
+reference	http	stream	HTTP protocol	0.0056	remaining<hyper::proto::h1::encode::ChunkSize, bytes::bytes::Bytes>
+reference	http	stream	HTTP protocol	0.0035	atomic_compare_exchange_weak<usize>
+reference	http	stream	HTTP protocol	0.0030	try_recv<core::result::Result<http_body::frame::Frame<bytes::bytes::Bytes>, turul_http::error::BodyError>>
+reference	http	stream	HTTP protocol	0.0026	advance<hyper::proto::h1::encode::ChunkSize, bytes::bytes::Bytes>
+reference	http	stream	clock reads	0.0575	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+reference	http	stream	clock reads	0.0015	mach_absolute_time < dealloc_nonnull
+reference	http	stream	clock reads	0.0004	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+reference	http	stream	clock reads	0.0004	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+reference	http	stream	clock reads	0.0003	mach_absolute_time < drop
+reference	http	stream	clock reads	0.0003	mach_absolute_time < realloc_nonnull
+reference	http	stream	JSON	0.0037	drop_glue<core::option::Option<serde_json::value::Value>>
+reference	http	stream	JSON	0.0028	<core::fmt::Formatter>::pad_integral
+reference	http	stream	JSON	0.0021	entry<alloc::string::String, serde_json::value::Value, alloc::alloc::Global>
+reference	http	stream	JSON	0.0018	write_all
+reference	http	stream	JSON	0.0016	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+reference	http	stream	JSON	0.0013	<core::fmt::rt::Argument>::fmt
+reference	http	stream	reactor	0.0092	kevent < rustix::backend::event::syscalls::kevent
+reference	http	stream	reactor	0.0024	atomic_compare_exchange_weak<usize>
+reference	http	stream	reactor	0.0020	write<core::mem::maybe_uninit::MaybeUninit<async_io::reactor::TimerOp>>
+reference	http	stream	reactor	0.0018	atomic_load<usize, false>
+reference	http	stream	reactor	0.0015	<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push_or_else::<<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push::{closure#0}>
+reference	http	stream	reactor	0.0010	<async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+reference	http	stream	handler and load	0.0047	atomic_compare_exchange_weak<usize>
+reference	http	stream	handler and load	0.0033	{async_block#0}
+reference	http	stream	handler and load	0.0019	<turul_http_rpc::Frames as futures_core::stream::Stream>::poll_next
+reference	http	stream	handler and load	0.0012	do_call<core::panic::unwind_safe::AssertUnwindSafe<async_task::raw::{impl#4}::run::{closure_env#1}<async_executor::AsyncCallOnDrop<turul_rt::task::Body<turul_rt::scope::{impl#1}::spawn::{async_block_env#0}<turul_http_rpc::handle::{async_fn#0}::{async_block_env#0}>>, async_executor::{impl#5}::spawn_inner::{closure_env#0}<core::result::Result<(), turul_rt::task::JoinError>, turul_rt::task::Body<turul_rt::scope::{impl#1}::spawn::{async_block_env#0}<turul_http_rpc::handle::{async_fn#0}::{async_block_env#0}>>>>, core::result::Result<(), turul_rt::task::JoinError>, async_executor::{impl#5}::schedule::{closure_env#0}, ()>>, core::task::poll::Poll<core::result::Result<(), turul_rt::task::JoinError>>>
+reference	http	stream	handler and load	0.0009	<async_task::raw::RawTask<async_executor::AsyncCallOnDrop<turul_rt::task::Body<<turul_rt::scope::ScopeHandle>::spawn<turul_http_rpc::handle::{closure#0}::{closure#0}>::{closure#0}>, <async_executor::Executor>::spawn_inner<core::result::Result<(), turul_rt::task::JoinError>, turul_rt::task::Body<<turul_rt::scope::ScopeHandle>::spawn<turul_http_rpc::handle::{closure#0}::{closure#0}>::{closure#0}>>::{closure#0}>, core::result::Result<(), turul_rt::task::JoinError>, <async_executor::Executor>::schedule::{closure#0}, ()>>::run
+reference	http	stream	handler and load	0.0009	{closure#0}<turul_http_rpc::RpcError>
+reference	http	stream	copying and comparing	0.0050	_platform_memmove < copy_nonoverlapping<u8>
+reference	http	stream	copying and comparing	0.0020	_platform_memmove < {async_fn#0}<turul_sse::stream::{impl#2}::send::{async_fn#0}::{async_block_env#0}>
+reference	http	stream	copying and comparing	0.0012	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+reference	http	stream	copying and comparing	0.0010	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<(std::time::Instant, usize)>>
+reference	http	stream	copying and comparing	0.0006	_platform_memmove < realloc_nonnull
+reference	http	stream	copying and comparing	0.0006	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+reference	http	stream	RPC dispatch	0.0029	<futures_util::stream::stream::map::Map<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send>>, <turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0}> as futures_core::stream::Stream>::poll_next
+reference	http	stream	RPC dispatch	0.0008	<<turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0} as futures_util::fns::FnMut1<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>>>::call_mut
+reference	http	stream	RPC dispatch	0.0008	map<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>, turul_rpc_server::streaming::JsonRpcFrame, futures_util::stream::stream::map::{impl#3}::poll_next::{closure_env#0}<core::pin::Pin<alloc::boxed::Box<(dyn futures_core::stream::Stream<Item=core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send), alloc::alloc::Global>>, turul_rpc_server::streaming::{impl#1}::handle_request_streaming::{async_fn#0}::{closure_env#0}<turul_http_rpc::RpcError>>>
+reference	http	stream	RPC dispatch	0.0008	copy_nonoverlapping<u8>
+reference	http	stream	RPC dispatch	0.0007	from_utf8_unchecked
+reference	http	stream	RPC dispatch	0.0007	<turul_rpc_server::streaming::JsonRpcFrame>::to_json
+reference	http	stream	SSE	0.0013	next<core::str::pattern::MatchOnly>
+reference	http	stream	SSE	0.0010	core::ptr::drop_glue::<<turul_sse::stream::EventSender>::send::{closure#0}>
+reference	http	stream	SSE	0.0004	<turul_sse::stream::EventSender>::send::{closure#0}::{closure#0}
+reference	http	stream	SSE	0.0004	{async_fn#0}
+reference	http	stream	SSE	0.0004	core::slice::memchr::memchr_naive
+reference	http	stream	SSE	0.0004	<core::ops::range::Range<usize> as core::slice::index::SliceIndex<[u8]>>::index
+reference	direct	stream	JSON	0.0158	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+reference	direct	stream	JSON	0.0125	format_escaped_str_contents<&mut serde_json::value::{impl#1}::fmt::WriterFormatter, serde_json::ser::CompactFormatter>
+reference	direct	stream	JSON	0.0105	entry<alloc::string::String, serde_json::value::Value, alloc::alloc::Global>
+reference	direct	stream	JSON	0.0098	<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert
+reference	direct	stream	JSON	0.0097	write_all
+reference	direct	stream	JSON	0.0074	core::ptr::drop_glue::<serde_json::value::Value>
+reference	direct	stream	allocation	0.0402	_xzm_free_tc < dealloc_nonnull
+reference	direct	stream	allocation	0.0305	_malloc_zone_malloc < alloc
+reference	direct	stream	allocation	0.0304	_xzm_malloc_tc < alloc
+reference	direct	stream	allocation	0.0176	_xzm_xzone_malloc_tiny < alloc
+reference	direct	stream	allocation	0.0136	_free < dealloc_nonnull
+reference	direct	stream	allocation	0.0127	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+reference	direct	stream	handler and load	0.0679	atomic_compare_exchange_weak<usize>
+reference	direct	stream	handler and load	0.0359	{async_fn#0}
+reference	direct	stream	handler and load	0.0183	{closure#0}<turul_http_rpc::RpcError>
+reference	direct	stream	handler and load	0.0051	<turul_http_rpc::Frames as futures_core::stream::Stream>::poll_next
+reference	direct	stream	handler and load	0.0041	turul_http_rpc::client_loop::{closure#0}
+reference	direct	stream	handler and load	0.0020	new
+reference	direct	stream	scheduler	0.0568	atomic_compare_exchange_weak<usize>
+reference	direct	stream	scheduler	0.0207	atomic_or<usize, usize>
+reference	direct	stream	scheduler	0.0143	<concurrent_queue::unbounded::Unbounded<async_task::runnable::Runnable>>::pop
+reference	direct	stream	scheduler	0.0078	<concurrent_queue::unbounded::Unbounded<async_task::runnable::Runnable>>::push
+reference	direct	stream	scheduler	0.0025	<concurrent_queue::bounded::Bounded<async_task::runnable::Runnable>>::push_or_else::<<concurrent_queue::bounded::Bounded<async_task::runnable::Runnable>>::push::{closure#0}>
+reference	direct	stream	scheduler	0.0024	wait_write<async_task::runnable::Runnable<()>>
+reference	direct	stream	locks and wake-up	0.0339	compare_exchange
+reference	direct	stream	locks and wake-up	0.0286	atomic_compare_exchange<u8>
+reference	direct	stream	locks and wake-up	0.0017	swtch_pri < busy_wait
+reference	direct	stream	locks and wake-up	0.0017	atomic_compare_exchange_weak<usize>
+reference	direct	stream	locks and wake-up	0.0014	<async_executor::Ticker>::wake
+reference	direct	stream	locks and wake-up	0.0008	async_task::raw::wake_by_ref::<<async_executor::Executor>::schedule::{closure#0}, ()>
+reference	direct	stream	copying and comparing	0.0243	_platform_memmove < copy_nonoverlapping<u8>
+reference	direct	stream	copying and comparing	0.0087	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+reference	direct	stream	copying and comparing	0.0061	_platform_memcmp < compare<u8>
+reference	direct	stream	copying and comparing	0.0048	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+reference	direct	stream	copying and comparing	0.0046	_platform_memmove < realloc_nonnull
+reference	direct	stream	copying and comparing	0.0045	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+reference	direct	stream	RPC dispatch	0.0227	<futures_util::stream::stream::map::Map<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send>>, <turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0}> as futures_core::stream::Stream>::poll_next
+reference	direct	stream	RPC dispatch	0.0070	<<turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0} as futures_util::fns::FnMut1<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>>>::call_mut
+reference	direct	stream	RPC dispatch	0.0051	<turul_rpc_server::streaming::JsonRpcFrame>::to_json
+reference	direct	stream	RPC dispatch	0.0035	map<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>, turul_rpc_server::streaming::JsonRpcFrame, futures_util::stream::stream::map::{impl#3}::poll_next::{closure_env#0}<core::pin::Pin<alloc::boxed::Box<(dyn futures_core::stream::Stream<Item=core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send), alloc::alloc::Global>>, turul_rpc_server::streaming::{impl#1}::handle_request_streaming::{async_fn#0}::{closure_env#0}<turul_http_rpc::RpcError>>>
+reference	direct	stream	RPC dispatch	0.0029	DYLD-STUB$$malloc
+reference	direct	stream	RPC dispatch	0.0023	poll_next<alloc::boxed::Box<(dyn futures_core::stream::Stream<Item=core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send), alloc::alloc::Global>>
+reference	direct	stream	clock reads	0.0185	mach_absolute_time < dealloc_nonnull
+reference	direct	stream	clock reads	0.0127	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	stream	clock reads	0.0001	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	stream	clock reads	0.0000	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+reference	direct	stream	socket write	0.0000	write
+worker-local	http	unary	reactor	0.1969	kevent < rustix::backend::event::syscalls::kevent
+worker-local	http	unary	reactor	0.0025	map<i32, rustix::backend::io::errno::Errno, usize, rustix::event::kqueue::kevent_timespec::{closure_env#0}<&std::os::fd::owned::OwnedFd, rustix::buffer::SpareCapacity<rustix::event::kqueue::Event>>>
+worker-local	http	unary	reactor	0.0018	<async_io::reactor::ReactorLock>::react
+worker-local	http	unary	reactor	0.0016	<polling::Poller>::wait_impl
+worker-local	http	unary	reactor	0.0014	<polling::Poller>::wait
+worker-local	http	unary	reactor	0.0011	<async_io::reactor::Source>::poll_ready
+worker-local	http	unary	locks and wake-up	0.0480	__psynch_cvwait < wait
+worker-local	http	unary	locks and wake-up	0.0469	kevent < rustix::backend::event::syscalls::kevent
+worker-local	http	unary	locks and wake-up	0.0437	__psynch_cvsignal < <parking::Inner>::unpark
+worker-local	http	unary	locks and wake-up	0.0084	pthread_mutex_unlock < unlock
+worker-local	http	unary	locks and wake-up	0.0081	compare_exchange
+worker-local	http	unary	locks and wake-up	0.0036	map<alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Dying, (std::time::Instant, usize), core::task::wake::Waker, alloc::collections::btree::node::marker::LeafOrInternal>, alloc::collections::btree::node::marker::KV>, ((std::time::Instant, usize), core::task::wake::Waker), alloc::collections::btree::map::{impl#38}::next::{closure_env#0}<(std::time::Instant, usize), core::task::wake::Waker, alloc::alloc::Global>>
+worker-local	http	unary	socket read	0.1206	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+worker-local	http	unary	socket write	0.1010	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+worker-local	http	unary	JSON	0.0054	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+worker-local	http	unary	JSON	0.0038	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+worker-local	http	unary	JSON	0.0036	DYLD-STUB$$free
+worker-local	http	unary	JSON	0.0032	__rustc::__rdl_alloc
+worker-local	http	unary	JSON	0.0032	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+worker-local	http	unary	JSON	0.0025	drop_glue<core::option::Option<serde_json::value::Value>>
+worker-local	http	unary	scheduler	0.0247	atomic_compare_exchange<usize>
+worker-local	http	unary	scheduler	0.0061	<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable>>::pop
+worker-local	http	unary	scheduler	0.0054	take
+worker-local	http	unary	scheduler	0.0041	replace<core::option::Option<(usize, usize)>>
+worker-local	http	unary	scheduler	0.0036	mach_timebase_info < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	unary	scheduler	0.0016	atomic_load<u8, false>
+worker-local	http	unary	allocation	0.0127	_xzm_malloc_tc < alloc
+worker-local	http	unary	allocation	0.0088	_xzm_free_tc < dealloc_nonnull
+worker-local	http	unary	allocation	0.0057	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+worker-local	http	unary	allocation	0.0054	_xzm_xzone_malloc_tiny < alloc
+worker-local	http	unary	allocation	0.0038	_free < dealloc_nonnull
+worker-local	http	unary	allocation	0.0038	_malloc_zone_malloc < alloc
+worker-local	http	unary	clock reads	0.0385	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	unary	clock reads	0.0088	mach_absolute_time < dealloc_nonnull
+worker-local	http	unary	clock reads	0.0020	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	unary	clock reads	0.0014	mach_absolute_time < drop
+worker-local	http	unary	clock reads	0.0011	mach_absolute_time < realloc_nonnull
+worker-local	http	unary	clock reads	0.0007	mach_absolute_time < drop_glue<alloc::boxed::Box<(dyn http_body::Body<Data=bytes::bytes::Bytes, Error=turul_http::error::BodyError> + core::marker::Send), alloc::alloc::Global>>
+worker-local	http	unary	HTTP protocol	0.0016	as_mut<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker::Send), alloc::alloc::Global>>>
+worker-local	http	unary	HTTP protocol	0.0014	<hyper::proto::h1::role::Server as hyper::proto::h1::Http1Transaction>::parse
+worker-local	http	unary	HTTP protocol	0.0014	<alloc::collections::vec_deque::iter::Iter<hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>> as core::iter::traits::iterator::Iterator>::fold::<usize, core::iter::adapters::map::map_fold<&hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>, usize, usize, <hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes> as bytes::buf::buf_impl::Buf>::remaining, <usize as core::iter::traits::accum::Sum>::sum<core::iter::adapters::map::Map<alloc::collections::vec_deque::iter::Iter<hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes>>, <hyper::proto::h1::encode::EncodedBuf<bytes::bytes::Bytes> as bytes::buf::buf_impl::Buf>::remaining>>::{closure#0}>::{closure#0}>
+worker-local	http	unary	HTTP protocol	0.0014	release_shared
+worker-local	http	unary	HTTP protocol	0.0011	<deduplicated_symbol>
+worker-local	http	unary	HTTP protocol	0.0009	<http::header::name::StandardHeader>::from_bytes
+worker-local	http	unary	copying and comparing	0.0081	_platform_memmove < copy_nonoverlapping<u8>
+worker-local	http	unary	copying and comparing	0.0038	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+worker-local	http	unary	copying and comparing	0.0025	_platform_memmove < new<turul_http::hyper::server::{impl#4}::call::{async_block_env#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>>
+worker-local	http	unary	copying and comparing	0.0020	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+worker-local	http	unary	copying and comparing	0.0018	_platform_memcmp < compare<u8>
+worker-local	http	unary	copying and comparing	0.0014	_platform_memmove < <serde::private::de::content::ContentRefDeserializer<serde_json::error::Error> as serde_core::de::Deserializer>::deserialize_str::<serde_core::de::impls::StringVisitor>
+worker-local	http	unary	handler and load	0.0009	mach_timebase_info < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	unary	handler and load	0.0009	atomic_add<usize, usize>
+worker-local	http	unary	handler and load	0.0007	DYLD-STUB$$memcpy
+worker-local	http	unary	handler and load	0.0007	call<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+worker-local	http	unary	handler and load	0.0005	{async_fn#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+worker-local	http	unary	handler and load	0.0002	0x1a512122d
+worker-local	http	unary	RPC dispatch	0.0018	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+worker-local	http	unary	RPC dispatch	0.0018	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+worker-local	http	unary	RPC dispatch	0.0005	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+worker-local	http	unary	RPC dispatch	0.0002	turul_rpc_jsonrpc::dispatch::parse_json_rpc_value
+worker-local	http	unary	RPC dispatch	0.0002	wrapping_add
+worker-local	http	unary	RPC dispatch	0.0002	core::ptr::drop_glue::<<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}>
+worker-local	direct	unary	JSON	0.0161	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+worker-local	direct	unary	JSON	0.0158	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+worker-local	direct	unary	JSON	0.0102	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+worker-local	direct	unary	JSON	0.0096	DYLD-STUB$$free
+worker-local	direct	unary	JSON	0.0083	<serde_json::read::SliceRead>::skip_to_escape
+worker-local	direct	unary	JSON	0.0073	capacity<alloc::alloc::Global>
+worker-local	direct	unary	locks and wake-up	0.1647	__psynch_cvsignal < <parking::Inner>::unpark
+worker-local	direct	unary	locks and wake-up	0.0462	__psynch_cvwait < wait
+worker-local	direct	unary	locks and wake-up	0.0097	compare_exchange
+worker-local	direct	unary	locks and wake-up	0.0048	_pthread_cond_wait < wait
+worker-local	direct	unary	locks and wake-up	0.0032	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+worker-local	direct	unary	locks and wake-up	0.0027	pthread_mutex_unlock < unlock
+worker-local	direct	unary	allocation	0.0360	_xzm_free_tc < dealloc_nonnull
+worker-local	direct	unary	allocation	0.0206	_xzm_malloc_tc < alloc
+worker-local	direct	unary	allocation	0.0102	_xzm_xzone_malloc_tiny < alloc
+worker-local	direct	unary	allocation	0.0100	_malloc_zone_malloc < alloc
+worker-local	direct	unary	allocation	0.0096	_free < dealloc_nonnull
+worker-local	direct	unary	allocation	0.0087	xzm_malloc_zone_malloc_type_realloc < realloc_nonnull
+worker-local	direct	unary	scheduler	0.0844	atomic_compare_exchange<usize>
+worker-local	direct	unary	scheduler	0.0062	<concurrent_queue::ConcurrentQueue<async_task::runnable::Runnable>>::pop
+worker-local	direct	unary	scheduler	0.0049	replace<core::option::Option<(usize, usize)>>
+worker-local	direct	unary	scheduler	0.0031	pop<async_task::runnable::Runnable<()>>
+worker-local	direct	unary	scheduler	0.0021	take
+worker-local	direct	unary	scheduler	0.0018	<turul_rt_executor::Core>::find
+worker-local	direct	unary	copying and comparing	0.0205	_platform_memmove < copy_nonoverlapping<u8>
+worker-local	direct	unary	copying and comparing	0.0093	_platform_memcmp < compare<u8>
+worker-local	direct	unary	copying and comparing	0.0052	_platform_memmove < realloc_nonnull
+worker-local	direct	unary	copying and comparing	0.0049	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+worker-local	direct	unary	copying and comparing	0.0049	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_core::de::impls::StringVisitor>
+worker-local	direct	unary	copying and comparing	0.0039	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+worker-local	direct	unary	RPC dispatch	0.0043	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+worker-local	direct	unary	RPC dispatch	0.0038	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+worker-local	direct	unary	RPC dispatch	0.0016	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+worker-local	direct	unary	RPC dispatch	0.0009	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+worker-local	direct	unary	RPC dispatch	0.0005	equal_same_length<u8, u8>
+worker-local	direct	unary	RPC dispatch	0.0005	len<(alloc::string::String, alloc::sync::Arc<dyn turul_rpc_server::handler::JsonRpcHandler<Error=turul_http_rpc::RpcError>, alloc::alloc::Global>), alloc::alloc::Global>
+worker-local	direct	unary	handler and load	0.0056	atomic_compare_exchange_weak<usize>
+worker-local	direct	unary	handler and load	0.0017	{async_fn#0}<turul_http_rpc::RpcError>
+worker-local	direct	unary	handler and load	0.0006	__rustc::__rdl_alloc
+worker-local	direct	unary	handler and load	0.0005	<alloc::string::String as core::clone::Clone>::clone
+worker-local	direct	unary	handler and load	0.0005	DYLD-STUB$$free
+worker-local	direct	unary	handler and load	0.0005	turul_http_rpc::client_loop::{closure#0}
+worker-local	direct	unary	clock reads	0.0071	mach_absolute_time < dealloc_nonnull
+worker-local	direct	unary	clock reads	0.0057	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	unary	clock reads	0.0001	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	unary	reactor	0.0001	try_lock<polling::Events>
+worker-local	direct	unary	reactor	0.0001	atomic_load<*mut (), false>
+worker-local	direct	unary	reactor	0.0001	<async_io::reactor::Reactor>::try_lock
+worker-local	direct	unary	reactor	0.0001	get<async_io::reactor::Reactor>
+worker-local	http	concurrent	socket read	0.2689	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+worker-local	http	concurrent	socket read	0.0000	__recvfrom < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncRead>::poll_read
+worker-local	http	concurrent	socket write	0.1767	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+worker-local	http	concurrent	socket write	0.0001	write
+worker-local	http	concurrent	JSON	0.0040	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+worker-local	http	concurrent	JSON	0.0039	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+worker-local	http	concurrent	JSON	0.0039	reserve<u8, alloc::alloc::Global>
+worker-local	http	concurrent	JSON	0.0035	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+worker-local	http	concurrent	JSON	0.0021	drop_glue<core::option::Option<serde_json::value::Value>>
+worker-local	http	concurrent	JSON	0.0020	__rustc::__rdl_alloc
+worker-local	http	concurrent	reactor	0.0793	kevent < rustix::backend::event::syscalls::kevent
+worker-local	http	concurrent	reactor	0.0009	<async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncRead>::poll_read
+worker-local	http	concurrent	reactor	0.0008	<async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+worker-local	http	concurrent	reactor	0.0008	<async_io::reactor::Source>::poll_ready
+worker-local	http	concurrent	reactor	0.0006	<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push_or_else::<<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push::{closure#0}>
+worker-local	http	concurrent	reactor	0.0005	{closure#0}
+worker-local	http	concurrent	allocation	0.0158	_xzm_free_tc < dealloc_nonnull
+worker-local	http	concurrent	allocation	0.0126	_xzm_malloc_tc < alloc
+worker-local	http	concurrent	allocation	0.0075	_xzm_xzone_malloc_tiny < alloc
+worker-local	http	concurrent	allocation	0.0059	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+worker-local	http	concurrent	allocation	0.0051	_malloc_zone_malloc < alloc
+worker-local	http	concurrent	allocation	0.0040	_free < dealloc_nonnull
+worker-local	http	concurrent	locks and wake-up	0.0187	__psynch_mutexwait < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+worker-local	http	concurrent	locks and wake-up	0.0115	__psynch_mutexdrop < unlock
+worker-local	http	concurrent	locks and wake-up	0.0110	compare_exchange
+worker-local	http	concurrent	locks and wake-up	0.0077	pthread_mutex_unlock < unlock
+worker-local	http	concurrent	locks and wake-up	0.0059	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+worker-local	http	concurrent	locks and wake-up	0.0056	__psynch_cvwait < wait
+worker-local	http	concurrent	HTTP protocol	0.0051	release_shared
+worker-local	http	concurrent	HTTP protocol	0.0045	as_mut<core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output=http::response::Response<turul_http::body::Body>> + core::marker::Send), alloc::alloc::Global>>>
+worker-local	http	concurrent	HTTP protocol	0.0042	into_parts<turul_http::body::Body>
+worker-local	http	concurrent	HTTP protocol	0.0026	<hyper::proto::h1::dispatch::Dispatcher<hyper::proto::h1::dispatch::Server<turul_http::hyper::server::Service<turul_http_rpc::start::{closure#0}::{closure#0}>, hyper::body::incoming::Incoming>, turul_http::hyper::server::Guarded, turul_http::hyper::bridge::Io<turul_rt_native::net::TcpStream>, hyper::proto::h1::role::Server>>::poll_write
+worker-local	http	concurrent	HTTP protocol	0.0023	do_call<core::panic::unwind_safe::AssertUnwindSafe<turul_http::hyper::server::{impl#6}::poll::{closure_env#0}>, core::task::poll::Poll<http::response::Response<turul_http::body::Body>>>
+worker-local	http	concurrent	HTTP protocol	0.0017	encode_headers<hyper::proto::h1::role::{impl#1}::encode_headers_with_lower_case::LowercaseWriter>
+worker-local	http	concurrent	clock reads	0.0326	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	concurrent	clock reads	0.0064	mach_absolute_time < dealloc_nonnull
+worker-local	http	concurrent	clock reads	0.0020	mach_absolute_time < drop
+worker-local	http	concurrent	clock reads	0.0008	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	concurrent	clock reads	0.0007	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	concurrent	clock reads	0.0003	mach_absolute_time < realloc_nonnull
+worker-local	http	concurrent	scheduler	0.0018	inner<turul_rt::cancel::Inner, alloc::alloc::Global>
+worker-local	http	concurrent	scheduler	0.0017	drop<turul_rt::cancel::Inner, alloc::alloc::Global>
+worker-local	http	concurrent	scheduler	0.0014	atomic_load<usize, false>
+worker-local	http	concurrent	scheduler	0.0013	<turul_rt::cancel::CancelledFuture as core::future::future::Future>::poll
+worker-local	http	concurrent	scheduler	0.0013	retain_mut<alloc::sync::Weak<turul_rt::cancel::Inner, alloc::alloc::Global>, alloc::alloc::Global, alloc::vec::{impl#1}::retain::{closure_env#0}<alloc::sync::Weak<turul_rt::cancel::Inner, alloc::alloc::Global>, alloc::alloc::Global, fn(&alloc::sync::Weak<turul_rt::cancel::Inner, alloc::alloc::Global>) -> bool>>
+worker-local	http	concurrent	scheduler	0.0012	drop<dyn turul_rt::handle::Backend, alloc::alloc::Global>
+worker-local	http	concurrent	copying and comparing	0.0065	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+worker-local	http	concurrent	copying and comparing	0.0065	_platform_memmove < copy_nonoverlapping<u8>
+worker-local	http	concurrent	copying and comparing	0.0041	_platform_memmove < new<turul_http::hyper::server::{impl#4}::call::{async_block_env#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>>
+worker-local	http	concurrent	copying and comparing	0.0024	_platform_memcmp < compare<u8>
+worker-local	http	concurrent	copying and comparing	0.0012	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+worker-local	http	concurrent	copying and comparing	0.0010	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+worker-local	http	concurrent	handler and load	0.0031	{async_fn#0}
+worker-local	http	concurrent	handler and load	0.0015	{async_fn#0}<turul_http_rpc::start::{async_fn#0}::{closure_env#0}>
+worker-local	http	concurrent	handler and load	0.0010	turul_http_rpc::handle::{closure#0}
+worker-local	http	concurrent	handler and load	0.0008	as_slice
+worker-local	http	concurrent	handler and load	0.0007	core::str::validations::run_utf8_validation
+worker-local	http	concurrent	handler and load	0.0006	drop<turul_http_rpc::Service, alloc::alloc::Global>
+worker-local	http	concurrent	RPC dispatch	0.0035	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+worker-local	http	concurrent	RPC dispatch	0.0008	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+worker-local	http	concurrent	RPC dispatch	0.0004	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+worker-local	http	concurrent	RPC dispatch	0.0003	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle
+worker-local	http	concurrent	RPC dispatch	0.0002	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+worker-local	http	concurrent	RPC dispatch	0.0001	<turul_rpc_jsonrpc::dispatch::JsonRpcMessageResult>::to_json_string
+worker-local	direct	concurrent	JSON	0.0287	reserve<u8, alloc::alloc::Global>
+worker-local	direct	concurrent	JSON	0.0232	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+worker-local	direct	concurrent	JSON	0.0230	format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::CompactFormatter>
+worker-local	direct	concurrent	JSON	0.0134	DYLD-STUB$$free
+worker-local	direct	concurrent	JSON	0.0129	<alloc::collections::btree::map::entry::VacantEntry<alloc::string::String, serde_json::value::Value>>::insert_entry
+worker-local	direct	concurrent	JSON	0.0114	<serde_json::read::SliceRead>::skip_to_escape
+worker-local	direct	concurrent	allocation	0.0429	_xzm_free_tc < dealloc_nonnull
+worker-local	direct	concurrent	allocation	0.0333	_xzm_malloc_tc < alloc
+worker-local	direct	concurrent	allocation	0.0242	_xzm_xzone_malloc_tiny < alloc
+worker-local	direct	concurrent	allocation	0.0166	_malloc_zone_malloc < alloc
+worker-local	direct	concurrent	allocation	0.0151	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+worker-local	direct	concurrent	allocation	0.0134	_xzm_xzone_malloc_tiny < realloc_nonnull
+worker-local	direct	concurrent	copying and comparing	0.0324	_platform_memmove < copy_nonoverlapping<u8>
+worker-local	direct	concurrent	copying and comparing	0.0105	_platform_memcmp < compare<u8>
+worker-local	direct	concurrent	copying and comparing	0.0072	_platform_memmove < realloc_nonnull
+worker-local	direct	concurrent	copying and comparing	0.0066	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+worker-local	direct	concurrent	copying and comparing	0.0058	_platform_memmove < deserialize_any<serde_json::read::StrRead, serde_core::de::impls::StringVisitor>
+worker-local	direct	concurrent	copying and comparing	0.0052	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+worker-local	direct	concurrent	RPC dispatch	0.0195	<turul_http_rpc::Methods as turul_rpc_server::handler::JsonRpcHandler>::handle::{closure#0}
+worker-local	direct	concurrent	RPC dispatch	0.0058	turul_rpc_jsonrpc::batch::parse_json_rpc_batch
+worker-local	direct	concurrent	RPC dispatch	0.0021	<turul_rpc_server::dispatcher::JsonRpcDispatcher<turul_http_rpc::RpcError>>::dispatch_one::{closure#0}
+worker-local	direct	concurrent	RPC dispatch	0.0016	<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write
+worker-local	direct	concurrent	RPC dispatch	0.0010	<turul_rpc_jsonrpc::dispatch::JsonRpcMessageResult>::to_json_string
+worker-local	direct	concurrent	RPC dispatch	0.0007	hash<alloc::string::String, std::hash::random::DefaultHasher>
+worker-local	direct	concurrent	clock reads	0.0183	mach_absolute_time < dealloc_nonnull
+worker-local	direct	concurrent	clock reads	0.0097	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	concurrent	clock reads	0.0036	mach_absolute_time < {async_fn#0}
+worker-local	direct	concurrent	clock reads	0.0003	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	concurrent	clock reads	0.0001	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	concurrent	handler and load	0.0129	atomic_compare_exchange_weak<usize>
+worker-local	direct	concurrent	handler and load	0.0014	{async_fn#0}<turul_http_rpc::RpcError>
+worker-local	direct	concurrent	handler and load	0.0013	DYLD-STUB$$free
+worker-local	direct	concurrent	handler and load	0.0007	{async_fn#0}
+worker-local	direct	concurrent	handler and load	0.0005	<turul_http_rpc::Template>::render
+worker-local	direct	concurrent	handler and load	0.0005	<async_task::raw::RawTask<turul_rt_executor::Registered<turul_rt::task::Body<<turul_rt::handle::RuntimeHandle>::spawn<turul_http_rpc::client_loop::{closure#0}>::{closure#0}>>, core::result::Result<turul_http_rpc::Seen, turul_rt::task::JoinError>, <turul_rt_executor::Executor>::spawn<core::result::Result<turul_http_rpc::Seen, turul_rt::task::JoinError>, turul_rt::task::Body<<turul_rt::handle::RuntimeHandle>::spawn<turul_http_rpc::client_loop::{closure#0}>::{closure#0}>>::{closure#0}, ()>>::run
+worker-local	direct	concurrent	locks and wake-up	0.0040	compare_exchange
+worker-local	direct	concurrent	locks and wake-up	0.0023	atomic_compare_exchange<u8>
+worker-local	direct	concurrent	locks and wake-up	0.0002	<turul_rt_executor::idle::Idle>::wake_up
+worker-local	direct	concurrent	locks and wake-up	0.0002	<turul_rt_executor::idle::Idle>::wake_one
+worker-local	direct	concurrent	locks and wake-up	0.0001	fence
+worker-local	direct	concurrent	locks and wake-up	0.0000	drop
+worker-local	direct	concurrent	scheduler	0.0008	pop<async_task::runnable::Runnable<()>>
+worker-local	direct	concurrent	scheduler	0.0003	dealloc_nonnull
+worker-local	direct	concurrent	scheduler	0.0002	<turul_rt_executor::Core>::find
+worker-local	direct	concurrent	scheduler	0.0002	<async_task::header::Header>::drop_waker
+worker-local	direct	concurrent	scheduler	0.0002	<turul_rt_executor::Core>::push
+worker-local	direct	concurrent	scheduler	0.0002	push<async_task::runnable::Runnable<()>>
+worker-local	direct	concurrent	socket write	0.0000	write
+worker-local	http	stream	socket write	0.5180	__sendto < <std::sys::net::connection::socket::TcpStream>::write
+worker-local	http	stream	socket write	0.0001	__sendto < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+worker-local	http	stream	socket write	0.0000	send < <std::sys::net::connection::socket::TcpStream>::write
+worker-local	http	stream	socket read	0.1070	__recvfrom < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+worker-local	http	stream	socket read	0.0002	__recvfrom < <async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncRead>::poll_read
+worker-local	http	stream	locks and wake-up	0.0161	compare_exchange
+worker-local	http	stream	locks and wake-up	0.0137	__psynch_mutexwait < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+worker-local	http	stream	locks and wake-up	0.0097	__psynch_mutexdrop < unlock
+worker-local	http	stream	locks and wake-up	0.0069	pthread_mutex_lock < <std::sys::pal::unix::sync::mutex::Mutex>::lock
+worker-local	http	stream	locks and wake-up	0.0060	pthread_mutex_unlock < unlock
+worker-local	http	stream	locks and wake-up	0.0010	kevent < rustix::backend::event::syscalls::kevent
+worker-local	http	stream	allocation	0.0146	_xzm_xzone_malloc_tiny < alloc
+worker-local	http	stream	allocation	0.0094	_xzm_free_tc < dealloc_nonnull
+worker-local	http	stream	allocation	0.0075	_xzm_malloc_tc < alloc
+worker-local	http	stream	allocation	0.0043	_malloc_zone_malloc < alloc
+worker-local	http	stream	allocation	0.0031	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+worker-local	http	stream	allocation	0.0019	_free < dealloc_nonnull
+worker-local	http	stream	clock reads	0.0518	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	stream	clock reads	0.0021	mach_absolute_time < dealloc_nonnull
+worker-local	http	stream	clock reads	0.0006	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	stream	clock reads	0.0006	mach_absolute_time < drop
+worker-local	http	stream	clock reads	0.0005	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	stream	clock reads	0.0002	mach_absolute_time < drop_glue<(serde_core::private::content::Content, serde_core::private::content::Content)>
+worker-local	http	stream	HTTP protocol	0.0048	chunk<bytes::buf::chain::Chain<hyper::proto::h1::encode::ChunkSize, bytes::bytes::Bytes>, &[u8]>
+worker-local	http	stream	HTTP protocol	0.0036	remaining<hyper::proto::h1::encode::ChunkSize, bytes::bytes::Bytes>
+worker-local	http	stream	HTTP protocol	0.0031	atomic_compare_exchange_weak<usize>
+worker-local	http	stream	HTTP protocol	0.0028	<turul_http::body::Body as http_body::Body>::poll_frame
+worker-local	http	stream	HTTP protocol	0.0015	reserve<u8, alloc::alloc::Global>
+worker-local	http	stream	HTTP protocol	0.0013	<deduplicated_symbol>
+worker-local	http	stream	JSON	0.0023	drop_glue<core::option::Option<serde_json::value::Value>>
+worker-local	http	stream	JSON	0.0019	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+worker-local	http	stream	JSON	0.0019	write_all
+worker-local	http	stream	JSON	0.0013	<hyper::proto::h1::encode::ChunkSize as core::fmt::Write>::write_str
+worker-local	http	stream	JSON	0.0012	<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert
+worker-local	http	stream	JSON	0.0012	entry<alloc::string::String, serde_json::value::Value, alloc::alloc::Global>
+worker-local	http	stream	scheduler	0.0023	<turul_rt::cancel::CancelledFuture as core::future::future::Future>::poll
+worker-local	http	stream	scheduler	0.0020	done
+worker-local	http	stream	scheduler	0.0018	clone<dyn turul_rt::handle::Backend, alloc::alloc::Global>
+worker-local	http	stream	scheduler	0.0015	replace<event_listener::State<()>>
+worker-local	http	stream	scheduler	0.0015	atomic_load<usize, false>
+worker-local	http	stream	scheduler	0.0014	atomic_sub<usize, usize>
+worker-local	http	stream	reactor	0.0127	kevent < rustix::backend::event::syscalls::kevent
+worker-local	http	stream	reactor	0.0018	atomic_compare_exchange_weak<usize>
+worker-local	http	stream	reactor	0.0011	<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push_or_else::<<concurrent_queue::bounded::Bounded<async_io::reactor::TimerOp>>::push::{closure#0}>
+worker-local	http	stream	reactor	0.0008	<async_io::Async<std::net::tcp::TcpStream> as futures_io::if_std::AsyncWrite>::poll_write
+worker-local	http	stream	reactor	0.0007	cerror < <std::sys::net::connection::socket::unix::Socket>::recv_with_flags
+worker-local	http	stream	reactor	0.0007	atomic_load<usize, false>
+worker-local	http	stream	copying and comparing	0.0055	_platform_memmove < copy_nonoverlapping<u8>
+worker-local	http	stream	copying and comparing	0.0013	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+worker-local	http	stream	copying and comparing	0.0010	_platform_memmove < {async_fn#0}<turul_sse::stream::{impl#2}::send::{async_fn#0}::{async_block_env#0}>
+worker-local	http	stream	copying and comparing	0.0010	_platform_memmove < new<turul_http_rpc::handle::{async_fn_env#0}>
+worker-local	http	stream	copying and comparing	0.0008	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+worker-local	http	stream	copying and comparing	0.0007	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<(std::time::Instant, usize)>>
+worker-local	http	stream	handler and load	0.0027	atomic_compare_exchange_weak<usize>
+worker-local	http	stream	handler and load	0.0011	{async_fn#0}
+worker-local	http	stream	handler and load	0.0008	{async_block#0}
+worker-local	http	stream	handler and load	0.0007	<turul_http_rpc::Frames as futures_core::stream::Stream>::poll_next
+worker-local	http	stream	handler and load	0.0006	<async_task::raw::RawTask<turul_rt_executor::Registered<turul_rt::task::Body<<turul_rt::scope::ScopeHandle>::spawn<turul_http_rpc::handle::{closure#0}::{closure#0}>::{closure#0}>>, core::result::Result<(), turul_rt::task::JoinError>, <turul_rt_executor::Executor>::spawn<core::result::Result<(), turul_rt::task::JoinError>, turul_rt::task::Body<<turul_rt::scope::ScopeHandle>::spawn<turul_http_rpc::handle::{closure#0}::{closure#0}>::{closure#0}>>::{closure#0}, ()>>::run
+worker-local	http	stream	handler and load	0.0004	<deduplicated_symbol>
+worker-local	http	stream	SSE	0.0018	next<core::str::pattern::MatchOnly>
+worker-local	http	stream	SSE	0.0007	{async_fn#0}
+worker-local	http	stream	SSE	0.0007	<core::ops::range::Range<usize> as core::slice::index::SliceIndex<[u8]>>::index
+worker-local	http	stream	SSE	0.0004	mach_timebase_info < <std::sys::pal::unix::time::Timespec>::now
+worker-local	http	stream	SSE	0.0004	<turul_sse::event::Event>::encode
+worker-local	http	stream	SSE	0.0003	DYLD-STUB$$free
+worker-local	http	stream	RPC dispatch	0.0020	<futures_util::stream::stream::map::Map<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send>>, <turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0}> as futures_core::stream::Stream>::poll_next
+worker-local	http	stream	RPC dispatch	0.0007	<<turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0} as futures_util::fns::FnMut1<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>>>::call_mut
+worker-local	http	stream	RPC dispatch	0.0005	<turul_rpc_server::streaming::JsonRpcFrame>::to_json
+worker-local	http	stream	RPC dispatch	0.0004	__rustc::__rdl_alloc
+worker-local	http	stream	RPC dispatch	0.0003	core::ptr::drop_glue::<turul_rpc_server::streaming::JsonRpcFrame>
+worker-local	http	stream	RPC dispatch	0.0003	<turul_http_rpc::Streamer as turul_rpc_server::streaming::StreamingJsonRpcHandler>::handle_streaming::{closure#0}
+worker-local	direct	stream	JSON	0.0229	<alloc::collections::btree::map::IntoIter<alloc::string::String, serde_json::value::Value>>::dying_next
+worker-local	direct	stream	JSON	0.0156	format_escaped_str_contents<&mut serde_json::value::{impl#1}::fmt::WriterFormatter, serde_json::ser::CompactFormatter>
+worker-local	direct	stream	JSON	0.0146	write_all
+worker-local	direct	stream	JSON	0.0134	drop_glue<core::option::Option<serde_json::value::Value>>
+worker-local	direct	stream	JSON	0.0116	<alloc::collections::btree::map::BTreeMap<alloc::string::String, serde_json::value::Value>>::insert
+worker-local	direct	stream	JSON	0.0104	DYLD-STUB$$free
+worker-local	direct	stream	allocation	0.0584	_xzm_free_tc < dealloc_nonnull
+worker-local	direct	stream	allocation	0.0423	_xzm_malloc_tc < alloc
+worker-local	direct	stream	allocation	0.0238	_xzm_xzone_malloc_tiny < alloc
+worker-local	direct	stream	allocation	0.0223	_malloc_zone_malloc < alloc
+worker-local	direct	stream	allocation	0.0173	_free < dealloc_nonnull
+worker-local	direct	stream	allocation	0.0164	__xzm_xzone_free_to_freelist_chunk < dealloc_nonnull
+worker-local	direct	stream	copying and comparing	0.0354	_platform_memmove < copy_nonoverlapping<u8>
+worker-local	direct	stream	copying and comparing	0.0152	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<alloc::string::String>>
+worker-local	direct	stream	copying and comparing	0.0086	_platform_memcmp < compare<u8>
+worker-local	direct	stream	copying and comparing	0.0062	_platform_memmove < realloc_nonnull
+worker-local	direct	stream	copying and comparing	0.0059	_platform_memmove < core::ptr::copy_nonoverlapping::<u8>
+worker-local	direct	stream	copying and comparing	0.0058	_platform_memmove < copy<core::mem::maybe_uninit::MaybeUninit<serde_json::value::Value>>
+worker-local	direct	stream	handler and load	0.0314	atomic_compare_exchange_weak<usize>
+worker-local	direct	stream	handler and load	0.0114	{async_fn#0}
+worker-local	direct	stream	handler and load	0.0037	<turul_http_rpc::Frames as futures_core::stream::Stream>::poll_next
+worker-local	direct	stream	handler and load	0.0032	turul_http_rpc::client_loop::{closure#0}
+worker-local	direct	stream	handler and load	0.0027	<async_task::raw::RawTask<turul_rt_executor::Registered<turul_rt::task::Body<<turul_rt::handle::RuntimeHandle>::spawn<turul_http_rpc::client_loop::{closure#0}>::{closure#0}>>, core::result::Result<turul_http_rpc::Seen, turul_rt::task::JoinError>, <turul_rt_executor::Executor>::spawn<core::result::Result<turul_http_rpc::Seen, turul_rt::task::JoinError>, turul_rt::task::Body<<turul_rt::handle::RuntimeHandle>::spawn<turul_http_rpc::client_loop::{closure#0}>::{closure#0}>>::{closure#0}, ()>>::run
+worker-local	direct	stream	handler and load	0.0026	{closure#0}<turul_http_rpc::RpcError>
+worker-local	direct	stream	locks and wake-up	0.0338	compare_exchange
+worker-local	direct	stream	locks and wake-up	0.0106	atomic_compare_exchange<u8>
+worker-local	direct	stream	locks and wake-up	0.0015	<turul_rt_executor::idle::Idle>::wake_up
+worker-local	direct	stream	locks and wake-up	0.0006	<turul_rt_executor::idle::Idle>::wake_one
+worker-local	direct	stream	locks and wake-up	0.0005	fence
+worker-local	direct	stream	locks and wake-up	0.0004	drop
+worker-local	direct	stream	clock reads	0.0293	mach_absolute_time < dealloc_nonnull
+worker-local	direct	stream	clock reads	0.0128	mach_absolute_time < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	stream	clock reads	0.0002	clock_gettime_nsec_np < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	stream	clock reads	0.0001	clock_gettime < <std::sys::pal::unix::time::Timespec>::now
+worker-local	direct	stream	RPC dispatch	0.0064	<futures_util::stream::stream::map::Map<core::pin::Pin<alloc::boxed::Box<dyn futures_core::stream::Stream<Item = core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>> + core::marker::Send>>, <turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0}> as futures_core::stream::Stream>::poll_next
+worker-local	direct	stream	RPC dispatch	0.0051	<<turul_rpc_server::streaming::StreamingJsonRpcDispatcher<turul_http_rpc::RpcError>>::handle_request_streaming::{closure#0}::{closure#0} as futures_util::fns::FnMut1<core::result::Result<turul_rpc_server::streaming::JsonRpcFrame, turul_http_rpc::RpcError>>>::call_mut
+worker-local	direct	stream	RPC dispatch	0.0044	<turul_rpc_server::streaming::JsonRpcFrame>::to_json
+worker-local	direct	stream	RPC dispatch	0.0029	__rustc::__rdl_alloc
+worker-local	direct	stream	RPC dispatch	0.0023	<turul_http_rpc::Streamer as turul_rpc_server::streaming::StreamingJsonRpcHandler>::handle_streaming::{closure#0}
+worker-local	direct	stream	RPC dispatch	0.0019	DYLD-STUB$$malloc
+worker-local	direct	stream	scheduler	0.0063	pop<async_task::runnable::Runnable<()>>
+worker-local	direct	stream	scheduler	0.0026	<turul_rt_executor::Core>::find
+worker-local	direct	stream	scheduler	0.0019	atomic_load<usize, false>
+worker-local	direct	stream	scheduler	0.0018	atomic_or<usize, usize>
+worker-local	direct	stream	scheduler	0.0017	push<async_task::runnable::Runnable<()>>
+worker-local	direct	stream	scheduler	0.0017	dealloc_nonnull
+worker-local	direct	stream	reactor	0.0000	<std::sys::pal::unix::sync::mutex::Mutex>::try_lock
+worker-local	direct	stream	socket write	0.0000	write

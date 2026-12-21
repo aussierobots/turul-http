@@ -55,4 +55,94 @@ The measurements need a quiet machine. To measure fixed revisions while either w
 
 ## Results
 
-[`preliminary/`](preliminary/README.md) holds a first run that is not to be cited.
+Measured 2026-12-21 and 22 at turul-http `520c099` with turul-rt `5a0bbb6`, both clean clones, on an Apple M5 Max (18 logical CPUs), macOS 27.3, rustc 1.100.1. Data and environment are in [`results/`](results/). Medians of five runs (closed and paced) or three (offered). One machine, loopback, load and server sharing its cores: the figures compare servers and transports here and are not capacity figures for a deployment. All 616 load rows verified, with no failures and no handler left behind. Only the reactor native driver was measured, and `owned` and `owned-lending` are left out because the server places no work.
+
+### What HTTP costs (tokio)
+
+| Workload | HTTP ops/s | Direct ops/s | HTTP server CPU µs/op | Direct CPU µs/op, load included |
+| --- | --- | --- | --- | --- |
+| `unary` | 33,200 | 289,000 | 21 | 4.9 |
+| `concurrent` | 168,000 | 1,220,000 | 23 | 3.5 |
+| `notify` | 177,000 | 2,210,000 | 22 | 1.9 |
+| `batch` (ten requests) | 82,000 | 111,000 | 51 | 40 |
+| `stream` (sixteen frames) | 22,000 | 440,000 | 174 | 8.5 |
+| `mixed` | 135,000 | 247,000 | 30 | 18 |
+
+Direct latencies are not compared: they follow the order the scheduler happens to run its tasks in.
+
+### Servers, closed load over HTTP
+
+Thousands of operations a second, and server CPU µs for each.
+
+| Server | `unary` | `concurrent` | `notify` | `batch` | `stream` | `mixed` |
+| --- | --- | --- | --- | --- | --- | --- |
+| tokio | 33.2 / 21 | 168 / 23 | 177 / 22 | 82 / 51 | 22.0 / 174 | 135 / 30 |
+| reference | 31.0 / 27 | 167 / 24 | 176 / 23 | 79 / 55 | 22.5 / 179 | 139 / 29 |
+| borrowed | 30.6 / 27 | 154 / 25 | 166 / 23 | 78 / 55 | 28.6 / 146 | 130 / 31 |
+| worker-local | 30.8 / 27 | 155 / 25 | 165 / 23 | 79 / 54 | 28.9 / 145 | 130 / 31 |
+| borrowed-slots | 30.7 / 27 | 156 / 25 | 164 / 23 | 78 / 54 | 35.1 / 120 | 131 / 31 |
+| worker-local-slots | 30.7 / 27 | 157 / 24 | 164 / 23 | 79 / 53 | 35.1 / 120 | 130 / 31 |
+| worker-local-handoff | 30.0 / 24 | 155 / 24 | 166 / 23 | 79 / 54 | 28.3 / 146 | 130 / 31 |
+
+- The `-slots` candidates stream 59% faster than tokio on 31% less CPU. This harness does not show why.
+- On the short requests tokio does as much as any server or more, except that `reference` is 3% ahead on `mixed`.
+
+`disconnect` and `cancel` ran at their pace of 391 a second on every server, and every handler and stream task was released. A `disconnect` took a median 2.2 ms (a connection and the first frame); a `cancel` took its 20 ms give-up and about 2 ms more.
+
+### Offered load over HTTP
+
+Latency from the scheduled arrival, p50 / p99 in µs. Every server kept the offered rate to within 0.6%.
+
+| Load (per second) | tokio | reference | worker-local-slots |
+| --- | --- | --- | --- |
+| `concurrent` 75,000 | 63 / 4,100 | 77 / 4,300 | 78 / 6,500 |
+| `concurrent` 115,000 | 480 / 35,000 | 520 / 46,000 | 520 / 56,000 |
+| `stream` 11,000 | 99 / 5,500 | 94 / 6,200 | 89 / 2,200 |
+| `stream` 16,000 | 100 / 28,000 | 100 / 26,000 | 99 / 4,500 |
+| `mixed` 65,000 | 75 / 4,300 | 74 / 5,100 | 75 / 5,100 |
+| `mixed` 97,000 | 160 / 30,000 | 190 / 26,000 | 180 / 44,000 |
+
+- At `concurrent` 115,000 the order of the tails held in all three runs: tokio, then `reference`, then `worker-local-slots`.
+- At `stream` 16,000 the p99 of every run of both `-slots` candidates was under 6 ms, and of every tokio run over 23 ms. `reference` had two runs like tokio's and one at 0.2 ms.
+- The `mixed` 97,000 tails differ by more between runs of one server than between servers. They rank nothing.
+- Offered runs are driven by the native build: tokio's timers fire 1 to 2 ms late, which would be counted as latency.
+
+### Where the CPU goes
+
+Time Profiler shares of the server's on-CPU samples under closed load with 64 clients (1 for `unary`), with system calls and CPU counted in a run without the profiler. Measured at turul-http `3f75747`; data in [`results/profile/`](results/profile/). µs of server CPU for one operation:
+
+| Cost | `unary` tokio | `unary` worker-local | `concurrent` tokio | `concurrent` worker-local | `stream` tokio | `stream` worker-local |
+| --- | --- | --- | --- | --- | --- | --- |
+| Total | 19.2 | 23.9 | 20.8 | 22.1 | 159 | 137 |
+| Socket write | 2.4 | 2.4 | 4.3 | 3.9 | 76 | 71 |
+| Socket read | 2.1 | 2.9 | 3.9 | 6.0 | 4.1 | 14.7 |
+| Reactor (waiting and registering) | 3.6 | 5.3 | 0.5 | 2.0 | 3.5 | 3.6 |
+| Locks and wake-up | 3.4 | 4.3 | 1.9 | 1.8 | 18.9 | 9.2 |
+| Scheduler | 0.9 | 1.8 | 1.3 | 0.7 | 15.6 | 5.3 |
+| Allocation | 1.5 | 1.8 | 2.4 | 2.0 | 10.1 | 8.1 |
+| JSON encoding and decoding | 2.1 | 2.3 | 2.5 | 2.0 | 6.4 | 5.4 |
+| SSE framing | 0 | 0 | 0 | 0 | 2.2 | 1.4 |
+| HTTP protocol (hyper) | 1.2 | 1.0 | 1.7 | 1.6 | 7.2 | 6.4 |
+| Clock reads | 1.3 | 1.3 | 0.9 | 0.9 | 9.0 | 7.7 |
+| System calls | 5.5 | 11.9 | 2.6 | 7.5 | 23 | 42 |
+
+- **A stream's cost is its socket writes.** They are about half of the server's CPU for a stream of sixteen frames, and tokio makes 23 system calls a stream, which fits one write for each frame. JSON and SSE encoding together are about 5%. Whether frames can share a write has not been investigated.
+- The same stream costs 7 to 10 µs when dispatched with no transport, mostly JSON and allocation.
+- On short requests the reactor and wake-ups are a third of tokio's `unary` CPU and 40% of `worker-local`'s. The native servers make two to three times tokio's system calls on `unary` and `concurrent`.
+
+A sample is filed by the call at the top of its stack, or else by the nearest caller in a known layer (`profile.py`), so a layer's figure excludes the allocation, copying and system calls made on its behalf.
+
+### Compile times
+
+Seconds for a clean `cargo build`, debug / release, with the number of crates built.
+
+| Consumer | Seconds | Crates |
+| --- | --- | --- |
+| `turul-sse` with `stream` | 1.6 / 1.7 | 24 |
+| `turul-http` without a backend | 1.6 / 1.6 | 23 |
+| `turul-http` on tokio | 2.0 / 2.5 | 35 |
+| `turul-http` on native | 1.9 / 2.0 | 49 |
+| RPC, HTTP and SSE on tokio | 2.7 / 3.0 | 55 |
+| RPC, HTTP and SSE on native | 2.7 / 3.0 | 68 |
+
+[`preliminary/`](preliminary/README.md) holds a first run, made before the load driver checked what these did. It is not to be cited.
