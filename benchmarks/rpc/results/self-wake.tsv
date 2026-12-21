@@ -1,0 +1,4 @@
+request	polls	woken_by_itself	woken_by_another_thread_during_poll	woken_between_polls
+GET, no body	3001	0	0	3000
+POST, body never read	3001	0	0	3000
+POST, body read	6001	3000	0	3000

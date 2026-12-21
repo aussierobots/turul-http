@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff owned owned-lending}"
+CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched owned owned-lending}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
     export TURUL_RT_NATIVE_CANDIDATE="$candidate"

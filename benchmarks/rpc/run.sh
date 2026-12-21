@@ -12,9 +12,12 @@
 #                       offered.tsv and offered.env here.
 #
 # Environment: RUNS (5), DURATION (10, seconds of each load; the first is not measured), ACTIVE (64), SERVERS (default
-# `tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff`; a name ending in
+# `tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched`; a name ending in
 # `+coalesce` is that server joining a stream's frames into writes of up to COALESCE bytes, 16384), OUT (the TSV);
 # WORKLOADS and TRANSPORTS (`http direct`) for capacity; LOADS (workload:rate pairs, operations a second) for offered.
+#
+# COUNTERS=1 builds the native server with its scheduler's counters, which the server prints as it stops and `one` adds to
+# the row as totals over the server's life; the counters cost a little, so a study that uses them does not report CPU.
 #
 # window_cpu_s and cpu_us_per_op are the serving process's CPU over the measured window, and the operations are those it
 # finished in that window. total_cpu_s and max_rss_kib are that process's over its whole life, start and idle time
@@ -36,7 +39,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cargo build --release --quiet -p turul-http-rpc
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
-cargo build --release --quiet -p turul-http-rpc --no-default-features --features native
+cargo build --release --quiet -p turul-http-rpc --no-default-features --features "native${COUNTERS:+,counters}"
 cp "$target/release/turul-http-rpc" "$scratch/native"
 scripts/env.sh > "${out%.tsv}.env"
 
@@ -45,7 +48,7 @@ refused() { printf 'did not verify: %s\n' "$*" >&2; exit 1; }
 
 one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
-  local label=$1 timer address row cpu serve=(4)
+  local label=$1 timer address row cpu stopped= serve=(4)
   case "$server" in *+coalesce) server=${server%+coalesce}; serve=(4 "${COALESCE:-16384}") ;; esac
   if [ "$server" = tokio ]; then binary=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -rf "$dir"; mkdir "$dir"
@@ -72,13 +75,14 @@ one() { # server transport workload run [rate]
     exec 3>&-
     wait "$timer"
     cpu=$(awk '/ real .* user .* sys$/ { printf "%.2f", $3 + $5 }' "$dir/time")
+    stopped=$(tail -1 "$dir/serve")
   fi
-  printf 'server=%s\trun=%s\t%s\ttotal_cpu_s=%s\tmax_rss_kib=%s\n' "$label" "$run" "$row" "$cpu" "$(max_rss_kib "$dir/time")" >> "$out"
+  printf 'server=%s\trun=%s\t%s\ttotal_cpu_s=%s\tmax_rss_kib=%s\t%s\n' "$label" "$run" "$row" "$cpu" "$(max_rss_kib "$dir/time")" "${stopped:-}" >> "$out"
 }
 
 # `owned` and `owned-lending` keep a task on the worker that spawned it, so this server, which places no connection,
 # would run every one on one worker and measure that: they are left out.
-set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff}
+set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched}
 : > "$out"
 for run in $(seq "$runs"); do
   if [ "$study" = offered ]; then

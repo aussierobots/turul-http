@@ -57,8 +57,11 @@ The load driver exits non-zero otherwise, and `run.sh` stops there. A server tha
 cargo test -p turul-http-rpc                  # every workload on both transports, and that wrong answers fail
 benchmarks/rpc/run.sh                         # rpc.tsv, rpc.env
 benchmarks/rpc/run.sh offered                 # offered.tsv, offered.env
+COUNTERS=1 benchmarks/rpc/run.sh              # a scheduler's own counts in each row (writes, polls, queue operations, wake-ups)
 benchmarks/rpc/compile_times.sh SCRATCH_DIR   # compile-times.tsv: check and build, clean and after a touch
 benchmarks/rpc/profile.sh OUT_DIR             # where the CPU goes: by kind of work, and syscalls per operation
+benchmarks/rpc/syscalls.sh OUT.tsv            # the system calls for each socket write, by name
+benchmarks/rpc/self-wake.sh NEW_DIR           # whether a connection's task wakes itself, with a probe patched in
 ```
 
 The measurements need a quiet machine. To measure fixed revisions while either working tree moves, run the scripts from clones of the two repositories side by side, as `scripts/check-pinned.sh` makes them.

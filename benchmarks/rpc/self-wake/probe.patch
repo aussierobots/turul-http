@@ -1,0 +1,64 @@
+diff --git a/crates/turul-http/src/hyper/server.rs b/crates/turul-http/src/hyper/server.rs
+index c57f362..3e7627c 100644
+--- a/crates/turul-http/src/hyper/server.rs
++++ b/crates/turul-http/src/hyper/server.rs
+@@ -244,6 +244,7 @@ async fn serve<I, H>(
+     let mut aborted = pin!(abort.cancelled());
+     let mut shutting_down = false;
+     // An error here is the client's (reset, malformed request) and has no one to report to.
++    let mut probe: Option<(std::task::Waker, Arc<Probe>)> = None;
+     let _ = poll_fn(|cx| {
+         if !shutting_down && shutdown.as_mut().poll(cx).is_ready() {
+             shutting_down = true;
+@@ -252,9 +253,50 @@ async fn serve<I, H>(
+         if aborted.as_mut().poll(cx).is_ready() {
+             return Poll::Ready(Ok(()));
+         }
+-        connection.as_mut().poll(cx)
++        let waker = probe.get_or_insert_with(|| {
++            let shared = Arc::new(Probe {
++                inner: cx.waker().clone(),
++                polling: std::sync::Mutex::new(None),
++            });
++            (std::task::Waker::from(Arc::clone(&shared)), shared)
++        });
++        *waker.1.polling.lock().unwrap() = Some(std::thread::current().id());
++        POLLS.fetch_add(1, Ordering::SeqCst);
++        let polled = connection.as_mut().poll(&mut Context::from_waker(&waker.0));
++        *waker.1.polling.lock().unwrap() = None;
++        polled
+     })
+     .await;
++    eprintln!(
++        "PROBE polls={} woken_by_itself={} woken_by_another_thread_during_poll={} woken_between_polls={}",
++        POLLS.swap(0, Ordering::SeqCst),
++        SELF.swap(0, Ordering::SeqCst),
++        OTHER.swap(0, Ordering::SeqCst),
++        IDLE.swap(0, Ordering::SeqCst)
++    );
++}
++
++static POLLS: AtomicUsize = AtomicUsize::new(0);
++static SELF: AtomicUsize = AtomicUsize::new(0);
++static OTHER: AtomicUsize = AtomicUsize::new(0);
++static IDLE: AtomicUsize = AtomicUsize::new(0);
++
++/// Counts the wakes of a connection's task by whether they came during its own poll, from the polling thread or another.
++struct Probe {
++    inner: std::task::Waker,
++    polling: std::sync::Mutex<Option<std::thread::ThreadId>>,
++}
++
++impl std::task::Wake for Probe {
++    fn wake(self: Arc<Self>) {
++        let count = match *self.polling.lock().unwrap() {
++            Some(thread) if thread == std::thread::current().id() => &SELF,
++            Some(_) => &OTHER,
++            None => &IDLE,
++        };
++        count.fetch_add(1, Ordering::SeqCst);
++        self.inner.wake_by_ref();
++    }
+ }
+ 
+ struct Service<H> {

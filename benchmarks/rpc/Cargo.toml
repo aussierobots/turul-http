@@ -13,6 +13,7 @@ publish = false
 default = ["tokio"]
 tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
 native = ["dep:turul-rt-native", "turul-rt-native/candidates", "turul-http/rt-native"]
+counters = ["turul-rt-native/counters"]
 
 [dependencies]
 turul-rt = { workspace = true }

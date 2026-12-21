@@ -1,6 +1,7 @@
 //! `serve WORKERS [COALESCE]` serves on a loopback port until its input has a line or ends, and prints
 //! `listening ADDR`; when it stops it prints the requests it served and, for a native candidate that counts them, the
-//! wake-ups it issued. With COALESCE, a stream's frames are joined into writes of about that many bytes.
+//! wake-ups it issued, and with the `counters` feature what its scheduler did. With COALESCE, a stream's frames are
+//! joined into writes of about that many bytes.
 //!
 //! `load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` runs ACTIVE clients against a server in another process,
 //! possibly on another backend; with RATE, that many operations a second arrive on a schedule, and latency counts from
@@ -47,6 +48,14 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
         let wake_ups = runtime.wake_ups();
         #[cfg(not(feature = "native"))]
         let wake_ups: Option<usize> = None;
+        #[cfg(feature = "counters")]
+        for (name, count) in runtime
+            .counts()
+            .into_iter()
+            .filter(|(name, _)| *name != "wake_ups")
+        {
+            print!("{name}={count}\t");
+        }
         println!(
             "served={}\twake_ups={}",
             meter.sample().served,
