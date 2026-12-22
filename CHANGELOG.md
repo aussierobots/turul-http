@@ -10,6 +10,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `turul_http::prelude`, the same under every feature set, and `TcpConnector`, plain TCP over any of turul-rt's `Connect`.
 - `scripts/check-changed.sh`, the checks for what a change touches. `scripts/check-pinned.sh` does not gate the same sources, turul-rt commit and compiler twice, and each gate prints its seconds.
+- `scripts/check-package.sh`: the two crates packaged, tested and used from their packages against turul-rt's. Their READMEs link by absolute URL.
 - Loom models of the server's shutdown wait, the body channel's failure path and the client's pool (`scripts/check-loom.sh`).
 - `Server::builder()` and `Client::builder()`: the runtime comes from the listener or connector, and another one is refused.
 - A response whose body producer has already failed is answered `500` rather than cut off.

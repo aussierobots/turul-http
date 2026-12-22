@@ -43,6 +43,10 @@ Follow the standards of turul-rt, turul-a2a and turul-mcp-framework: `resolver =
 
 Check those repositories before inventing a convention.
 
+## Packaging
+
+As turul-rt does it, checked by `scripts/check-package.sh`: the publishable crates are packaged against turul-rt's packages, unpacked side by side, tested there, and used by applications through their public API alone. Each crate carries both licences and a README whose links are absolute, and states its description, licence, repository, keywords, categories and minimum Rust version. Nothing is published: `publish = false` stays, the version is 0.0.1 and there is no release automation.
+
 ## Backends, preludes and application bootstrap
 
 Design: [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md).
@@ -91,6 +95,7 @@ scripts/ci-gates.sh            # every gate: fmt, build, clippy, tests on both b
 scripts/check-independence.sh  # HTTP backend-independent, SSE runtime-independent, from the resolved trees
 scripts/check-tokio.sh         # tokio features only through turul-rt-tokio
 scripts/check-loom.sh          # loom models of the concurrent protocols
+scripts/check-package.sh       # the crates as a consumer gets them, packaged against turul-rt's packages
 scripts/audit-unsafe.sh        # unsafe code by package (docs/plans/unsafe-audit.tsv)
 scripts/coverage.sh            # coverage per file (docs/plans/coverage.tsv); needs cargo-llvm-cov
 scripts/check-pinned.sh DIR    # every gate from clean clones in DIR, against the turul-rt revision in ci/turul-rt.rev;

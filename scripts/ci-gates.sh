@@ -40,6 +40,7 @@ run "wasm32-unknown-unknown" cargo check -p turul-sse -p turul-http --target was
 run "wasm32-wasip2" cargo check -p turul-sse -p turul-http --target wasm32-wasip2
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
+run "packaging" ./scripts/check-package.sh
 run "loom models" ./scripts/check-loom.sh
 run "safe Rust policy" ./scripts/check-lints.sh
 run "crate independence check self-test (a failing cargo)" ./scripts/check-independence.sh --self-test
