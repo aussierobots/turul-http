@@ -46,7 +46,7 @@ turul-rt `a319f66` and this repository's two per-request changes, with two runti
 
 ## HTTP or runtime (`attribution-*.tsv`, `confirm-*.tsv`, `benchmarks/http-cost`)
 
-The question was whether the native server's remaining deficit is the transport's abstraction or the runtime under it. Both studies: turul-rt `c638fce` (crate sources identical to `698fb7e`), 1,000 connections, 4 server workers, 10 interleaved runs, saturated and at 75,000 a second. The builds came from a scratch clone, so the revision in each `.env` is not one of this repository's: its transport sources are those of `ed80a90`, and "three changes" adds the ones described below. The server used 3.8 to 4.0 of its 4 workers at saturation, so throughput there follows CPU a request.
+The question was whether the native server's remaining deficit is the transport's abstraction or the runtime under it. Both studies: turul-rt `c638fce` (crate sources identical to `698fb7e`), 1,000 connections, 4 server workers, 10 interleaved runs, saturated and at 75,000 a second. The builds came from a scratch clone, so the revision in each `.env` is not one of this repository's: its transport sources are those of `ed80a90`, and "three changes" adds the ones described below. The server used 3.8 to 4.0 of its 4 workers at saturation, but two workers deliver the same throughput (see Scaling), so "saturated" here is the limit of the load as offered, not the server's capacity: compare CPU a request, and read throughput only as how much of that limit a server reaches.
 
 The native servers use `worker-local-handoff` with `reactor-home`. "Edge-read" is turul-rt's diagnostic `async-io-edge-read.patch`. Saturated, against Turul tokio, first study / second study:
 
@@ -102,8 +102,25 @@ The hello server and its two requests, clean release builds, three each (`hello-
 
 The named future is the whole of the native growth: 16 KB more code, which page rounding shows as 33 KB of file. It also sits in the slot hyper keeps for each connection, where a pointer to a boxed future sat before.
 
+## Scaling with workers (`scaling*.tsv`, `benchmarks/rpc/scaling.py`)
+
+1,000 connections, 3 runs, medians, turul-rt `eaaf115`. Native is `worker-local-handoff` with `reactor-home` and edge-read. "4 × 1" is four single-worker server processes sharing the connections and the load. CPU a request in µs, tokio / native:
+
+| Server workers | Saturated: CPU | Saturated: throughput | 75,000 a second: CPU |
+| --- | --- | --- | --- |
+| 1 | 7.1 / 8.2 | 140k / 129k | 10.9 / 10.7 |
+| 2 | 10.5 / 11.2 | 186k / 186k | 16.5 / 16.3 |
+| 3 | 15.4 / 15.7 | 187k / 181k | 18.9 / 18.3 |
+| 4 | 21.5 / 22.2 | 182k / 178k | 19.6 / 19.2 |
+| 4 × 1 | 18.6 / 19.0 | 187k / 185k | 20.2 / 16.1 |
+
+- **The number of active workers decides the cost, on both runtimes.** The same request costs two to three times as much CPU on four workers as on one. A native single-worker figure near 9 µs is therefore no advantage over tokio, whose single worker costs 7.1.
+- **Instructions a request stay near 104,000 while cycles go from 35,000 to 94,000** (saturated, 1 to 4 workers). Four independent processes pay it too, so it is not a shared scheduler's doing. The cause is not established.
+- **Throughput is flat from two workers up**, at about 190,000 a second. In a single-run screen, 4, 8 or 12 load generator threads did not raise it, up to 12 server workers. What limits it is not established; the loopback path is the suspect.
+- At 75,000 a second a shared runtime runs most requests on another thread than the one before, tokio and native alike (`scaling-meter.tsv`, `connection_moves`); independent servers move none.
+
 ## Where it stands
 
-On the stock reactor Turul native is at 0.95 to 0.96 of Turul tokio's throughput saturated, with 3.6% more CPU a request, and at parity or better in CPU at 75,000 a second. With edge-read and the three changes it is at tokio: throughput 0.998, CPU 1.005 saturated, 0.944 at 75,000 a second. It does not exceed tokio's throughput, and p99 at a fixed rate is not settled.
+On the stock reactor Turul native is at 0.95 to 0.96 of Turul tokio's throughput saturated, with 3.6% more CPU a request, and at parity or better in CPU at 75,000 a second. With edge-read and the three changes it is at tokio: throughput 0.998, CPU 1.005 saturated, 0.944 at 75,000 a second. Those saturated figures are under a load that two workers can absorb; the larger lever is how many workers are active. It does not exceed tokio's throughput, and p99 at a fixed rate is not settled.
 
 No reactor experiment is a default: edge-read changes a dependency, so shipping it means maintaining a fork of `async-io` or a reactor of turul-rt's own, which is turul-rt's to decide. The patch relies on kqueue behaviour and is not shown to work on Linux.

@@ -21,7 +21,7 @@ use std::future::{pending, poll_fn};
 use std::hint::black_box;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -130,7 +130,32 @@ impl Drop for InFlight {
     fn drop(&mut self) {
         self.0.live.fetch_sub(1, Ordering::SeqCst);
         self.0.meter.served.fetch_add(1, Ordering::SeqCst);
+        tally();
     }
+}
+
+/// Requests served by each thread that has served one, on a cache line apart, so that counting costs no thread another's
+/// line.
+#[repr(align(128))]
+struct Tally(AtomicU64);
+
+static TALLIES: [Tally; 32] = [const { Tally(AtomicU64::new(0)) }; 32];
+
+fn tally() {
+    static THREADS: AtomicUsize = AtomicUsize::new(0);
+    thread_local!(static SLOT: usize = THREADS.fetch_add(1, Ordering::Relaxed) % TALLIES.len());
+    SLOT.with(|slot| TALLIES[*slot].0.fetch_add(1, Ordering::Relaxed));
+}
+
+/// How many requests each serving thread has served, the busiest first.
+pub fn served_by_thread() -> Vec<u64> {
+    let mut served: Vec<u64> = TALLIES
+        .iter()
+        .map(|tally| tally.0.load(Ordering::Relaxed))
+        .filter(|served| *served > 0)
+        .collect();
+    served.sort_unstable_by(|a, b| b.cmp(a));
+    served
 }
 
 /// Held by a handler that waits for what never comes, so it ends only by being dropped. `key` names the operation.

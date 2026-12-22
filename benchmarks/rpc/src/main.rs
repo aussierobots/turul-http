@@ -18,7 +18,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use turul_http_rpc::meter::Usage;
-use turul_http_rpc::{Clients, Target, Workload, drive, percentile, start};
+use turul_http_rpc::{Clients, Target, Workload, drive, percentile, served_by_thread, start};
 use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
@@ -58,6 +58,8 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
         {
             print!("{name}={count}\t");
         }
+        let by_thread: Vec<String> = served_by_thread().iter().map(u64::to_string).collect();
+        print!("per_worker={}\t", by_thread.join(","));
         println!(
             "served={}\twake_ups={}",
             meter.sample().served,
