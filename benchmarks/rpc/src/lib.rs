@@ -1030,8 +1030,8 @@ impl Report {
         }
         if self.unreleased > 0 {
             return Err(format!(
-                "{} clients left and no release of their handlers was reported",
-                self.unreleased
+                "{} clients left and no release of their handlers was reported; the server says {:?} for {} operations",
+                self.unreleased, self.server, self.passed
             ));
         }
         let server = self.server.ok_or("what the server did is unknown")?;
