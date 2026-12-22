@@ -132,3 +132,4 @@ Both sessions share one machine. Before a benchmark or soak, add a line `QUIET <
 - 2026-12-22 19:53 turul-http: quiet window closed.
 - QUIET 2026-12-22 20:18–20:58 turul-http: bridge scratch buffer A/B and system calls at 1,000 clients.
 - 2026-12-22 20:46 turul-http: quiet window closed.
+- QUIET 2026-12-22 21:03–22:33 turul-rt: scheduler studies (wake-ups, idle cost, candidate comparison, compile times) at 57f72ca.

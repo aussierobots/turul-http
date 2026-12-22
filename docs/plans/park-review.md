@@ -23,46 +23,9 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `6706ed0` | `cf55d27` |
 | CI and pins | PASS | 21 gates from clean clones; hosted CI, Clippy, Safe Rust and Coverage green; turul-rt `897b9c1` | `ba8aba1` |
 
-## Results of the short runs
-
-Data in `benchmarks/rpc/results/`: `clients-1000.tsv`, `clients-1000-offered.tsv`, `sse.tsv`, `overload.tsv`, `soak-*.txt`.
-
-### HTTP at 1,000 clients
-
-Turul Native's default scheduler (`reference`) against Turul Tokio:
-
-| | Saturation (median of 3) | 75,000 a second (1 run) | Target |
-| --- | --- | --- | --- |
-| Throughput | 165,000 / 175,000 = 0.95× | both kept the rate | at least 1.00× |
-| CPU a request | 22.1 / 20.7 µs = 1.07× | 25.7 / 21.9 µs = 1.17× | at most 1.00× |
-| p99 | 13.7 / 16.9 ms = 0.81× | 164 / 196 µs = 0.84× | within 5% |
-
-- The other native candidates are alike: 163,000 to 166,000 a second at 21.9 to 22.3 µs.
-- **Failed requests.** Connections were reset in three runs: the plain hyper control (2 requests) and `borrowed-slots` (4) at saturation, and Turul Tokio (156) at the offered rate. Repeats had none. The resets come as 1,000 clients connect behind an accept queue of 128; see `connection-burst-investigation.md`, which leaves the cause partly established. They are not particular to one server.
-- **The plain hyper and tokio control** did 184,000 a second at 21.1 µs, p99 6.1 ms and 58,000 context switches, against Turul Tokio's 175,000, 16.9 ms and 259,000. Why the tail and the switches differ on the same runtime is not known.
-- Peak memory at saturation: `reference` 131 MB, Turul Tokio 36 MB, the control 25 MB, the other candidates 35 to 64 MB.
-
-### SSE, 64 streams of 16 events
-
-| Saturated producer | CPU an event | Writes a stream | First event p50 | Gap p99 |
-| --- | --- | --- | --- | --- |
-| tokio | 9.8 µs → 4.5 with coalescing | 17 → 3 | 700 → 284 µs | 440 → 1,614 µs |
-| `reference` | 9.8 → 5.1 | 16.1 → 4.5 | 834 → 458 | 391 → 808 |
-| `worker-local` | 7.9 → 3.8 | 17 → 3 | 1,948 → 1,032 | 62 → 117 |
-
-On sparse producers (events 2 ms apart) coalescing saves no write and no CPU. `worker-local-watched` delivers them in 49 µs (p50) against 104 for `worker-local`, at 25 µs of CPU an event against 21.
-
-### Overload, 75,000 then 250,000 then 75,000 a second
-
-| Server | Served under overload | Failed under overload | p99 before → after |
-| --- | --- | --- | --- |
-| Turul Tokio | 105,000 a second | 13 | 261 → 160 µs, and 1 failed request after |
-| `reference` | 109,000 | 47 | 195 → 199 µs |
-| `worker-local` | 105,000 | 0 | 166 → 218 µs, 31% higher |
-
-Every server kept serving and no handler was left behind.
-
 ## Results
+
+Targets for Turul Native against Turul Tokio at 1,000 clients: throughput at least 1.00×, CPU a request at most 1.00×, p99 within 5%, no failed request and no leaked handler. A missed target is a FAIL with its figure. These are short runs on one machine over loopback: they compare servers here and are not deployment capacity.
 
 One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native means its default scheduler, `reference`. Medians of five runs unless said; 1,000 clients, 4 server workers, socket meter off.
 
