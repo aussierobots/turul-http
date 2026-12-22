@@ -7,7 +7,7 @@
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-002-public-surface-and-backend-selection.md` |
 | Scope | What applications and frameworks import from `turul-http` and `turul-sse`, and how their sockets meet the backend an application chooses |
-| Depends on | turul-rt ADR-013 (the `turul-rt` facade over `turul-rt-core`) |
+| Depends on | turul-rt ADR-013 (the `turul-rt` facade over `turul-rt-core`), which is still Proposed: what this ADR takes from it (D3, D4, D6) can change until it is accepted |
 | Amends | ADR-001: D1 (backend features), D6 (the I/O seam) and its I/O option A, D7, D9 and D11 |
 | Related | turul-rt ADR-002 (runtime contract, the open `Backend` trait) |
 
@@ -82,7 +82,8 @@ ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/
 
 | Path | Holds | Feature |
 | --- | --- | --- |
-| crate root, `prelude` | the contract, `Listener`, `Connector`, `TcpConnector` | none |
+| crate root | the contract, `Listener`, `Connector`, `TcpConnector` | none |
+| `prelude` | the names of D2, `TcpConnector` among them and neither `Listener` nor `Connector` | none |
 | `hyper` | the server and client and their builders | `hyper` |
 | `conformance` | the checks a transport must pass | `conformance` |
 
@@ -99,7 +100,7 @@ ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/
 - `TcpConnector<C>` is plain TCP over any `Connect`: the URI's host, and port 80 when it names none. One function takes them from a URI, for the connector and the client's pool alike. A connector of one's own, a TLS one included, implements `Connector` directly.
 - There are no per-backend features, socket modules or connectors here.
 - The conformance suite's `SocketTransport` takes any `Connect` and a function that binds a listener.
-- Once a runtime has shut down, its sockets' operations return errors, waiting ones included (turul-rt ADR-013 D5). A server or client sees that as any other failed accept or connection.
+- Once a runtime has shut down, binding, connecting, accepting, reading and writing on its sockets fail, those already waiting included (turul-rt ADR-013 D5). A server or client sees that as any other failed accept or connection. Nothing more is promised: a socket still held answers for its addresses, and a flush or a close may succeed or fail.
 
 ### D4. Builders
 
@@ -178,7 +179,7 @@ Each repository pins a commit of the other, so a change across both lands in ord
 
 ## Open questions
 
-1. Accept this ADR and turul-rt ADR-013.
+1. Accept turul-rt ADR-013. A change to what this ADR takes from it is recorded here.
 
 ## Revision log
 
@@ -187,3 +188,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-22 | Proposed. Reviewed by a separate pass and with the turul-rt session; the maintainer approved implementation with amendments: a named connector adapter, socket and runtime ownership, shared builder conventions, no backend precedence. |
 | 2026-12-22 | Reconciled with turul-rt ADR-013 as built: sockets of a stopped runtime fail; publication (D7) with its packaging check; the direction and landing order move to D8. |
 | 2026-12-23 | Accepted by the maintainer. |
+| 2026-12-23 | Amended, approved by the maintainer: the dependency on the still Proposed turul-rt ADR-013 is recorded; D3's shutdown promise is narrowed to binding, connecting, accepting, reading and writing; D1 no longer lists `Listener` and `Connector` in the prelude. |
