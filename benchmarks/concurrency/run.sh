@@ -82,7 +82,7 @@ one() { # server client workload active ramp_ms [binary]
   # The whole life of the server: user and system seconds, and the instructions and cycles `time -l` reads from the processor's counters.
   counters=$(awk '/ real .* user .* sys/ { user = $3; sys = $5 } /instructions retired/ { instructions = $1 } /cycles elapsed/ { cycles = $1 } END { print "user_s=" user "\tsys_s=" sys "\tinstructions=" instructions "\tcycles=" cycles }' "$dir/time.txt")
   cpu=$(awk -v a="$cpu_before" -v b="$cpu_after" -v s="$SECONDS_RUN" 'BEGIN { printf "%.2f", (b - a) / s }')
-  printf '%s\t%s\tramp_ms=%s\tworkers=%s\tdeadlines=%s\t%s\tcpu_cores=%s\tserver_rss_kib=%s\tswitches=%s\t%s\n' "$server" "$client" "$ramp" 8 "${DEADLINES:-deadlines}" "$row" "$cpu" "$rss" "$switches" "$counters" >> "$OUT"
+  printf '%s\t%s\tramp_ms=%s\tload_workers=%s\tserver_workers=%s\tdeadlines=%s\t%s\tcpu_cores=%s\tserver_rss_kib=%s\tswitches=%s\t%s\n' "$server" "$client" "$ramp" 8 "${SERVER_WORKERS:-4}" "${DEADLINES:-deadlines}" "$row" "$cpu" "$rss" "$switches" "$counters" >> "$OUT"
   head -3 "$dir/load.err" >&2 || true
 }
 
