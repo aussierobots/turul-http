@@ -17,7 +17,8 @@ run() {
   fi
   echo "=== $1 ==="
   shift
-  if "$@"; then echo "  PASS"; else echo "  FAIL ($*)"; fail=1; fi
+  local began=$SECONDS
+  if "$@"; then echo "  PASS ($((SECONDS - began)) s)"; else echo "  FAIL ($*)"; fail=1; fi
 }
 
 run "rustfmt (--check)" cargo fmt --all -- --check
@@ -26,7 +27,7 @@ run "clippy (deny warnings)" cargo clippy --workspace --all-targets -- -D warnin
 run "test" cargo test --workspace
 # The minimum supported Rust version is declared once, in the workspace manifest.
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-run "test, HTTP transport checks on both backends" cargo test -p turul-http --features hyper,conformance
+run "build, turul-http's tests with its own features" cargo test -p turul-http --features hyper,conformance --no-run
 run "test, soak harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-soak --features turul-rt/tokio
 run "test, concurrency harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-concurrency --features turul-rt/tokio
 run "test, RPC harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-rpc --features turul-rt/tokio

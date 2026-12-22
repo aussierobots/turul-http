@@ -84,15 +84,30 @@ Design: [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md).
 ## Build and check
 
 ```bash
+scripts/check-changed.sh       # while working: fmt, clippy and tests of what differs from origin/main, or from BASE
 scripts/ci-gates.sh            # every gate: fmt, build, clippy, tests on both backends and every native candidate,
-                               # MSRV, wasm32, cargo-deny, examples, safe Rust, independence, tokio rules
+                               # MSRV, wasm32, cargo-deny, examples, safe Rust, independence, tokio rules.
+                               # GATE='name' runs some of them
 scripts/check-independence.sh  # HTTP backend-independent, SSE runtime-independent, from the resolved trees
 scripts/check-tokio.sh         # tokio features only through turul-rt-tokio
 scripts/audit-unsafe.sh        # unsafe code by package (docs/plans/unsafe-audit.tsv)
 scripts/coverage.sh            # coverage per file (docs/plans/coverage.tsv); needs cargo-llvm-cov
-scripts/check-pinned.sh DIR    # every gate from clean clones in DIR, against the turul-rt revision in ci/turul-rt.rev
+scripts/check-pinned.sh DIR    # every gate from clean clones in DIR, against the turul-rt revision in ci/turul-rt.rev;
+                               # sources that already passed are not gated again (FORCE=1)
 ```
 
 ## Verification
 
 Verify claims against code and crate sources at locked versions. Say what was not verified rather than guessing. Use Australian English in docs.
+
+Spend what a change calls for, and no less than this before work is parked.
+
+| When | What runs |
+| --- | --- |
+| While working | `scripts/check-changed.sh`, which covers only what the change touches |
+| An ordinary push | the targeted checks, then hosted CI, which runs every gate; watch it until every workflow passes |
+| An integration: the turul-rt pin moves, a change must be gated against a turul-rt revision hosted CI cannot fetch, or a piece of work is complete | the full gates, `scripts/check-pinned.sh` |
+| Before parking | the full gates on the final revision, every hosted workflow green on it, and each status in `docs/plans/park-review.md` |
+
+- Do not repeat a check on code that has not changed, or run the full gates only to repeat what hosted CI is about to run. The local full gates are on macOS and hosted CI is on Linux, so an integration needs both.
+- This repository has no Miri or Loom model. What it takes from turul-rt is modelled and verified there. Its own concurrent protocols (the server's connection count and shutdown, a body channel's failure path, the client's pool) have none: a change to one, or to who owns a socket or a task, runs the conformance and body suites and a soak (`cargo run --release -p turul-http-soak -- 120`). A model added here joins the targeted checks for its files.

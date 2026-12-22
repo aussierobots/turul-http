@@ -9,6 +9,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `turul_http::prelude`, the same under every feature set, and `TcpConnector`, plain TCP over any of turul-rt's `Connect`.
+- `scripts/check-changed.sh`, the checks for what a change touches. `scripts/check-pinned.sh` does not gate the same sources, turul-rt commit and compiler twice, and each gate prints its seconds.
 - `Server::builder()` and `Client::builder()`: the runtime comes from the listener or connector, and another one is refused.
 - A response whose body producer has already failed is answered `500` rather than cut off.
 - `Body::coalesce(max_bytes)`, opt-in and used by nothing by default: it joins a stream's frames into one write while yielding brings more, for producers that yield between frames. `turul-http-rpc serve WORKERS COALESCE` measures it.
