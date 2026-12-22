@@ -17,6 +17,8 @@
 # `+coalesce` is that server joining a stream's frames into writes of up to COALESCE bytes, 16384), OUT (the TSV);
 # WORKLOADS and TRANSPORTS (`http direct`) for capacity; LOADS (workload:rate pairs, operations a second) for offered.
 #
+# KEEP_GOING=1 records an HTTP run that did not verify, with its failures, instead of stopping at it.
+#
 # COUNTERS=1 builds the native server with its scheduler's counters, which the server prints as it stops and `one` adds to
 # the row as totals over the server's life; the counters cost a little, so a study that uses them does not report CPU.
 #
@@ -58,6 +60,8 @@ max_rss_kib() { awk '/maximum resident set size/ { print int($1 / 1024) }' "$1";
 # Voluntary and involuntary, over the process's whole life.
 switches() { awk '/voluntary context switches/ && !/involuntary/ { v = $1 } /involuntary context switches/ { i = $1 } END { print v "/" i }' "$1"; }
 refused() { printf 'did not verify: %s\n' "$*" >&2; exit 1; }
+# With KEEP_GOING=1 a run that did not verify keeps its row, which counts its failures, and the study goes on.
+unverified() { if [ -n "${KEEP_GOING:-}" ]; then printf 'did not verify: %s\n' "$*" >&2; else refused "$@"; fi; }
 
 one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
@@ -80,10 +84,10 @@ one() { # server transport workload run [rate]
     for _ in $(seq 100); do grep -q '^listening' "$dir/serve" 2>/dev/null && break; sleep 0.1; done
     address=$(sed -n 's/^listening //p' "$dir/serve")
     if [ -z "$rate" ]; then
-      row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active" "$load_workers") || refused "server=$label run=$run $row"
+      row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active" "$load_workers") || unverified "server=$label run=$run $row"
     else
       row=$(env -u TURUL_RT_NATIVE_CANDIDATE TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" "$load_workers" "$rate") ||
-        refused "server=$label run=$run $row"
+        unverified "server=$label run=$run $row"
     fi
     exec 3>&-
     wait "$timer"

@@ -1,0 +1,13 @@
+native t=   10s rss=Some(23312) KiB requests=1368447 echoed=6835679376 events_sent=7968 events_read=7968 streams=202/186 disconnects=617 live_handlers=16 errors=0 connect_errors=0
+native t=   20s rss=Some(24064) KiB requests=2743222 echoed=13710535799 events_sent=15936 events_read=15936 streams=390/374 disconnects=1239 live_handlers=19 errors=0 connect_errors=0
+native t=   30s rss=Some(24352) KiB requests=4120436 echoed=20595377093 events_sent=23904 events_read=23904 streams=572/556 disconnects=1856 live_handlers=18 errors=0 connect_errors=0
+native t=   40s rss=Some(24592) KiB requests=5498928 echoed=27494360468 events_sent=31885 events_read=31885 streams=765/749 disconnects=2476 live_handlers=18 errors=0 connect_errors=0
+native t=   50s rss=Some(24720) KiB requests=6881405 echoed=34401667435 events_sent=39856 events_read=39856 streams=964/948 disconnects=3092 live_handlers=17 errors=0 connect_errors=0
+native t=   60s rss=Some(24768) KiB requests=8268184 echoed=41344324125 events_sent=47824 events_read=47824 streams=1166/1150 disconnects=3708 live_handlers=19 errors=0 connect_errors=0
+native t=   70s rss=Some(24784) KiB requests=9651247 echoed=48257143439 events_sent=55804 events_read=55802 streams=1344/1328 disconnects=4322 live_handlers=18 errors=0 connect_errors=0
+native t=   80s rss=Some(24784) KiB requests=11038075 echoed=55180027885 events_sent=63776 events_read=63776 streams=1530/1514 disconnects=4938 live_handlers=18 errors=0 connect_errors=0
+native t=   90s rss=Some(24816) KiB requests=12420963 echoed=62088801856 events_sent=71745 events_read=71745 streams=1709/1693 disconnects=5553 live_handlers=18 errors=0 connect_errors=0
+native t=  100s rss=Some(24816) KiB requests=13808179 echoed=69013566525 events_sent=79726 events_read=79725 streams=1893/1878 disconnects=6168 live_handlers=17 errors=0 connect_errors=0
+native t=  110s rss=Some(24960) KiB requests=15194955 echoed=75944153557 events_sent=87696 events_read=87696 streams=2076/2060 disconnects=6781 live_handlers=16 errors=0 connect_errors=0
+native t=  120s rss=Some(24976) KiB requests=16572875 echoed=82836914551 events_sent=95647 events_read=95647 streams=2269/2253 disconnects=7397 live_handlers=16 errors=0 connect_errors=0
+native done: errors=0 connect_errors=0 live_handlers=0 rss_end=Some(24976) KiB growth=1.016x

@@ -1,0 +1,13 @@
+tokio t=   10s rss=Some(22544) KiB requests=1960328 echoed=9795201011 events_sent=7616 events_read=7616 streams=202/186 disconnects=609 live_handlers=17 errors=0 connect_errors=0
+tokio t=   20s rss=Some(23104) KiB requests=3934788 echoed=19667459550 events_sent=15232 events_read=15232 streams=389/373 disconnects=1224 live_handlers=19 errors=0 connect_errors=0
+tokio t=   30s rss=Some(23280) KiB requests=5907150 echoed=29532457996 events_sent=22848 events_read=22848 streams=572/556 disconnects=1833 live_handlers=19 errors=0 connect_errors=0
+tokio t=   40s rss=Some(23344) KiB requests=7880162 echoed=39402342182 events_sent=30480 events_read=30480 streams=764/748 disconnects=2444 live_handlers=19 errors=0 connect_errors=0
+tokio t=   50s rss=Some(23680) KiB requests=9848307 echoed=49242778786 events_sent=38096 events_read=38096 streams=964/948 disconnects=3053 live_handlers=18 errors=0 connect_errors=0
+tokio t=   60s rss=Some(23728) KiB requests=11817263 echoed=59074795640 events_sent=45712 events_read=45712 streams=1164/1148 disconnects=3660 live_handlers=19 errors=0 connect_errors=0
+tokio t=   70s rss=Some(23808) KiB requests=13787522 echoed=68909578548 events_sent=53344 events_read=53344 streams=1342/1326 disconnects=4266 live_handlers=16 errors=0 connect_errors=0
+tokio t=   80s rss=Some(23904) KiB requests=15762841 echoed=78780717861 events_sent=60960 events_read=60960 streams=1529/1513 disconnects=4875 live_handlers=16 errors=0 connect_errors=0
+tokio t=   90s rss=Some(24112) KiB requests=17700921 echoed=88473879615 events_sent=68576 events_read=68576 streams=1705/1689 disconnects=5481 live_handlers=16 errors=0 connect_errors=0
+tokio t=  100s rss=Some(24128) KiB requests=19648702 echoed=98202848863 events_sent=76208 events_read=76208 streams=1892/1876 disconnects=6088 live_handlers=18 errors=0 connect_errors=0
+tokio t=  110s rss=Some(24144) KiB requests=21626967 echoed=108085084307 events_sent=83824 events_read=83824 streams=2074/2058 disconnects=6693 live_handlers=18 errors=0 connect_errors=0
+tokio t=  120s rss=Some(24464) KiB requests=23594773 echoed=117911394573 events_sent=91424 events_read=91424 streams=2268/2252 disconnects=7301 live_handlers=16 errors=0 connect_errors=0
+tokio done: errors=0 connect_errors=0 live_handlers=0 rss_end=Some(24464) KiB growth=1.048x
