@@ -1076,6 +1076,7 @@ dependencies = [
  "async-channel",
  "async-executor",
  "async-io",
+ "atomic-waker",
  "futures-io",
  "turul-rt-core",
  "turul-rt-executor",
