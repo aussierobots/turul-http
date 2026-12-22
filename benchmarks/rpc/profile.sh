@@ -22,10 +22,10 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 # Line tables let the profiler name a function that was inlined into its caller; the optimisation is the same.
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed
-cargo build --release --quiet -p turul-http-rpc
+cargo build --release --quiet -p turul-http-rpc --features turul-http-example-prelude/tokio
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
 cp -RL "$target/release/turul-http-rpc.dSYM" "$scratch/tokio.dSYM"
-cargo build --release --quiet -p turul-http-rpc --no-default-features --features native
+cargo build --release --quiet -p turul-http-rpc
 cp "$target/release/turul-http-rpc" "$scratch/native"
 cp -RL "$target/release/turul-http-rpc.dSYM" "$scratch/native.dSYM"
 scripts/env.sh > "$out/profile.env"

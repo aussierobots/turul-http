@@ -9,18 +9,12 @@ rust-version.workspace = true
 description = "Latency and throughput with a fixed number of requests active at once, and the cost of a child token against the children alive"
 publish = false
 
-[features]
-default = ["tokio"]
-tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
-native = ["dep:turul-rt-native", "turul-rt-native/candidates", "turul-http/rt-native"]
-
 [dependencies]
+turul-http-example-prelude = { workspace = true, features = ["candidates"] }
 turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 http-body = { workspace = true }
-turul-rt-tokio = { workspace = true, optional = true }
-turul-rt-native = { workspace = true, optional = true }
 
 [lints]
 workspace = true

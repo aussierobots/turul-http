@@ -17,9 +17,9 @@ run "test" cargo test --workspace
 # The minimum supported Rust version is declared once, in the workspace manifest.
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
 run "test, HTTP transport checks on both backends" cargo test -p turul-http --features hyper,rt-tokio,rt-native,conformance
-run "test, soak harness checks on the native backend" cargo test -p turul-http-soak --no-default-features --features native
-run "test, concurrency harness checks on the native backend" cargo test -p turul-http-concurrency --no-default-features --features native
-run "test, RPC harness checks on the native backend" cargo test -p turul-http-rpc --no-default-features --features native
+run "test, soak harness checks on the tokio backend" cargo test -p turul-http-soak --features turul-http-example-prelude/tokio
+run "test, concurrency harness checks on the tokio backend" cargo test -p turul-http-concurrency --features turul-http-example-prelude/tokio
+run "test, RPC harness checks on the tokio backend" cargo test -p turul-http-rpc --features turul-http-example-prelude/tokio
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
 run "clippy, independent listen control" cargo clippy --manifest-path benchmarks/listen-control/Cargo.toml --all-targets -- -D warnings
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked

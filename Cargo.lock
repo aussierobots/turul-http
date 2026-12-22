@@ -196,9 +196,7 @@ name = "example-http-client"
 version = "0.0.1"
 dependencies = [
  "turul-http",
- "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
+ "turul-http-example-prelude",
 ]
 
 [[package]]
@@ -206,9 +204,7 @@ name = "example-http-graceful-shutdown"
 version = "0.0.1"
 dependencies = [
  "turul-http",
- "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
+ "turul-http-example-prelude",
  "turul-sse",
 ]
 
@@ -217,9 +213,7 @@ name = "example-http-hello-server"
 version = "0.0.1"
 dependencies = [
  "turul-http",
- "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
+ "turul-http-example-prelude",
 ]
 
 [[package]]
@@ -228,6 +222,13 @@ version = "0.0.1"
 dependencies = [
  "serde_json",
  "turul-http",
+ "turul-http-example-prelude",
+]
+
+[[package]]
+name = "example-prelude"
+version = "0.0.1"
+dependencies = [
  "turul-rt",
  "turul-rt-native",
  "turul-rt-tokio",
@@ -239,9 +240,7 @@ version = "0.0.1"
 dependencies = [
  "http-body",
  "turul-http",
- "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
+ "turul-http-example-prelude",
  "turul-sse",
 ]
 
@@ -951,10 +950,19 @@ version = "0.0.1"
 dependencies = [
  "http-body",
  "turul-http",
+ "turul-http-example-prelude",
  "turul-rt",
+ "turul-sse",
+]
+
+[[package]]
+name = "turul-http-example-prelude"
+version = "0.0.1"
+dependencies = [
+ "example-prelude",
+ "turul-http",
  "turul-rt-native",
  "turul-rt-tokio",
- "turul-sse",
 ]
 
 [[package]]
@@ -969,10 +977,9 @@ dependencies = [
  "serde_json",
  "thiserror",
  "turul-http",
+ "turul-http-example-prelude",
  "turul-rpc",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
  "turul-sse",
 ]
 
@@ -983,9 +990,8 @@ dependencies = [
  "futures-io",
  "http-body",
  "turul-http",
+ "turul-http-example-prelude",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
  "turul-sse",
 ]
 

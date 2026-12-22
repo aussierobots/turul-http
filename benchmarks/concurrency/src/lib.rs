@@ -11,27 +11,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
-#[cfg(feature = "native")]
-use turul_http::NativeConnector as Connector;
-#[cfg(not(feature = "native"))]
-use turul_http::TokioConnector as Connector;
 use turul_http::hyper::{Client, ClientConfig};
 use turul_http::{
     Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, StatusCode, Uri,
 };
+pub use turul_http_example_prelude::prelude::{BACKEND, Runtime};
+use turul_http_example_prelude::prelude::{Connector, TcpListener};
 use turul_rt::{CancellationToken, RuntimeHandle};
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
-
-#[cfg(feature = "native")]
-pub const BACKEND: &str = "native";
-#[cfg(not(feature = "native"))]
-pub const BACKEND: &str = "tokio";
-
-pub use backend::Runtime;
 
 pub const TIMER_WAIT: Duration = Duration::from_millis(5);
 const SLOW_WAIT: Duration = Duration::from_millis(200);
@@ -872,7 +859,7 @@ pub async fn start(
     fault: Fault,
     deadlines: bool,
 ) -> std::io::Result<(turul_http::hyper::Server, Arc<Stats>)> {
-    let listener = backend::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let stats = Arc::new(Stats::default());
     let (waiting, shared) = (runtime.clone(), Arc::clone(&stats));
     let service = move |request: Request<Body>, cx: RequestContext| {

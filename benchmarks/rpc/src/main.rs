@@ -44,13 +44,9 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
         drop(reader);
         stop.cancelled().await;
         server.shutdown(Duration::from_secs(5)).await;
-        #[cfg(feature = "native")]
-        let wake_ups = runtime.wake_ups();
-        #[cfg(not(feature = "native"))]
-        let wake_ups: Option<usize> = None;
+        let wake_ups = turul_http_example_prelude::prelude::wake_ups(&runtime);
         #[cfg(feature = "counters")]
-        for (name, count) in runtime
-            .counts()
+        for (name, count) in turul_http_example_prelude::prelude::scheduler_counts(&runtime)
             .into_iter()
             .filter(|(name, _)| *name != "wake_ups")
         {

@@ -123,7 +123,7 @@ Time from the client leaving to the server releasing the work, p50 / p99 µs, at
 
 ### Streams: writes, coalescing and scheduler batching
 
-A stream's producer here yields before each frame (`stream`, saturated) or sends frames 2 ms apart (`ticks`, sparse). Without coalescing every server writes about 17 times a stream of sixteen frames, except `reference` (16.1) and `worker-local-slots` (13.4). The `-slots` saving is a scheduling fault: a task that yields takes its worker's empty slot back and runs again before the connection task it has just woken. turul-rt records it and will change it, which will change those figures. It is not a property of the transport.
+A stream's producer here yields before each frame (`stream`, saturated) or sends frames 2 ms apart (`ticks`, sparse). Without coalescing every server writes about 17 times a stream of sixteen frames, except `reference` (16.1) and `worker-local-slots` (13.4). The `-slots` saving is a scheduling fault: a task that yields takes its worker's empty slot back and runs again before the connection task it has just woken. turul-rt has changed it since (`eb82a73`); these figures were not measured again. It is not a property of the transport.
 
 Explicit coalescing (`serve 4 16384`, `Body::coalesce`), saturated `stream`, 64 at a time:
 

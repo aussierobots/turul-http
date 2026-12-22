@@ -10,12 +10,10 @@ description = "JSON-RPC over HTTP and server-sent events: a server, and a load d
 publish = false
 
 [features]
-default = ["tokio"]
-tokio = ["dep:turul-rt-tokio", "turul-http/rt-tokio"]
-native = ["dep:turul-rt-native", "turul-rt-native/candidates", "turul-http/rt-native"]
-counters = ["turul-rt-native/counters"]
+counters = ["turul-http-example-prelude/counters"]
 
 [dependencies]
+turul-http-example-prelude = { workspace = true, features = ["candidates"] }
 turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
@@ -27,8 +25,6 @@ futures-core = { workspace = true }
 futures-io = { workspace = true }
 rustix = { workspace = true }
 http-body = { workspace = true }
-turul-rt-tokio = { workspace = true, optional = true }
-turul-rt-native = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -14,7 +14,7 @@ git clone --quiet "$repo" "$dir/turul-http"
 git clone --quiet --no-checkout "$repo/../turul-rt" "$dir/turul-rt"
 git -C "$dir/turul-rt" checkout --quiet "$(cat "$repo/ci/turul-rt.rev")"
 git -C "$dir/turul-http" apply "$here/self-wake/probe.patch"
-(cd "$dir/turul-http" && CARGO_TARGET_DIR="$dir/target" cargo build --release --quiet -p turul-http-rpc --no-default-features --features native)
+(cd "$dir/turul-http" && CARGO_TARGET_DIR="$dir/target" cargo build --release --quiet -p turul-http-rpc)
 mkfifo "$dir/stop"
 TURUL_RT_NATIVE_CANDIDATE="${2:-reference}" "$dir/target/release/turul-http-rpc" serve 4 < "$dir/stop" > "$dir/serve" 2> "$dir/probe" &
 server=$!

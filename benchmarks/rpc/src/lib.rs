@@ -29,14 +29,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_core::Stream;
 use serde_json::{Value, json};
-#[cfg(feature = "native")]
-use turul_http::NativeConnector as Connector;
-#[cfg(not(feature = "native"))]
-use turul_http::TokioConnector as Connector;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions, StatusCode,
 };
+pub use turul_http_example_prelude::prelude::{BACKEND, Runtime};
+use turul_http_example_prelude::prelude::{Connector, TcpListener};
 use turul_rpc::r#async::ToJsonRpcError;
 use turul_rpc::dispatch::parse_json_rpc_message;
 use turul_rpc::error::JsonRpcErrorObject;
@@ -45,22 +43,11 @@ use turul_rpc::{
     SessionContext, StreamingJsonRpcDispatcher, StreamingJsonRpcHandler,
 };
 use turul_rt::{Instant, RuntimeHandle};
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 pub mod meter;
 
 use meter::{Home, Listening, Meter, Usage, monotonic_ns};
-
-#[cfg(feature = "native")]
-pub const BACKEND: &str = "native";
-#[cfg(not(feature = "native"))]
-pub const BACKEND: &str = "tokio";
-
-pub use backend::Runtime;
 
 pub const BATCH: usize = 10;
 pub const FRAMES: u32 = 16;
@@ -465,7 +452,7 @@ pub async fn start(
     runtime: &RuntimeHandle,
     coalesce: Option<usize>,
 ) -> std::io::Result<(Server, Arc<Meter>)> {
-    let listener = backend::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let service = Service::new(coalesce);
     let meter = Arc::clone(&service.counters.meter);
     let listener = Listening {

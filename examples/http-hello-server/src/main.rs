@@ -1,19 +1,10 @@
 //! Serves requests with a closure handler, then calls the server with the client and shuts it down.
 
 use std::time::Duration;
-#[cfg(feature = "native")]
-use turul_http::NativeConnector as Connector;
-#[cfg(not(feature = "native"))]
-use turul_http::TokioConnector as Connector;
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 
-use backend::Runtime;
-use backend::net::TcpListener;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{Body, HttpClient, Request, RequestContext, Response, SendOptions, StatusCode};
+use turul_http_example_prelude::prelude::*;
 
 async fn hello(request: Request<Body>, cx: RequestContext) -> Response<Body> {
     match request.uri().path() {

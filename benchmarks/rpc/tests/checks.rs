@@ -3,20 +3,13 @@
 
 use std::time::Duration;
 
-#[cfg(feature = "native")]
-use turul_http::NativeConnector as Connector;
-#[cfg(not(feature = "native"))]
-use turul_http::TokioConnector as Connector;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
 };
+use turul_http_example_prelude::prelude::{Connector, TcpListener};
 use turul_http_rpc::{FRAMES, Runtime, Stats, Target, Workload, drive, start, stats};
 use turul_rt::{CancellationToken, RuntimeHandle};
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 
 const RUN: Duration = Duration::from_millis(300);
 const WORKLOADS: [&str; 9] = [
@@ -108,7 +101,7 @@ fn a_wrong_server_does_not_verify() {
     let runtime = Runtime::multi_thread(2).expect("a runtime");
     let handle = runtime.handle();
     runtime.block_on(async {
-        let listener = backend::net::TcpListener::bind(([127, 0, 0, 1], 0).into())
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into())
             .await
             .expect("a listener");
         let wrong = |_: Request<Body>, _: RequestContext| async { Response::new(Body::from("no")) };

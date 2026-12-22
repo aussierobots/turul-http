@@ -1,0 +1,27 @@
+[package]
+name = "turul-http-example-prelude"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the examples and harnesses import: the runtime they run on and its HTTP sockets"
+publish = false
+
+[features]
+# Turul Native unless this is asked for: `--features turul-http-example-prelude/tokio`.
+tokio = ["example-prelude/tokio", "dep:turul-rt-tokio", "turul-http/rt-tokio"]
+# The native backend's other schedulers, which the harnesses choose between.
+candidates = ["turul-rt-native/candidates"]
+# The native scheduler's counts of what it did.
+counters = ["turul-rt-native/counters"]
+
+[dependencies]
+example-prelude = { workspace = true }
+turul-http = { workspace = true, features = ["hyper", "rt-native"] }
+turul-rt-native = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
+
+[lints]
+workspace = true

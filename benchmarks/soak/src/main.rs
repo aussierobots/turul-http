@@ -1,4 +1,5 @@
-//! `cargo run --release -p turul-http-soak -- SECONDS` (tokio) or with `--no-default-features --features native`.
+//! `cargo run --release -p turul-http-soak -- SECONDS` (native), or on tokio with
+//! `--features turul-http-example-prelude/tokio`.
 //! Prints a line every ten seconds and exits non-zero when the run failed.
 
 use std::time::Duration;

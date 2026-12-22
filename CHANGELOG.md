@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `examples/prelude` (`turul-http-example-prelude`), on turul-rt's `example-prelude`: the examples and harnesses no longer choose a backend. They run on Turul Native, and on tokio with `--features turul-http-example-prelude/tokio`. Library defaults are unchanged.
 - `Body::coalesce(max_bytes)`, opt-in and used by nothing by default: it joins a stream's frames into one write while yielding brings more, for producers that yield between frames. `turul-http-rpc serve WORKERS COALESCE` measures it.
 - Conformance checks that an idle connection is closed after the header-read timeout and a busy one is not, and a test that a keep-alive is counted from the last frame.
 - `rust-toolchain.toml` pinning the stable channel, licence links in both crates, and in `benchmarks/rpc` a meter that samples a server's CPU time and operations over one window, with socket reads and writes, task moves, first-frame, inter-frame, delivery and release latencies, and a `ticks` workload of frames 2 ms apart.

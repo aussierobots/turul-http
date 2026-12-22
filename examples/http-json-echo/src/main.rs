@@ -2,22 +2,13 @@
 //! gets a 400.
 
 use std::time::Duration;
-#[cfg(feature = "native")]
-use turul_http::NativeConnector as Connector;
-#[cfg(not(feature = "native"))]
-use turul_http::TokioConnector as Connector;
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 
-use backend::Runtime;
-use backend::net::TcpListener;
 use serde_json::{Value, json};
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, HttpClient, Method, Request, RequestContext, Response, SendOptions, StatusCode,
 };
+use turul_http_example_prelude::prelude::*;
 
 async fn echo(request: Request<Body>, _cx: RequestContext) -> Response<Body> {
     let Ok(bytes) = request.into_body().collect(64 * 1024).await else {

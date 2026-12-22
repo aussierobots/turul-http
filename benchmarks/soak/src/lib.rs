@@ -14,25 +14,14 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-#[cfg(feature = "native")]
-use turul_http::NativeConnector as Connector;
-#[cfg(not(feature = "native"))]
-use turul_http::TokioConnector as Connector;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, BodyError, HttpClient, Request, RequestContext, Response, SendOptions, StatusCode, Uri,
 };
+pub use turul_http_example_prelude::prelude::{BACKEND, Runtime};
+use turul_http_example_prelude::prelude::{Connector, TcpListener, TcpStream};
 use turul_rt::{JoinHandle, RuntimeHandle};
-#[cfg(feature = "native")]
-use turul_rt_native as backend;
-#[cfg(not(feature = "native"))]
-use turul_rt_tokio as backend;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
-
-#[cfg(feature = "native")]
-pub const BACKEND: &str = "native";
-#[cfg(not(feature = "native"))]
-pub const BACKEND: &str = "tokio";
 
 const EVENT_DATA: usize = 200;
 /// A run shorter than this is dominated by the allocator settling, so memory growth is not judged.
@@ -377,7 +366,7 @@ async fn disconnect_loop(
     mut seed: u64,
 ) {
     while runtime.now() < until {
-        match backend::net::TcpStream::connect(&addr.ip().to_string(), addr.port()).await {
+        match TcpStream::connect(&addr.ip().to_string(), addr.port()).await {
             Ok(mut stream) => {
                 let bytes: &[u8] = match next(&mut seed) % 3 {
                     0 => b"GET /hold HTTP/1.1\r\nHost: s\r\n\r\n",
@@ -495,11 +484,11 @@ pub fn failures(totals: &Totals) -> Vec<String> {
 /// Runs the soak for `duration`, sampling memory every `sample_every`, and returns its totals. With `print` it writes a
 /// line per sample.
 pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool) -> Totals {
-    let runtime = backend::Runtime::multi_thread(4).expect("a runtime");
+    let runtime = Runtime::multi_thread(4).expect("a runtime");
     let handle = runtime.handle();
     let counters = Arc::new(Counters::default());
     runtime.block_on(async {
-        let listener = backend::net::TcpListener::bind(([127, 0, 0, 1], 0).into())
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into())
             .await
             .expect("a listener");
         let shared = Arc::clone(&counters);
@@ -603,8 +592,8 @@ pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool
 }
 
 /// A runtime of the backend this build uses, for tests of the harness itself.
-pub fn runtime() -> backend::Runtime {
-    backend::Runtime::multi_thread(2).expect("a runtime")
+pub fn runtime() -> Runtime {
+    Runtime::multi_thread(2).expect("a runtime")
 }
 
 /// Runs the disconnect load against an address nobody listens on, and returns how many connects it counted as failed.
