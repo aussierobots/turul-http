@@ -3,6 +3,7 @@
 macro_rules! suite {
     ($module:ident, $backend:literal) => {
         mod $module {
+            use http_body::Body as _;
             use std::future::poll_fn;
             use std::pin::Pin;
             use std::sync::Arc;
@@ -11,8 +12,9 @@ macro_rules! suite {
             use std::time::Duration;
             use turul_http::conformance::{SocketTransport, Transport};
             use turul_http::hyper::{ClientConfig, Config};
-            use http_body::Body as _;
-            use turul_http::{Body, Handler, Limits, Request, RequestContext, Response, SendOptions, Uri};
+            use turul_http::{
+                Body, Handler, Limits, Request, RequestContext, Response, SendOptions, Uri,
+            };
             use turul_rt::net::{Net, TcpListener};
             use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
             use turul_sse::{Decoder, Event, EventStream, Item, SendError, StreamConfig};
