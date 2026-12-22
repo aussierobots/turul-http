@@ -21,7 +21,7 @@ use turul_rt_core::{
 
 use super::bridge::Io;
 use super::race::{Either, race};
-use super::timer::RuntimeTimer;
+use super::timer::ConnectionTimer;
 use crate::drain::{Connection, Connections};
 use crate::io::runtime_for;
 use crate::{Body, BodyError, Handler, Limits, Listener, RequestContext, RequestId};
@@ -265,14 +265,16 @@ async fn serve<I, H>(
 {
     let abort = CancellationToken::new();
     let limits = shared.config.limits;
+    let timer = ConnectionTimer::new(shared.runtime.clone());
     let service = Service {
         handler,
         shared: Arc::clone(&shared),
         peer,
         abort: abort.clone(),
+        timer: timer.clone(),
     };
     let connection = http1::Builder::new()
-        .timer(RuntimeTimer(shared.runtime.clone()))
+        .timer(timer)
         .header_read_timeout(shared.config.header_read_timeout)
         .max_headers(limits.max_headers)
         .max_header_size(limits.max_header_bytes)
@@ -301,6 +303,7 @@ struct Service<H> {
     shared: Arc<Shared>,
     peer: SocketAddr,
     abort: CancellationToken,
+    timer: ConnectionTimer,
 }
 
 type ServiceFuture = Pin<Box<dyn Future<Output = Result<Response<Guarded>, Infallible>> + Send>>;
@@ -315,7 +318,8 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
         let shared = Arc::clone(&self.shared);
         let abort = self.abort.clone();
         let peer = self.peer;
-        Box::pin(async move { Ok(respond(handler, shared, abort, peer, request).await) })
+        let timer = self.timer.clone();
+        Box::pin(async move { Ok(respond(handler, shared, abort, timer, peer, request).await) })
     }
 }
 
@@ -332,6 +336,7 @@ async fn respond<H: Handler>(
     handler: Arc<H>,
     shared: Arc<Shared>,
     abort: CancellationToken,
+    timer: ConnectionTimer,
     peer: SocketAddr,
     request: Request<Incoming>,
 ) -> Response<Guarded> {
@@ -363,7 +368,7 @@ async fn respond<H: Handler>(
     );
     let handled = Contained::new(&*handler, Request::from_parts(parts, body), context);
     let response = match deadline {
-        Some(deadline) => match race(handled, shared.runtime.sleep_until(deadline)).await {
+        Some(deadline) => match race(handled, timer.until(deadline)).await {
             Either::First(response) => response,
             Either::Second(()) => return status_response(StatusCode::SERVICE_UNAVAILABLE, scope),
         },
