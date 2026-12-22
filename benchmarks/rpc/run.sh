@@ -19,6 +19,11 @@
 #
 # KEEP_GOING=1 records an HTTP run that did not verify, with its failures, instead of stopping at it.
 #
+# A server name ending in `+notimeouts` serves with no request and no header read timeout.
+#
+# TIME_WAIT_LIMIT (500) is how many sockets may still be closing when a run starts. A run of 1,000 clients leaves that
+# many behind, so a study of many short runs raises it rather than wait; 8000 is half the range of local ports.
+#
 # CONNECT_MS opens the clients' connections over that long before the load starts; by default they all connect at once.
 # METER=1 has the server count its socket calls (writes, reads, task moves) for a diagnostic run: it costs atomic
 # operations the plain control does not make, so a comparison of performance leaves it off.
@@ -53,7 +58,7 @@ cargo build --release --quiet -p turul-http-rpc ${COUNTERS:+--features counters}
 cp "$target/release/turul-http-rpc" "$scratch/native"
 # `hyper` is the control: plain tokio and hyper, for the request and response workloads.
 case " ${SERVERS:-} " in
-  *" hyper "*)
+  *" hyper "*|*" hyper+"*)
     cargo build --release --quiet --manifest-path benchmarks/hyper-control/Cargo.toml
     control=$(cargo metadata --no-deps --format-version 1 --manifest-path benchmarks/hyper-control/Cargo.toml |
       python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
@@ -72,6 +77,8 @@ unverified() { if [ -n "${KEEP_GOING:-}" ]; then printf 'did not verify: %s\n' "
 one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
   local label=$1 timer address row cpu stopped= serve=("$server_workers")
+  unset TURUL_RPC_NO_TIMEOUTS
+  case "$server" in *+notimeouts) server=${server%+notimeouts}; export TURUL_RPC_NO_TIMEOUTS=1 ;; esac
   case "$server" in *+coalesce) server=${server%+coalesce}; serve=("$server_workers" "${COALESCE:-16384}") ;; esac
   if [ "$server" = hyper ]; then binary=hyper; elif [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -rf "$dir"; mkdir "$dir"
@@ -81,7 +88,7 @@ one() { # server transport workload run [rate]
     cpu=$(awk '/ real .* user .* sys$/ { printf "%.2f", $3 + $5 }' "$dir/time")
   else
     # A run does not inherit the previous run's ports.
-    for _ in $(seq 90); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt 500 ] && break; sleep 1; done
+    for _ in $(seq 90); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt "${TIME_WAIT_LIMIT:-500}" ] && break; sleep 1; done
     mkfifo "$dir/stop"
     # The server ends when its input has a line or ends, so it reads a pipe this shell holds open.
     /usr/bin/time -l -o "$dir/time" "$scratch/$binary" serve "${serve[@]}" < "$dir/stop" > "$dir/serve" &

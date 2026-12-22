@@ -33,6 +33,7 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
             &net,
             coalesce,
             std::env::var_os("TURUL_RPC_METER_SOCKETS").is_some(),
+            std::env::var_os("TURUL_RPC_NO_TIMEOUTS").is_none(),
         )
         .await?;
         println!("listening {}", server.local_addr());
@@ -165,7 +166,9 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         .map(|(class, count)| format!("{class}:{count}"))
         .collect();
     print!(
-        "\tconnect_ms={connect_ms}\tfailure_classes={}",
+        "\tservice_p50_us={}\tservice_p99_us={}\tconnect_ms={connect_ms}\tfailure_classes={}",
+        at(&report.service_micros, 0.5),
+        at(&report.service_micros, 0.99),
         if classes.is_empty() {
             "-".to_owned()
         } else {

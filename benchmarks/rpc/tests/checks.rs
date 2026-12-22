@@ -65,7 +65,7 @@ fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, None, true).await.expect("a server");
+        let (server, _) = start(&net, None, true, true).await.expect("a server");
         for name in WORKLOADS {
             let workload = Workload::parse(name).expect("a workload");
             verified(&net, Target::Http(server.local_addr()), workload).await;
@@ -85,7 +85,9 @@ fn streams_verify_when_a_server_joins_their_frames() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, Some(16 * 1024), true).await.expect("a server");
+        let (server, _) = start(&net, Some(16 * 1024), true, true)
+            .await
+            .expect("a server");
         for name in ["stream", "disconnect", "ticks"] {
             let workload = Workload::parse(name).expect("a workload");
             verified(&net, Target::Http(server.local_addr()), workload).await;
@@ -136,7 +138,7 @@ fn an_offered_load_sends_every_scheduled_arrival() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, None, true).await.expect("a server");
+        let (server, _) = start(&net, None, true, true).await.expect("a server");
         let target = Target::Http(server.local_addr());
         let report = drive(
             net.clone(),
@@ -198,7 +200,7 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
     let net = runtime.net();
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&net, None, true).await.expect("a server");
+        let (server, _) = start(&net, None, true, true).await.expect("a server");
         let client = Client::builder()
             .connector(TcpConnector::new(net.clone()))
             .build()
@@ -238,7 +240,7 @@ fn leaving_a_stream_releases_its_producer() {
     let net = runtime.net();
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&net, None, true).await.expect("a server");
+        let (server, _) = start(&net, None, true, true).await.expect("a server");
         let client = Client::builder()
             .connector(TcpConnector::new(net.clone()))
             .build()
@@ -282,7 +284,7 @@ fn a_load_whose_clients_connect_first_verifies() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, None, false).await.expect("a server");
+        let (server, _) = start(&net, None, false, true).await.expect("a server");
         for workload in [Workload::Concurrent, Workload::Notify] {
             let report = drive(
                 net.clone(),

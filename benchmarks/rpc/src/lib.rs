@@ -489,6 +489,7 @@ pub async fn start(
     net: &Net,
     coalesce: Option<usize>,
     count_sockets: bool,
+    timeouts: bool,
 ) -> std::io::Result<(Server, Arc<Meter>)> {
     let listener = net.bind(([127, 0, 0, 1], 0).into()).await?;
     let service = Service::new(coalesce);
@@ -499,10 +500,14 @@ pub async fn start(
     };
     let handler =
         move |request: Request<Body>, cx: RequestContext| handle(Arc::clone(&service), request, cx);
-    let config = Config {
+    let mut config = Config {
         max_connections: None,
         ..Config::default()
     };
+    if !timeouts {
+        config.request_timeout = None;
+        config.header_read_timeout = None;
+    }
     Ok((
         Server::builder()
             .listener(listener)
@@ -1030,8 +1035,11 @@ pub struct Report {
     pub operations: u64,
     pub per_second: u64,
     pub frames_per_second: u64,
-    /// Latency of those operations in microseconds, ascending.
+    /// Latency of those operations in microseconds, ascending, from each one's arrival: with an offered rate that
+    /// includes the time the load generator took to send it.
     pub micros: Vec<u64>,
+    /// The same operations timed from when each was sent.
+    pub service_micros: Vec<u64>,
     /// Operations completed and checked in the whole run, the warm-up included.
     pub passed: u64,
     /// Failures of the whole run, the warm-up included.
@@ -1109,6 +1117,7 @@ impl Report {
 #[derive(Default)]
 struct Seen {
     micros: Vec<u64>,
+    service_micros: Vec<u64>,
     frames: u64,
     passed: u64,
     failures: u64,
@@ -1130,7 +1139,14 @@ impl Seen {
     }
 
     /// Takes what a passed operation that began at `began` showed.
-    fn take(&mut self, observed: &Observed, began: Instant, measured: bool, now: Instant) {
+    fn take(
+        &mut self,
+        observed: &Observed,
+        began: Instant,
+        sent: Instant,
+        now: Instant,
+        measured: bool,
+    ) {
         self.passed += 1;
         if let Some((key, at)) = observed.gave_up {
             self.gave_up.push((key, at, measured));
@@ -1140,6 +1156,7 @@ impl Seen {
         }
         let micros = |from: Instant, to: Instant| to.saturating_duration_since(from).as_micros();
         self.micros.push(micros(began, now) as u64);
+        self.service_micros.push(micros(sent, now) as u64);
         self.frames += u64::from(observed.frames);
         if let Some(first) = observed.arrivals.first() {
             self.first_micros.push(micros(began, *first) as u64);
@@ -1288,6 +1305,7 @@ async fn client_loop(
         };
         let id = (index as i64 + 1) * CLIENT_IDS + (turn * BATCH as u64) as i64;
         let mut observed = Observed::default();
+        let sent_at = runtime.now();
         let outcome = match &way {
             Way::Http(addr) => {
                 let (workload, observed) = (script.workload, &mut observed);
@@ -1302,7 +1320,7 @@ async fn client_loop(
         match outcome {
             Ok(()) => {
                 let measured = began >= timing.started + timing.warm_up;
-                seen.take(&observed, began, measured, runtime.now());
+                seen.take(&observed, began, sent_at, runtime.now(), measured);
             }
             Err(failure) => {
                 seen.fail(failure);
@@ -1443,6 +1461,7 @@ pub async fn drive(
         match client.await {
             Ok(seen) => {
                 report.micros.extend(seen.micros);
+                report.service_micros.extend(seen.service_micros);
                 report.first_micros.extend(seen.first_micros);
                 report.gap_micros.extend(seen.gap_micros);
                 report.delivery_micros.extend(seen.delivery_micros);
@@ -1462,6 +1481,7 @@ pub async fn drive(
         }
     }
     report.micros.sort_unstable();
+    report.service_micros.sort_unstable();
     report.first_micros.sort_unstable();
     report.gap_micros.sort_unstable();
     report.delivery_micros.sort_unstable();

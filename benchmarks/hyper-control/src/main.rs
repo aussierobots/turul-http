@@ -61,8 +61,12 @@ fn main() -> Result<(), Failed> {
                 tokio::spawn(async move {
                     let service = service_fn(move |request| answer(Arc::clone(&control), request));
                     // A connection the load drops is not the server's failure.
-                    let _ = http1::Builder::new()
-                        .timer(TokioTimer::new())
+                    let mut builder = http1::Builder::new();
+                    builder.timer(TokioTimer::new());
+                    if std::env::var_os("TURUL_RPC_NO_TIMEOUTS").is_some() {
+                        builder.header_read_timeout(None);
+                    }
+                    let _ = builder
                         .serve_connection(TokioIo::new(stream), service)
                         .await;
                 });
