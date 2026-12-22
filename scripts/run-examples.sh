@@ -12,7 +12,7 @@ for dir in examples/*/; do
     echo "--- $package"
     cargo run --quiet -p "$package"
     echo "--- $package (tokio backend)"
-    cargo run --quiet -p "$package" --features turul-http-example-prelude/tokio
+    cargo run --quiet -p "$package" --features example-prelude/tokio
   else
     echo "--- $package (tests)"
     cargo test --quiet -p "$package"

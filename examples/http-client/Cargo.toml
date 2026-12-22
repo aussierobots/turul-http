@@ -10,7 +10,7 @@ description = "Reuse a pooled connection, and bound a request with a deadline an
 publish = false
 
 [dependencies]
-turul-http-example-prelude = { workspace = true }
+example-prelude = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 
 [lints]

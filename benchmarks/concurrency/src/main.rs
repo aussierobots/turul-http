@@ -28,7 +28,7 @@
 //! prints the nanoseconds one task spends per call.
 //!
 //! `cargo run --release -p turul-http-concurrency -- load 127.0.0.1:8080 immediate 20 500` (native), or on tokio with
-//! `--features turul-http-example-prelude/tokio`.
+//! `--features example-prelude/tokio`.
 
 use std::io::Write;
 use std::time::Duration;

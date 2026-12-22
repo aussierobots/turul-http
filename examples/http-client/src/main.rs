@@ -4,9 +4,9 @@
 use std::future::pending;
 use std::time::Duration;
 
+use example_prelude::prelude::*;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions};
-use turul_http_example_prelude::prelude::*;
 
 async fn serve(request: Request<Body>, cx: RequestContext) -> Response<Body> {
     if request.uri().path() == "/stuck" {

@@ -1,10 +1,10 @@
 //! What the examples and harnesses import, so that none of them chooses a backend: turul-rt's example prelude, and the
-//! connector and sockets that go with its runtime. That runtime is Turul Native. `--features turul-http-example-prelude/tokio` runs the same
+//! connector and sockets that go with its runtime. That runtime is Turul Native. `--features example-prelude/tokio` runs the same
 //! code on Tokio.
 
-/// `use turul_http_example_prelude::prelude::*;`
+/// `use example_prelude::prelude::*;`
 pub mod prelude {
-    pub use example_prelude::prelude::*;
+    pub use rt_example_prelude::prelude::*;
 
     #[cfg(not(feature = "tokio"))]
     pub use turul_http::NativeConnector as Connector;

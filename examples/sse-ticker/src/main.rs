@@ -5,9 +5,9 @@ use std::future::poll_fn;
 use std::pin::Pin;
 use std::time::Duration;
 
+use example_prelude::prelude::*;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{Body, HttpClient, Request, RequestContext, Response, SendOptions};
-use turul_http_example_prelude::prelude::*;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 async fn ticker(_request: Request<Body>, cx: RequestContext) -> Response<Body> {

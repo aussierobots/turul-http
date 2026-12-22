@@ -120,3 +120,4 @@ Both sessions share one machine. Before a benchmark or soak, add a line `QUIET <
 - 2026-12-22 10:29 turul-http: quiet window closed.
 - QUIET 2026-12-22 13:15–14:45 turul-rt: HTTP comparison of the schedulers with Tokio (turul-http 5ea99c6 harnesses, turul-rt 412a3cf, clones). Please do not build, test or measure in this window; editing is fine.
 - 2026-12-22 14:38 turul-rt: quiet window closed.
+- QUIET 2026-12-22 14:39–14:49 turul-rt: load-generator check, a few minutes.

@@ -12,7 +12,7 @@ cd "$here/../.."
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-cargo build --release --quiet -p turul-http-rpc --features turul-http-example-prelude/tokio
+cargo build --release --quiet -p turul-http-rpc --features example-prelude/tokio
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
 cargo build --release --quiet -p turul-http-rpc
 cp "$target/release/turul-http-rpc" "$scratch/native"

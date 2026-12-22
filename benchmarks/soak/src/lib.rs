@@ -14,12 +14,12 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+pub use example_prelude::prelude::{BACKEND, Runtime};
+use example_prelude::prelude::{Connector, TcpListener, TcpStream};
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, BodyError, HttpClient, Request, RequestContext, Response, SendOptions, StatusCode, Uri,
 };
-pub use turul_http_example_prelude::prelude::{BACKEND, Runtime};
-use turul_http_example_prelude::prelude::{Connector, TcpListener, TcpStream};
 use turul_rt::{JoinHandle, RuntimeHandle};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 

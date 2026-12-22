@@ -41,4 +41,4 @@ sockets could take its ports waits for them to drain.
 
 ## Tests
 
-`tests/checks.rs` runs the driver against both backends (`cargo test -p turul-http-concurrency`, and with `--features turul-http-example-prelude/tokio` for tokio): every workload passes against a correct server, and a wrong status, wrong content, a stream that ends early, events out of order and a server that is not there are each detected and classified.
+`tests/checks.rs` runs the driver against both backends (`cargo test -p turul-http-concurrency`, and with `--features example-prelude/tokio` for tokio): every workload passes against a correct server, and a wrong status, wrong content, a stream that ends early, events out of order and a server that is not there are each detected and classified.

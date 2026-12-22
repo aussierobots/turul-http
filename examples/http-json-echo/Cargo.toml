@@ -10,7 +10,7 @@ description = "Parse a JSON request body and answer with JSON, and refuse a body
 publish = false
 
 [dependencies]
-turul-http-example-prelude = { workspace = true }
+example-prelude = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 serde_json = { workspace = true }
 

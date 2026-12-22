@@ -11,12 +11,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
+pub use example_prelude::prelude::{BACKEND, Runtime};
+use example_prelude::prelude::{Connector, TcpListener};
 use turul_http::hyper::{Client, ClientConfig};
 use turul_http::{
     Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, StatusCode, Uri,
 };
-pub use turul_http_example_prelude::prelude::{BACKEND, Runtime};
-use turul_http_example_prelude::prelude::{Connector, TcpListener};
 use turul_rt::{CancellationToken, RuntimeHandle};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 

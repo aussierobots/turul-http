@@ -3,12 +3,12 @@
 
 use std::time::Duration;
 
+use example_prelude::prelude::*;
 use serde_json::{Value, json};
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, HttpClient, Method, Request, RequestContext, Response, SendOptions, StatusCode,
 };
-use turul_http_example_prelude::prelude::*;
 
 async fn echo(request: Request<Body>, _cx: RequestContext) -> Response<Body> {
     let Ok(bytes) = request.into_body().collect(64 * 1024).await else {

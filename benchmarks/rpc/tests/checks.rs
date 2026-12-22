@@ -3,11 +3,11 @@
 
 use std::time::Duration;
 
+use example_prelude::prelude::{Connector, TcpListener};
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
 };
-use turul_http_example_prelude::prelude::{Connector, TcpListener};
 use turul_http_rpc::{FRAMES, Runtime, Stats, Target, Workload, drive, start, stats};
 use turul_rt::{CancellationToken, RuntimeHandle};
 
