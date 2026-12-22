@@ -70,7 +70,7 @@ Both frameworks call tokio directly for serving today and expose its types. The 
 
 - `turul-http`: no dependency on hyper, a socket or a backend. Modules: `body`, `handler`, `client`, `limits`, `context`, `error`, `io`. Feature `hyper` adds `turul_http::hyper` (the server and client adapters). It has no backend feature (ADR-002). Dependencies: `turul-rt-core`, `http`, `http-body`, `bytes`, `futures-io`, `thiserror`; `hyper` (features `http1`, `server`, `client`) and `sync_wrapper` only under `hyper`. There is no `hyper-util` and no `h2`. `forbid(unsafe_code)`.
 - `turul-sse`: the encoder and the io-free decoder depend on `bytes` and `thiserror` only. The glue that writes events into an HTTP body (`EventStream`) sits behind the feature `stream`, which depends on `turul-http`; the io-free part builds on wasm32. `forbid(unsafe_code)`.
-- `turul-rt-tokio` gains a `net` module: `TcpListener` and `TcpStream` that wrap tokio's and implement `futures_io::{AsyncRead, AsyncWrite}`. The tokio types stay private. `turul-rt-native` offers the same names on `async-io` when it exists.
+- `turul-rt-tokio` gains a `net` module: `TcpListener` and `TcpStream` that wrap tokio's and implement `futures_io::{AsyncRead, AsyncWrite}`. The tokio types stay private. `turul-rt-native` offers the same names on `async-io`.
 - `cargo deny` keeps tokio behind its wrapper list; `hyper` is already allowlisted and nothing is added. `scripts/check-tokio.sh` covers `turul-http` and `turul-sse`, which reach tokio only through hyper and with `sync` only. The `hyper` feature does not build on wasm32, where `Sleep` is not `Send`.
 
 ### D1a. HTTP/2 is future work

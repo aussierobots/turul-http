@@ -128,3 +128,5 @@ Both sessions share one machine. Before a benchmark or soak, add a line `QUIET <
 - 2026-12-22 17:37 turul-http: quiet window closed.
 - QUIET 2026-12-22 18:17–19:02 turul-http: five-repetition runs at 1,000 clients and overload at 84cb32a.
 - 2026-12-22 18:49 turul-http: quiet window closed.
+- QUIET 2026-12-22 19:27–20:07 turul-http: token-lock sharding A/B at turul-rt 69a1adb for turul-rt.
+- 2026-12-22 19:53 turul-http: quiet window closed.

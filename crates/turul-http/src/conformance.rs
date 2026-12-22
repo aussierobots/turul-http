@@ -58,6 +58,8 @@ pub const CHECKS: &[Check] = checks![
     body_and_header_limits,
     graceful_shutdown_completes_requests_in_flight,
     shutdown_grace_expiry_cancels_what_is_left,
+    shutdown_with_no_grace_cancels_at_once,
+    head_field_limit_is_enforced_at_the_limit,
     shutdown_ends_watching_streams,
     shutdown_closes_the_listener,
     many_concurrent_connections,
@@ -841,6 +843,50 @@ pub async fn shutdown_grace_expiry_cancels_what_is_left(transport: &dyn Transpor
         request.await.expect("the task ran").is_err(),
         "a request cancelled by shutdown must fail"
     );
+}
+
+/// A grace of no time cancels what is in flight at once.
+pub async fn shutdown_with_no_grace_cancels_at_once(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let client = transport.client(ClientConfig::default());
+    let runtime = transport.runtime();
+    let request = send_owned(&client, get(uri(&server, "/pending")), &runtime);
+    wait_until(&runtime, "the handler to start", || {
+        state.started.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    server.shutdown(Duration::ZERO).await;
+    wait_until(&runtime, "the handler to be dropped", || {
+        state.dropped.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    assert!(request.await.expect("the task ran").is_err());
+}
+
+/// A request head with as many fields as the limit allows is served, and one with one more is answered `431`.
+pub async fn head_field_limit_is_enforced_at_the_limit(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let limits = Limits {
+        max_headers: 8,
+        ..Limits::default()
+    };
+    let server = serve(transport, &state, Config { limits, ..config() }).await;
+    for (fields, status) in [(8, "200"), (9, "431")] {
+        let mut io = transport
+            .connect(server.local_addr())
+            .await
+            .expect("connects");
+        let mut head = String::from("GET /hello HTTP/1.1\r\nHost: t\r\n");
+        for index in 1..fields {
+            head.push_str(&format!("X-{index}: a\r\n"));
+        }
+        head.push_str("\r\n");
+        raw_write(&mut io, head.as_bytes()).await.unwrap();
+        let line = raw_status_line(&mut io).await;
+        assert!(line.contains(status), "{fields} fields: {line}");
+    }
+    server.shutdown(Duration::from_secs(1)).await;
 }
 
 /// Once shutdown has returned the listener is closed: a new connection is refused, with no request in flight to have

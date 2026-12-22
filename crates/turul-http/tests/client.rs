@@ -1,30 +1,35 @@
-//! The pooled client and the server's own limits, over loopback on the tokio backend.
+//! The pooled client and the server's own limits, over loopback on each backend.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
-    Body, Connector, HttpClient, HttpError, Request, RequestContext, Response, SendOptions,
-    TcpConnector, Uri,
+    Body, Connector, HttpClient, HttpError, Listener, Request, RequestContext, Response,
+    SendOptions, TcpConnector, Uri,
 };
 use turul_rt::net::{Net, TcpListener};
 use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
 
-fn run<F: std::future::Future>(check: impl FnOnce(RuntimeHandle) -> F) -> F::Output {
-    let runtime = Runtime::builder()
-        .backend("tokio")
-        .worker_threads(2)
-        .build()
-        .expect("runtime builds");
-    let handle = runtime.handle();
-    runtime.block_on(async move {
-        handle
-            .clone()
-            .timeout(Duration::from_secs(30), check(handle))
-            .await
-            .expect("finished within its limit")
-    })
+/// Runs `check` on every backend.
+fn run<F: std::future::Future>(check: impl Fn(RuntimeHandle) -> F) {
+    for backend in ["native", "tokio"] {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .worker_threads(2)
+            .build()
+            .expect("runtime builds");
+        let handle = runtime.handle();
+        runtime.block_on(async {
+            handle
+                .clone()
+                .timeout(Duration::from_secs(30), check(handle))
+                .await
+                .expect("finished within its limit");
+        })
+    }
 }
 
 async fn hello(_: Request<Body>, _: RequestContext) -> Response<Body> {
@@ -301,4 +306,52 @@ fn a_client_that_nothing_names_a_runtime_for_is_refused() {
         refused.err().expect("refused").kind(),
         std::io::ErrorKind::InvalidInput
     );
+}
+
+/// A listener whose first accepts fail as a connection's own trouble does.
+struct Faltering {
+    inner: TcpListener,
+    failures: AtomicUsize,
+}
+
+impl Listener for Faltering {
+    type Io = turul_rt::net::TcpStream;
+
+    fn accept(&self) -> BoxFuture<'_, std::io::Result<(Self::Io, SocketAddr)>> {
+        Box::pin(async move {
+            // One accept loop calls this, so the count cannot change between the two.
+            if self.failures.load(Ordering::SeqCst) > 0 {
+                self.failures.fetch_sub(1, Ordering::SeqCst);
+                return Err(std::io::ErrorKind::ConnectionAborted.into());
+            }
+            Listener::accept(&self.inner).await
+        })
+    }
+
+    fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        self.inner.local_addr()
+    }
+
+    fn runtime(&self) -> Option<RuntimeHandle> {
+        Listener::runtime(&self.inner)
+    }
+}
+
+#[test]
+fn an_accept_that_fails_in_passing_is_tried_again() {
+    run(|_| async move {
+        let inner = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let listener = Faltering {
+            inner,
+            failures: AtomicUsize::new(2),
+        };
+        let server = Server::builder()
+            .listener(listener)
+            .handler(hello)
+            .build()
+            .unwrap();
+        let client = Client::builder().connector(connector()).build().unwrap();
+        fetch(&client, &server).await;
+        server.shutdown(Duration::from_secs(1)).await;
+    })
 }

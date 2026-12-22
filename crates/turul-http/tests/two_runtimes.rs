@@ -154,3 +154,43 @@ fn a_socket_is_refused_on_another_runtime_than_its_own() {
         );
     }
 }
+
+/// A server whose runtime has gone answers nobody, and a client of another runtime is told so rather than left waiting.
+#[test]
+fn a_client_of_a_server_whose_runtime_has_gone_is_told() {
+    for (of_server, of_client) in [("native", "tokio"), ("tokio", "native")] {
+        let server_runtime = runtime(of_server);
+        let server = server_runtime.block_on(async {
+            Server::builder()
+                .listener(listener().await)
+                .handler(hello)
+                .build()
+                .expect("a server")
+        });
+        let uri: turul_http::Uri = format!("http://{}/", server.local_addr())
+            .parse()
+            .expect("a uri");
+        drop(server_runtime);
+        let client_runtime = runtime(of_client);
+        let answer = client_runtime.block_on(async {
+            let client = Client::builder()
+                .connector(TcpConnector::new(Net::current().expect("inside a runtime")))
+                .build()
+                .expect("a client");
+            let request = Request::builder()
+                .uri(uri)
+                .body(Body::empty())
+                .expect("a request");
+            let options = SendOptions {
+                deadline: Some(RuntimeHandle::current().now() + Duration::from_secs(5)),
+                cancel: None,
+            };
+            client.send(request, options).await
+        });
+        assert!(
+            matches!(&answer, Err(error) if !matches!(error, turul_http::HttpError::Timeout)),
+            "{of_server} server: {:?}",
+            answer.map(|response| response.status())
+        );
+    }
+}
