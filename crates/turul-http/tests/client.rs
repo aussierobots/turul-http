@@ -11,7 +11,7 @@ use turul_http::{
     SendOptions, TcpConnector, Uri,
 };
 use turul_rt::net::{Net, TcpListener};
-use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
+use turul_rt::{BoxFuture, CancellationToken, Runtime, RuntimeHandle};
 
 /// Runs `check` on every backend.
 fn run<F: std::future::Future>(check: impl Fn(RuntimeHandle) -> F) {
@@ -353,5 +353,127 @@ fn an_accept_that_fails_in_passing_is_tried_again() {
         let client = Client::builder().connector(connector()).build().unwrap();
         fetch(&client, &server).await;
         server.shutdown(Duration::from_secs(1)).await;
+    })
+}
+
+/// A POST that is cancelled or out of time before it is sent must not reach the server, even with a connection waiting
+/// in the pool.
+#[test]
+fn a_send_already_cancelled_or_expired_sends_nothing() {
+    run(|handle| async move {
+        let posts = Arc::new(AtomicUsize::new(0));
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let server = Server::builder()
+            .listener(listener)
+            .handler({
+                let posts = Arc::clone(&posts);
+                move |request: Request<Body>, _: RequestContext| {
+                    if request.method() == "POST" {
+                        posts.fetch_add(1, Ordering::SeqCst);
+                    }
+                    async { Response::new(Body::from("hi")) }
+                }
+            })
+            .build()
+            .unwrap();
+        let client = Client::builder().connector(connector()).build().unwrap();
+        let post = || {
+            let mut request = get(&server);
+            *request.method_mut() = "POST".parse().unwrap();
+            request
+        };
+        for _ in 0..50 {
+            fetch(&client, &server).await;
+            let cancel = CancellationToken::new();
+            cancel.cancel();
+            let options = SendOptions {
+                cancel: Some(cancel),
+                ..SendOptions::default()
+            };
+            let sent = client.send(post(), options).await;
+            assert!(matches!(sent, Err(HttpError::Cancelled)), "{sent:?}");
+
+            fetch(&client, &server).await;
+            let options = SendOptions {
+                deadline: Some(handle.now()),
+                ..SendOptions::default()
+            };
+            let sent = client.send(post(), options).await;
+            assert!(matches!(sent, Err(HttpError::Timeout)), "{sent:?}");
+        }
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(100))
+            .await;
+        assert_eq!(posts.load(Ordering::SeqCst), 0);
+        server.shutdown(Duration::from_secs(1)).await;
+    })
+}
+
+/// The client's limit on a response head is at least 8 KiB, whatever the configured limit says.
+#[test]
+fn a_response_head_is_read_up_to_the_clients_floor() {
+    run(|_| async move {
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let server = Server::builder()
+            .listener(listener)
+            .handler(|request: Request<Body>, _: RequestContext| {
+                let size = if request.uri().path() == "/large" {
+                    32 * 1024
+                } else {
+                    4 * 1024
+                };
+                async move {
+                    Response::builder()
+                        .header("x-padding", "p".repeat(size))
+                        .body(Body::empty())
+                        .unwrap()
+                }
+            })
+            .build()
+            .unwrap();
+        let mut config = ClientConfig::default();
+        config.limits.max_header_bytes = 1024;
+        let client = Client::builder()
+            .connector(connector())
+            .config(config)
+            .build()
+            .unwrap();
+        let response = client
+            .send(get(&server), SendOptions::default())
+            .await
+            .expect("a head under the floor is read");
+        assert_eq!(response.headers()["x-padding"].len(), 4 * 1024);
+        let mut large = get(&server);
+        *large.uri_mut() = format!("http://{}/large", server.local_addr())
+            .parse()
+            .unwrap();
+        let sent = client.send(large, SendOptions::default()).await;
+        assert!(matches!(sent, Err(HttpError::Protocol(_))), "{sent:?}");
+        server.shutdown(Duration::from_secs(1)).await;
+    })
+}
+
+/// A shutdown while the accept loop waits to try again still finishes.
+#[test]
+fn shutdown_finishes_while_an_accept_is_waiting_to_be_tried_again() {
+    run(|handle| async move {
+        let inner = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let listener = Faltering {
+            inner,
+            failures: AtomicUsize::new(usize::MAX),
+        };
+        let server = Server::builder()
+            .listener(listener)
+            .handler(hello)
+            .build()
+            .unwrap();
+        handle
+            .sleep_until(handle.now() + Duration::from_millis(20))
+            .await;
+        handle
+            .clone()
+            .timeout(Duration::from_secs(1), server.shutdown(Duration::ZERO))
+            .await
+            .expect("shutdown finishes");
     })
 }

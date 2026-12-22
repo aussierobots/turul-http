@@ -144,6 +144,13 @@ impl<C: Connector> HttpClient for Client<C> {
     ) -> BoxFuture<'static, Result<Response<Body>, HttpError>> {
         let inner = Arc::clone(&self.inner);
         Box::pin(async move {
+            // A runtime's timer need not be ready on its first poll, so a deadline already passed is seen here.
+            if options
+                .deadline
+                .is_some_and(|deadline| deadline <= inner.runtime.now())
+            {
+                return Err(HttpError::Timeout);
+            }
             let mut deadline = options
                 .deadline
                 .map(|deadline| inner.runtime.sleep_until(deadline));
@@ -163,9 +170,10 @@ impl<C: Connector> HttpClient for Client<C> {
                 }
                 Poll::Pending
             });
-            match race(Arc::clone(&inner).exchange(request), limit).await {
-                Either::First(result) => result,
-                Either::Second(error) => Err(error),
+            // The limit is looked at first: a send that is already cancelled never reaches a connection.
+            match race(limit, Arc::clone(&inner).exchange(request)).await {
+                Either::First(error) => Err(error),
+                Either::Second(result) => result,
             }
         })
     }

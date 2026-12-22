@@ -6,6 +6,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A client send that was already cancelled or past its deadline could still reach the server over a pooled connection. It now sends nothing.
+
 ### Changed
 
 - The server makes a request's scope and shutdown token when a handler first asks for them, and drives hyper's header timeout and the request deadline from one timer a connection. At 1,000 connections this removed most context switches on both backends (`docs/plans/performance.md`).
