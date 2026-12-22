@@ -1,0 +1,18 @@
+server	workload	call	count	per_write
+tokio	concurrent	sendto ok	229025	1.000
+tokio	concurrent	recvfrom ok	229024	1.000
+tokio	concurrent	sys_ulock_wait	38524	0.168
+tokio	concurrent	sys_ulock_wake	36388	0.159
+tokio	concurrent	psynch_mutexwait	34814	0.152
+tokio	concurrent	psynch_mutexdrop	34814	0.152
+tokio	concurrent	kevent nchanges=0	3233	0.014
+reference	concurrent	kevent nchanges=2	207271	1.002
+reference	concurrent	recvfrom ok	206768	1.000
+reference	concurrent	sendto ok	206768	1.000
+reference	concurrent	sys_ulock_wait	72372	0.350
+reference	concurrent	sys_ulock_wake	67123	0.325
+reference	concurrent	psynch_mutexwait	26069	0.126
+reference	concurrent	psynch_mutexdrop	26069	0.126
+reference	concurrent	psynch_cvwait	11751	0.057
+reference	concurrent	kevent nchanges=0	11726	0.057
+reference	concurrent	kevent nchanges=1	11718	0.057
