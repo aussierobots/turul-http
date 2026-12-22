@@ -159,7 +159,7 @@ impl RequestContext {
         match &self.owner {
             Owner::Lent { scope, .. } => scope.cancelled(),
             #[cfg(feature = "hyper")]
-            Owner::Served(served) => served.scope().cancelled(),
+            Owner::Served(served) => served.scope().handle().cancelled(),
         }
     }
 

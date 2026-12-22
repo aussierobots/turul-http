@@ -44,8 +44,6 @@ bytes = { version = "1", default-features = false, features = ["std"] }
 http = { version = "1", default-features = false, features = ["std"] }
 http-body = { version = "1", default-features = false }
 hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
-# Makes a boxed sleep `Sync`, which hyper's timer requires.
-sync_wrapper = { version = "1", default-features = false, features = ["futures"] }
 # The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
 futures-io = { version = "0.3", default-features = false, features = ["std"] }
 rustix = { version = "1", default-features = false, features = ["std", "time"] }

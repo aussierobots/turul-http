@@ -15,7 +15,7 @@ publish = false
 
 [features]
 # The server and client adapters on hyper's HTTP/1 implementation.
-hyper = ["dep:hyper", "dep:sync_wrapper", "dep:event-listener"]
+hyper = ["dep:hyper", "dep:event-listener"]
 # The checks every transport backend must pass.
 conformance = ["hyper"]
 
@@ -30,7 +30,6 @@ async-channel = { workspace = true }
 thiserror = { workspace = true }
 event-listener = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
-sync_wrapper = { workspace = true, optional = true }
 
 # Built only with `--cfg loom`, for the models: tokio and the backends do not build with it.
 [target.'cfg(loom)'.dependencies]
