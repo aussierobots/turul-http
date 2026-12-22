@@ -64,7 +64,7 @@ cargo build --release --quiet -p turul-http-rpc ${COUNTERS:+--features counters}
 cp "$target/release/turul-http-rpc" "$scratch/native"
 # `hyper` is the control: plain tokio and hyper, for the request and response workloads.
 case " ${SERVERS:-} " in
-  *" hyper "*|*" hyper+"*)
+  *" hyper "*|*" hyper+"*|*" hyper-"*)
     cargo build --release --quiet --manifest-path benchmarks/hyper-control/Cargo.toml
     control=$(cargo metadata --no-deps --format-version 1 --manifest-path benchmarks/hyper-control/Cargo.toml |
       python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
@@ -74,6 +74,8 @@ esac
 scripts/env.sh > "${out%.tsv}.env"
 
 max_rss_kib() { awk '/maximum resident set size/ { print int($1 / 1024) }' "$1"; }
+# Instructions and cycles over the process's whole life, where the system counts them.
+counted() { awk -v what="$2" '$0 ~ what { print $1 }' "$1"; }
 # Voluntary and involuntary, over the process's whole life.
 switches() { awk '/voluntary context switches/ && !/involuntary/ { v = $1 } /involuntary context switches/ { i = $1 } END { print v "/" i }' "$1"; }
 refused() { printf 'did not verify: %s\n' "$*" >&2; exit 1; }
@@ -83,13 +85,13 @@ unverified() { if [ -n "${KEEP_GOING:-}" ]; then printf 'did not verify: %s\n' "
 one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
   local label=$1 timer address row cpu stopped= serve=("$server_workers")
-  unset TURUL_RPC_NO_TIMEOUTS TURUL_RT_NATIVE_DRIVER
+  unset TURUL_RPC_NO_TIMEOUTS TURUL_RT_NATIVE_DRIVER CONTROL_NATIVE
   case "$server" in *+reactor-home) server=${server%+reactor-home}; export TURUL_RT_NATIVE_DRIVER=reactor-home ;; esac
   case "$server" in *+notimeouts) server=${server%+notimeouts}; export TURUL_RPC_NO_TIMEOUTS=1 ;; esac
   case "$server" in *+coalesce) server=${server%+coalesce}; serve=("$server_workers" "${COALESCE:-16384}") ;; esac
   local builds=$scratch
   case "$server" in *@*) builds=${VARIANTS:?a directory of other builds}/${server#*@}; server=${server%@*} ;; esac
-  if [ "$server" = hyper ]; then binary=hyper; elif [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
+  if [ "$server" = hyper ]; then binary=hyper; elif [ "$server" = hyper-native ]; then binary=hyper; export CONTROL_NATIVE=1 TURUL_RT_NATIVE_CANDIDATE=${CONTROL_CANDIDATE:-worker-local-handoff}; elif [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -rf "$dir"; mkdir "$dir"
   if [ "$transport" = direct ]; then
     row=$(/usr/bin/time -l -o "$dir/time" "$builds/$binary" direct "$workload" "$duration" "$active") ||
@@ -114,9 +116,9 @@ one() { # server transport workload run [rate]
     exec 3>&-
     wait "$timer"
     cpu=$(awk '/ real .* user .* sys$/ { printf "%.2f", $3 + $5 }' "$dir/time")
-    [ "$server" = hyper ] || stopped=$(tail -1 "$dir/serve")
+    [ "$binary" = hyper ] || stopped=$(tail -1 "$dir/serve")
   fi
-  printf 'server=%s\trun=%s\t%s\ttotal_cpu_s=%s\tmax_rss_kib=%s\tswitches=%s\tserver_workers=%s\tload_workers=%s\t%s\n' "$label" "$run" "$row" "$cpu" "$(max_rss_kib "$dir/time")" "$(switches "$dir/time")" "$server_workers" "$load_workers" "${stopped:-}" >> "$out"
+  printf 'server=%s\trun=%s\t%s\ttotal_cpu_s=%s\tinstructions=%s\tcycles=%s\tmax_rss_kib=%s\tswitches=%s\tserver_workers=%s\tload_workers=%s\t%s\n' "$label" "$run" "$row" "$cpu" "$(counted "$dir/time" 'instructions retired')" "$(counted "$dir/time" 'cycles elapsed')" "$(max_rss_kib "$dir/time")" "$(switches "$dir/time")" "$server_workers" "$load_workers" "${stopped:-}" >> "$out"
 }
 
 # `owned` and `owned-lending` keep a task on the worker that spawned it, so this server, which places no connection,

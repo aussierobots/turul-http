@@ -55,7 +55,8 @@ The runtime crates are path dependencies on a sibling checkout: clone turul-rt a
 - `examples/`: five HTTP and SSE examples, each an ordinary application of the two libraries and turul-rt.
 - `benchmarks/soak`, `benchmarks/concurrency`, `benchmarks/listen-control`: load harnesses and the connection-burst control.
 - [`benchmarks/rpc`](benchmarks/rpc/README.md): JSON-RPC over HTTP and SSE, and the same load with no transport.
-- `docs/plans/`: [traceability](docs/plans/adr-traceability.md) and the [connection-burst investigation](docs/plans/connection-burst-investigation.md).
+- `benchmarks/hyper-control`, `benchmarks/http-cost`: plain hyper servers as controls, and what each part of the HTTP path costs a request.
+- `docs/plans/`: [traceability](docs/plans/adr-traceability.md) and the [connection-burst investigation](docs/plans/connection-burst-investigation.md) and [HTTP performance](docs/plans/performance.md).
 
 ## License
 

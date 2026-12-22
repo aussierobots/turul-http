@@ -1,0 +1,9 @@
+allocations=8.00	bytes=8872	variant=direct	requests=100000	ns=106443.6
+allocations=8.00	bytes=8872	variant=bridge	requests=100000	ns=104807.1
+allocations=8.00	bytes=8872	variant=bridge-timer	requests=100000	ns=107579.7
+allocations=9.00	bytes=9184	variant=bridge-box1	requests=100000	ns=124066.3
+allocations=10.00	bytes=9200	variant=bridge-box2	requests=100000	ns=138951.2
+allocations=15.00	bytes=10589	variant=turul	requests=100000	ns=197150.9
+allocations=15.00	bytes=10589	variant=turul-notimeouts	requests=100000	ns=199991.5
+allocations=16.00	bytes=10669	variant=turul-token	requests=100000	ns=206681.5
+allocations=23.00	bytes=11285	variant=turul-spawn	requests=100000	ns=300294.7

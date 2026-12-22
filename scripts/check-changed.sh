@@ -43,6 +43,7 @@ while IFS= read -r file; do
     benchmarks/soak/*) harnesses="$harnesses soak" ;;
     benchmarks/concurrency/*) harnesses="$harnesses concurrency" ;;
     benchmarks/hyper-control/*) standalone="$standalone hyper-control" ;;
+    benchmarks/http-cost/*) standalone="$standalone http-cost" ;;
     benchmarks/listen-control/*) standalone="$standalone listen-control" ;;
     ci/turul-rt.rev) all=1 pin=1 ;;
     *) all=1 ;;

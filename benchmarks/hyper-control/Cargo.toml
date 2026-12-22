@@ -14,8 +14,18 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = "0.1"
+turul-rt = { path = "../../../turul-rt/crates/turul-rt", default-features = false, features = ["native", "candidates"] }
+turul-rt-core = { path = "../../../turul-rt/crates/turul-rt-core" }
+futures-io = { version = "0.3", default-features = false, features = ["std"] }
+
+# The transport's sources are compiled in, without their tests, which need the crate around them.
+[[bin]]
+name = "hyper-control"
+path = "src/main.rs"
+test = false
 
 [lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 
 [workspace]

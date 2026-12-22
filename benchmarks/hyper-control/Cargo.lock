@@ -368,11 +368,14 @@ dependencies = [
 name = "hyper-control"
 version = "0.0.0"
 dependencies = [
+ "futures-io",
  "http-body-util",
  "hyper",
  "hyper-util",
  "tokio",
  "turul-http-rpc",
+ "turul-rt",
+ "turul-rt-core",
 ]
 
 [[package]]

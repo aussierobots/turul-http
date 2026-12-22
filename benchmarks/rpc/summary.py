@@ -14,7 +14,17 @@ import sys
 # Two-sided 95% points of the t distribution, by degrees of freedom.
 T95 = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.20, 2.18, 2.16, 2.14, 2.13, 2.12, 2.11, 2.10,
        2.09, 2.09]
-COLUMNS = [("per_s", "per_s"), ("cpu_us_per_op", "cpu_us"), ("p99_us", "p99_us"), ("service_p99_us", "svc_p99")]
+COLUMNS = [("per_s", "per_s"), ("cpu_us_per_op", "cpu_us"), ("p99_us", "p99_us"), ("service_p99_us", "svc_p99"), ("kinstr_per_op", "kinstr")]
+
+
+def instructions_per_operation(row):
+    """Thousands of instructions the serving process retired an operation, over its whole life: the warm-up second runs
+    at the window's rate, and the start and the connections are the same for every server."""
+    try:
+        operations = float(row["per_s"]) * (float(row["window_s"]) + 1)
+        row["kinstr_per_op"] = str(round(float(row["instructions"]) / operations / 1000, 3))
+    except (KeyError, ValueError, ZeroDivisionError):
+        pass
 
 
 def number(row, name):
@@ -45,6 +55,7 @@ def main(arguments):
         with open(path, encoding="utf-8") as rows:
             for line in rows:
                 row = dict(field.split("=", 1) for field in line.rstrip("\n").split("\t") if "=" in field)
+                instructions_per_operation(row)
                 study = (row["workload"], row["load"], row["offered_per_s"], row["active"])
                 studies[study][row["server"]][int(row["run"])] = row
                 failures[study, row["server"]] += int(row["failures"])

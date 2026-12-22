@@ -1,0 +1,21 @@
+code=base	program=plain	run=1	build_s=3.07	bytes=1579248	stripped=1185400
+code=base	program=plain	run=2	build_s=2.68	bytes=1579248	stripped=1185400
+code=base	program=plain	run=3	build_s=2.70	bytes=1579248	stripped=1185400
+code=base	program=turul-tokio	run=1	build_s=3.61	bytes=2482960	stripped=1864864
+code=base	program=turul-tokio	run=2	build_s=3.28	bytes=2482960	stripped=1864864
+code=base	program=turul-tokio	run=3	build_s=3.23	bytes=2482960	stripped=1864864
+code=base	program=turul-native	run=1	build_s=2.76	bytes=1832480	stripped=1387888
+code=base	program=turul-native	run=2	build_s=2.78	bytes=1832480	stripped=1387888
+code=base	program=turul-native	run=3	build_s=2.69	bytes=1832480	stripped=1387888
+code=base	program=turul-http-crate	run=1	build_s=0.72
+code=base	program=turul-http-crate	run=2	build_s=0.75
+code=base	program=turul-http-crate	run=3	build_s=0.76
+code=lean	program=turul-tokio	run=1	build_s=3.34	bytes=2488912	stripped=1865088
+code=lean	program=turul-tokio	run=2	build_s=3.24	bytes=2488912	stripped=1865088
+code=lean	program=turul-tokio	run=3	build_s=3.23	bytes=2488912	stripped=1865088
+code=lean	program=turul-native	run=1	build_s=2.73	bytes=1874048	stripped=1421392
+code=lean	program=turul-native	run=2	build_s=2.80	bytes=1874048	stripped=1421392
+code=lean	program=turul-native	run=3	build_s=2.66	bytes=1874048	stripped=1421392
+code=lean	program=turul-http-crate	run=1	build_s=0.74
+code=lean	program=turul-http-crate	run=2	build_s=0.75
+code=lean	program=turul-http-crate	run=3	build_s=0.74

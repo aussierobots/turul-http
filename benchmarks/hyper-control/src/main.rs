@@ -1,6 +1,16 @@
 //! `hyper-control serve WORKERS`: prints `listening ADDR` and serves until a line arrives on standard input or it ends.
+//!
+//! `CONTROL_NATIVE` puts the same hyper server on a native runtime instead, on the facade's sockets, with the scheduler
+//! named by `TURUL_RT_NATIVE_CANDIDATE`.
 
 #![forbid(unsafe_code)]
+
+// The transport's own adapter and connection timer, so that a control differs from the server it is compared against by
+// the server alone.
+#[path = "../../../crates/turul-http/src/hyper/bridge.rs"]
+mod bridge;
+#[path = "../../../crates/turul-http/src/hyper/timer.rs"]
+mod timer;
 
 use std::sync::Arc;
 
@@ -33,6 +43,46 @@ async fn answer(
     Ok(response)
 }
 
+/// The same server on a native runtime, with the transport's own stream adapter and connection timer.
+fn native(workers: usize) -> Result<(), Failed> {
+    let scheduler = std::env::var("TURUL_RT_NATIVE_CANDIDATE")?;
+    let runtime = turul_rt::Runtime::builder()
+        .backend("native")
+        .scheduler(scheduler)
+        .worker_threads(workers)
+        .build()?;
+    let handle = runtime.handle();
+    runtime.block_on(async {
+        let listener = turul_rt::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+        println!("listening {}", listener.local_addr()?);
+        let control = Arc::new(Control::default());
+        let spawner = handle.clone();
+        drop(spawner.spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    continue;
+                };
+                let (control, timers) = (Arc::clone(&control), handle.clone());
+                drop(handle.spawn(async move {
+                    let service = service_fn(move |request| answer(Arc::clone(&control), request));
+                    let mut builder = http1::Builder::new();
+                    builder.timer(timer::ConnectionTimer::new(timers));
+                    if std::env::var_os("TURUL_RPC_NO_TIMEOUTS").is_some() {
+                        builder.header_read_timeout(None);
+                    }
+                    let _ = builder
+                        .serve_connection(bridge::Io::new(stream), service)
+                        .await;
+                }));
+            }
+        }));
+        Ok::<(), Failed>(())
+    })?;
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    Ok(())
+}
+
 // A control is a plain tokio server, spawned the way one is.
 #[allow(clippy::disallowed_methods)]
 fn main() -> Result<(), Failed> {
@@ -42,6 +92,9 @@ fn main() -> Result<(), Failed> {
     };
     if mode != "serve" {
         return Err("usage: serve WORKERS".into());
+    }
+    if std::env::var_os("CONTROL_NATIVE").is_some() {
+        return native(workers.parse()?);
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(workers.parse()?)

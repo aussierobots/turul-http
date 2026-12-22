@@ -1,0 +1,33 @@
+# Standalone: its own (empty) workspace, so it is not a member of this workspace. What each part of the HTTP path costs a
+# request, over an in-memory pipe on one thread: no socket, no reactor and no contention, so instructions a request
+# repeat to a fraction of a percent.
+[package]
+name = "http-cost"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[features]
+count = ["dep:dhat"]
+
+[dependencies]
+turul-http = { path = "../../crates/turul-http", default-features = false, features = ["hyper"] }
+turul-rt = { path = "../../../turul-rt/crates/turul-rt", default-features = false, features = ["tokio"] }
+turul-rt-core = { path = "../../../turul-rt/crates/turul-rt-core" }
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+http-body-util = "0.1"
+futures-io = { version = "0.3", default-features = false, features = ["std"] }
+dhat = { version = "0.3", optional = true }
+
+# The transport's sources are compiled in, without their tests, which need the crate around them.
+[[bin]]
+name = "http-cost"
+path = "src/main.rs"
+test = false
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
+
+[workspace]
