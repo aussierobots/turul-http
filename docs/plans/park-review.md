@@ -6,7 +6,7 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
-| ADR-001 and ADR-002 agree with the runtime ADRs | UNVERIFIED | written against turul-rt ADR-013; not rechecked since it changed | |
+| ADR-001 and ADR-002 agree with the runtime ADRs | PASS | rechecked against turul-rt ADR-013 as built; ADRs stay Proposed until the independent review | `6706ed0` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `ba8aba1` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `ba8aba1` |
 | No backend selection in examples or harnesses | PASS | `check-independence.sh` | `ba8aba1` |

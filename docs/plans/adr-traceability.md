@@ -67,7 +67,9 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D5 applications | Examples and harnesses select and name no backend | `check-independence.sh` | – | – | **Verified** | |
 | D5 frameworks | A framework takes a listener and a connector and binds nothing | none: no framework uses these crates yet | – | – | **Unverified** | |
 | D6 from turul-rt | `Listener` and `Connect` with `runtime()`; the facade's sockets; counts under every feature set | conformance, `two_runtimes.rs`, the RPC harness | ✓ | ✓ | **Verified** | |
-| D7 direction | The dependency edges as drawn; turul-rt never depends on these crates | `check-independence.sh` (this side) | – | – | **Partial** | turul-rt's side is its own gate |
+| D7 publication | Both crates package, pass their tests unpacked and serve an application; `turul-sse` alone brings no runtime | `check-package.sh` | ✓ | ✓ | **Verified** | |
+| D3 stopped runtime | A server or client sees a stopped runtime's socket errors as failures | none here; turul-rt tests the sockets | – | – | **Unverified** | No test shuts a runtime down under a server |
+| D8 direction | The dependency edges as drawn; turul-rt never depends on these crates | `check-independence.sh` (this side) | – | – | **Partial** | turul-rt's side is its own gate |
 
 ## Unverified or deferred
 

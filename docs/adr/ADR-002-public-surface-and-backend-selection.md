@@ -99,6 +99,7 @@ ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/
 - `TcpConnector<C>` is plain TCP over any `Connect`: the URI's host, and port 80 when it names none. One function takes them from a URI, for the connector and the client's pool alike. A connector of one's own, a TLS one included, implements `Connector` directly.
 - There are no per-backend features, socket modules or connectors here.
 - The conformance suite's `SocketTransport` takes any `Connect` and a function that binds a listener.
+- Once a runtime has shut down, its sockets' operations return errors, waiting ones included (turul-rt ADR-013 D5). A server or client sees that as any other failed accept or connection.
 
 ### D4. Builders
 
@@ -138,7 +139,11 @@ A framework library depends on `turul-rt-core` and takes a listener and a connec
 2. In the facade: implementations of both, `Net::current()` and `TcpListener::bind` for the current task's runtime, `net()` for code holding a runtime, the backend's name, and the scheduler's counts and wake-ups under every feature set, empty where not counted.
 3. No dependency of any turul-rt crate on `turul-http`, and a development dependency on the facade allowed to `turul-http`'s tests.
 
-### D7. Dependency direction and landing order
+### D7. Publication
+
+Nothing is published: `publish = false` and version 0.0.1 stay, with no release automation. `turul-http` and `turul-sse` are the publishable crates, packaged as turul-rt ADR-013 D12 does it: against turul-rt's packages, tested from the unpacked packages, and used by an application through their public API (`scripts/check-package.sh`).
+
+### D8. Dependency direction and landing order
 
 ```text
 turul-rt-core    <-  backends  <-  turul-rt (facade)
@@ -168,6 +173,7 @@ Each repository pins a commit of the other, so a change across both lands in ord
 - `scripts/check-independence.sh`: `turul-http` and `turul-sse` name no backend and no facade under any of their features, `turul-http` without features names no `hyper`, `turul-sse` without `stream` names no runtime and no `turul-http`, and no example or harness selects or names a backend.
 - `crates/turul-http/tests/prelude.rs`, built with no features and with all: every prelude name, beside `turul_rt::prelude`.
 - The conformance suite on every backend and runtime flavour, and the SSE stream suite on every backend.
+- `scripts/check-package.sh`: the tests of both crates from their packages, an application using preludes, the `main` macro, HTTP and server-sent events on native and on tokio, and `turul-sse` alone with no runtime in its tree.
 - `crates/turul-http/tests/two_runtimes.rs`: a server on one backend serving a client on another in one process, and a listener or connector refused on another runtime, of the same backend too.
 
 ## Open questions
@@ -179,3 +185,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | Date | Change |
 | --- | --- |
 | 2026-12-22 | Proposed. Reviewed by a separate pass and with the turul-rt session; the maintainer approved implementation with amendments: a named connector adapter, socket and runtime ownership, shared builder conventions, no backend precedence. |
+| 2026-12-22 | Reconciled with turul-rt ADR-013 as built: sockets of a stopped runtime fail; publication (D7) with its packaging check; the direction and landing order move to D8. |
