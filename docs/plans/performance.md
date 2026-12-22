@@ -48,4 +48,6 @@ turul-rt `a319f66` and this repository's two per-request changes, with two runti
 
 `worker-local-handoff` with both experiments matches tokio within the measurement: throughput 0.997×, CPU 1.2% higher saturated and no higher at 75,000 a second. Saturated p99 is not settled: the interval spans 0.91× to 1.83×. It does not yet exceed tokio.
 
-Neither experiment is a default. `edge` changes a dependency, so shipping it means maintaining a fork of `async-io` or a reactor of turul-rt's own. The conformance suite has not been run on this combination.
+Neither experiment is a default. `edge` changes a dependency, so shipping it means maintaining a fork of `async-io` or a reactor of turul-rt's own. On `worker-local-handoff` with `reactor-home`, with and without `edge`, the HTTP conformance, client and SSE stream tests pass on macOS (one run each).
+
+turul-rt's runtime-only echo measurements (no HTTP) reach tokio with `reactor-home` alone and the stock `async-io`. Over HTTP the same combination is 0.965× tokio's throughput saturated, so here `edge` is still needed. The `edge` patch relies on kqueue behaviour and would not work on Linux as written.
