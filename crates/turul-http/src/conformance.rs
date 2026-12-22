@@ -60,6 +60,7 @@ pub const CHECKS: &[Check] = checks![
     shutdown_grace_expiry_cancels_what_is_left,
     shutdown_with_no_grace_cancels_at_once,
     head_field_limit_is_enforced_at_the_limit,
+    head_size_limit_is_enforced_at_the_limit,
     shutdown_ends_watching_streams,
     shutdown_closes_the_listener,
     many_concurrent_connections,
@@ -885,6 +886,30 @@ pub async fn head_field_limit_is_enforced_at_the_limit(transport: &dyn Transport
         raw_write(&mut io, head.as_bytes()).await.unwrap();
         let line = raw_status_line(&mut io).await;
         assert!(line.contains(status), "{fields} fields: {line}");
+    }
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A request head of exactly as many bytes as the limit allows is served, and one of a byte more is answered `431`.
+pub async fn head_size_limit_is_enforced_at_the_limit(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let limits = Limits {
+        max_header_bytes: 8192,
+        ..Limits::default()
+    };
+    let server = serve(transport, &state, Config { limits, ..config() }).await;
+    for (size, status) in [(8192, "200"), (8193, "431")] {
+        let mut io = transport
+            .connect(server.local_addr())
+            .await
+            .expect("connects");
+        let start = "GET /hello HTTP/1.1\r\nHost: t\r\nX-Big: ";
+        let end = "\r\n\r\n";
+        let head = format!("{start}{}{end}", "a".repeat(size - start.len() - end.len()));
+        assert_eq!(head.len(), size);
+        raw_write(&mut io, head.as_bytes()).await.unwrap();
+        let line = raw_status_line(&mut io).await;
+        assert!(line.contains(status), "a head of {size} bytes: {line}");
     }
     server.shutdown(Duration::from_secs(1)).await;
 }
