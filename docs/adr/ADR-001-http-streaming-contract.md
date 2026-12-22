@@ -226,7 +226,7 @@ Built shape that differs from the text above:
 
 Known gaps:
 
-- The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: the undetected-disconnect cases ending at the deadline, the stale-pooled-connection retry of an unsent request (the branch where `try_send_request` returns the unsent message), and the server closing an idle pooled connection.
+- The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: the undetected-disconnect cases ending at the deadline, and the server closing an idle pooled connection. The retry of a request that a dead pooled connection hands back unsent is tested in `turul-http/tests/client.rs` (`a_request_a_dead_pooled_connection_hands_back_is_sent_once`).
 - A producer that fails other than by panicking, and wants its client to see an error, must call `fail`; a producer that returns ends the body cleanly.
 - Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
 - `Body::limited` still passes trailers after the limit is hit.

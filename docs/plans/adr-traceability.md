@@ -51,7 +51,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D6 | `Listener` (turul-rt's), `Connector` over `futures_io`, `TcpConnector`; TLS staged | conformance over every backend's sockets; `two_runtimes.rs` | ✓ | ✓ | seam: **Verified**; TLS: **Deferred** | |
 | D7 | One accept loop; per-request child scope; accept errors retried; `shutdown(grace)`; a cap on connections | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_with_no_grace_cancels_at_once`, `an_accept_that_fails_in_passing_is_tried_again`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `many_concurrent_connections`, `connection_cap_*`, `shutdown_after_a_failed_accept_returns`, loom `drain::model` | ✓ | ✓ | **Verified** | The descriptor-limit errors are not provoked |
 | D8 | Limits | `body_and_header_limits`, `head_field_limit_is_enforced_at_the_limit`, `head_size_limit_is_enforced_at_the_limit`; `body.rs`; `format.rs` | ✓ | ✓ | **Partial** | `Body::limited` passing trailers |
-| D9 | Client: pool keyed by scheme, host and port; reuse only when open; per-authority limit and idle timeout; retry only an unsent request; deadline and cancel; `HttpError` kinds | conformance `pool_reuses_connections`, `client_deadline_and_cancel`; `client.rs`; loom `pool::model` | pool basics ✓ | ✓ | **Partial** | the stale-connection retry has no test; `Protocol` and `Body` errors untested |
+| D9 | Client: pool keyed by scheme, host and port; reuse only when open; per-authority limit and idle timeout; retry only an unsent request; deadline and cancel; `HttpError` kinds | conformance `pool_reuses_connections`, `client_deadline_and_cancel`; `client.rs` (retry: `a_request_a_dead_pooled_connection_hands_back_is_sent_once`; a send already cancelled or expired: `a_send_already_cancelled_or_expired_sends_nothing`); loom `pool::model` | ✓ | ✓ | **Partial** | `Body` errors untested |
 | D10 | Encoder; decoder (splits, BOM, CR/LF/CRLF, limits); `EventStream` keep-alive, slow-client cut, shutdown end, `closed()` | `format.rs` (property tests), `stream.rs` (on each backend) | ✓ | ✓ | **Verified** | Keep-alive is timed on a real clock; the linear-time check is a wall-clock bound |
 | D11 | One conformance table on every backend | `conformance.rs` (every check, every backend, both flavours) | ✓ | ✓ | **Verified** | |
 
@@ -73,5 +73,5 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 
 ## Unverified or deferred
 
-Unverified: public-API independence by tool; the stale pooled connection retry; the undetected-disconnect cases; trailers across a connection; a test on either wasm target beyond `cargo check`; from ADR-002, and a framework taking its sockets from an application.
+Unverified: public-API independence by tool; the undetected-disconnect cases; trailers across a connection; a test on either wasm target beyond `cargo check`; from ADR-002, and a framework taking its sockets from an application.
 Deferred: HTTP/2, TLS, CORS, host stream-duration caps, hosts without sockets.

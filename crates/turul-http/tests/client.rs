@@ -1,10 +1,13 @@
 //! The pooled client and the server's own limits, over loopback on each backend.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
+use futures_io::{AsyncRead, AsyncWrite};
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
     Body, Connector, HttpClient, HttpError, Listener, Request, RequestContext, Response,
@@ -476,4 +479,131 @@ fn shutdown_finishes_while_an_accept_is_waiting_to_be_tried_again() {
             .await
             .expect("shutdown finishes");
     })
+}
+
+/// A connection whose reads can be made to fail without waking whoever waits for them: the failure is found only when
+/// something else wakes the connection's task, which in the test below is the request it is handed.
+struct Severable {
+    inner: turul_rt::net::TcpStream,
+    severed: Arc<AtomicBool>,
+}
+
+impl AsyncRead for Severable {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<std::io::Result<usize>> {
+        if self.severed.load(Ordering::SeqCst) {
+            return Poll::Ready(Err(std::io::ErrorKind::ConnectionReset.into()));
+        }
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Severable {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_close(cx)
+    }
+}
+
+/// Plain TCP, keeping the switch of every connection made.
+#[derive(Clone)]
+struct Severing {
+    made: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
+}
+
+impl Connector for Severing {
+    type Io = Severable;
+
+    fn connect(&self, uri: &Uri) -> BoxFuture<'static, std::io::Result<Severable>> {
+        let connecting = Connector::connect(&connector(), uri);
+        let made = Arc::clone(&self.made);
+        Box::pin(async move {
+            let severed = Arc::new(AtomicBool::new(false));
+            made.lock().unwrap().push(Arc::clone(&severed));
+            Ok(Severable {
+                inner: connecting.await?,
+                severed,
+            })
+        })
+    }
+
+    fn runtime(&self) -> Option<RuntimeHandle> {
+        Connector::runtime(&connector())
+    }
+}
+
+/// A pooled connection that turns out dead hands the request back unsent, and the client sends it once on another. One
+/// thread runs everything, so the connection's task is parked when its socket is severed.
+#[test]
+fn a_request_a_dead_pooled_connection_hands_back_is_sent_once() {
+    for backend in ["native", "tokio"] {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .current_thread()
+            .build()
+            .expect("runtime builds");
+        let handle = runtime.handle();
+        runtime.block_on(async {
+            let requests = Arc::new(AtomicUsize::new(0));
+            let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+            let server = Server::builder()
+                .listener(listener)
+                .handler({
+                    let requests = Arc::clone(&requests);
+                    move |_: Request<Body>, _: RequestContext| {
+                        requests.fetch_add(1, Ordering::SeqCst);
+                        async { Response::new(Body::from("hi")) }
+                    }
+                })
+                .build()
+                .unwrap();
+            let severing = Severing {
+                made: Arc::default(),
+            };
+            let client = Client::builder()
+                .connector(severing.clone())
+                .build()
+                .unwrap();
+            let post = || {
+                let mut request = get(&server);
+                *request.method_mut() = "POST".parse().unwrap();
+                request
+            };
+            let send = async |request| {
+                let response = client.send(request, SendOptions::default()).await?;
+                Ok::<_, HttpError>(response.into_body().collect(16).await.unwrap())
+            };
+
+            send(post()).await.unwrap();
+            handle
+                .sleep_until(handle.now() + Duration::from_millis(20))
+                .await;
+            assert_eq!(client.idle_connections(), 1);
+            severing.made.lock().unwrap()[0].store(true, Ordering::SeqCst);
+
+            let answered = handle
+                .clone()
+                .timeout(Duration::from_secs(10), send(post()))
+                .await
+                .expect("finished within its limit");
+            assert_eq!(&answered.expect("sent on another connection")[..], b"hi");
+            assert_eq!(requests.load(Ordering::SeqCst), 2);
+            assert_eq!(severing.made.lock().unwrap().len(), 2);
+            server.shutdown(Duration::from_secs(1)).await;
+        });
+    }
 }
