@@ -116,7 +116,8 @@ impl Home {
 /// A listener whose connections count their socket calls.
 pub struct Listening<L> {
     pub inner: L,
-    pub meter: Arc<Meter>,
+    /// Where the socket calls are counted, if they are.
+    pub meter: Option<Arc<Meter>>,
 }
 
 impl<L: Listener> Listener for Listening<L> {
@@ -127,7 +128,7 @@ impl<L: Listener> Listener for Listening<L> {
             let (inner, peer) = self.inner.accept().await?;
             let counted = Counted {
                 inner,
-                meter: Arc::clone(&self.meter),
+                meter: self.meter.clone(),
                 home: Home::default(),
             };
             Ok((counted, peer))
@@ -146,17 +147,20 @@ impl<L: Listener> Listener for Listening<L> {
 /// A connection that counts its socket calls.
 pub struct Counted<T> {
     inner: T,
-    meter: Arc<Meter>,
+    meter: Option<Arc<Meter>>,
     home: Home,
 }
 
 impl<T> Counted<T> {
     fn count(&mut self, outcome: &Poll<io::Result<usize>>, done: fn(&Meter, u64)) {
-        self.home.visit(&self.meter.connection_moves);
+        let Some(meter) = &self.meter else {
+            return;
+        };
+        self.home.visit(&meter.connection_moves);
         match outcome {
-            Poll::Ready(Ok(bytes)) if *bytes > 0 => done(&self.meter, *bytes as u64),
+            Poll::Ready(Ok(bytes)) if *bytes > 0 => done(meter, *bytes as u64),
             Poll::Pending => {
-                self.meter.pending.fetch_add(1, Ordering::Relaxed);
+                meter.pending.fetch_add(1, Ordering::Relaxed);
             }
             Poll::Ready(_) => {}
         }

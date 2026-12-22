@@ -8,7 +8,7 @@ use turul_http::{
     Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
     TcpConnector,
 };
-use turul_http_rpc::{FRAMES, Stats, Target, Workload, drive, start, stats};
+use turul_http_rpc::{Clients, FRAMES, Stats, Target, Workload, drive, start, stats};
 use turul_rt::net::Net;
 use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
 
@@ -65,7 +65,7 @@ fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, None).await.expect("a server");
+        let (server, _) = start(&net, None, true).await.expect("a server");
         for name in WORKLOADS {
             let workload = Workload::parse(name).expect("a workload");
             verified(&net, Target::Http(server.local_addr()), workload).await;
@@ -85,7 +85,7 @@ fn streams_verify_when_a_server_joins_their_frames() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, Some(16 * 1024)).await.expect("a server");
+        let (server, _) = start(&net, Some(16 * 1024), true).await.expect("a server");
         for name in ["stream", "disconnect", "ticks"] {
             let workload = Workload::parse(name).expect("a workload");
             verified(&net, Target::Http(server.local_addr()), workload).await;
@@ -136,7 +136,7 @@ fn an_offered_load_sends_every_scheduled_arrival() {
         .expect("a runtime");
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&net, None).await.expect("a server");
+        let (server, _) = start(&net, None, true).await.expect("a server");
         let target = Target::Http(server.local_addr());
         let report = drive(
             net.clone(),
@@ -198,7 +198,7 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
     let net = runtime.net();
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&net, None).await.expect("a server");
+        let (server, _) = start(&net, None, true).await.expect("a server");
         let client = Client::builder()
             .connector(TcpConnector::new(net.clone()))
             .build()
@@ -238,7 +238,7 @@ fn leaving_a_stream_releases_its_producer() {
     let net = runtime.net();
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&net, None).await.expect("a server");
+        let (server, _) = start(&net, None, true).await.expect("a server");
         let client = Client::builder()
             .connector(TcpConnector::new(net.clone()))
             .build()
@@ -268,6 +268,39 @@ fn leaving_a_stream_releases_its_producer() {
             stats.released == 1 && stats.live == 0
         })
         .await;
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+/// Clients that connect before the load starts are all served from the start, and the operations they connected with
+/// are counted with the rest.
+#[test]
+fn a_load_whose_clients_connect_first_verifies() {
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
+    runtime.block_on(async {
+        let (server, _) = start(&net, None, false).await.expect("a server");
+        for workload in [Workload::Concurrent, Workload::Notify] {
+            let report = drive(
+                net.clone(),
+                Target::Http(server.local_addr()),
+                workload,
+                Clients {
+                    count: 8,
+                    connect_over: Duration::from_millis(100),
+                },
+                None,
+                Duration::ZERO,
+                RUN,
+            )
+            .await;
+            assert_eq!(report.verify(workload), Ok(()), "{workload:?}");
+            assert!(report.classes.is_empty(), "{:?}", report.classes);
+            assert_eq!(report.usage.expect("the window's cost").writes, 0);
+        }
         server.shutdown(Duration::from_secs(1)).await;
     });
 }

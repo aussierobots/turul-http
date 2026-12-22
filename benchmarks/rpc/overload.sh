@@ -4,7 +4,9 @@
 #
 # Usage: overload.sh OUT.tsv
 # Environment: SERVERS (default `tokio reference`), BASE (75000) and PEAK (250000) operations a second, DURATION (6,
-# seconds of each phase), ACTIVE (1000).
+# seconds of each phase), ACTIVE (1000), CONNECT_MS (2000, over which each phase opens its connections, so that no
+# failure comes from a connection burst). The server sheds nothing but a request past its timeout, with 503: any other
+# failure class is unexpected.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/../.."
@@ -16,6 +18,7 @@ cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
 cp "$target/release/turul-http-rpc" "$scratch/server"
 scripts/env.sh > "${out%.tsv}.env"
 : > "$out"
+export TURUL_RPC_CONNECT_MS="${CONNECT_MS:-2000}"
 for server in ${SERVERS:-tokio reference}; do
   if [ "$server" = tokio ]; then backend=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else backend=native; export TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -f "$scratch/stop"; mkfifo "$scratch/stop"

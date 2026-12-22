@@ -19,6 +19,10 @@
 #
 # KEEP_GOING=1 records an HTTP run that did not verify, with its failures, instead of stopping at it.
 #
+# CONNECT_MS opens the clients' connections over that long before the load starts; by default they all connect at once.
+# METER=1 has the server count its socket calls (writes, reads, task moves) for a diagnostic run: it costs atomic
+# operations the plain control does not make, so a comparison of performance leaves it off.
+#
 # COUNTERS=1 builds the native server with its scheduler's counters, which the server prints as it stops and `one` adds to
 # the row as totals over the server's life; the counters cost a little, so a study that uses them does not report CPU.
 #
@@ -36,6 +40,8 @@ case "$study" in
 esac
 runs="${RUNS:-5}" duration="${DURATION:-10}" active="${ACTIVE:-64}"
 server_workers="${SERVER_WORKERS:-4}" load_workers="${LOAD_WORKERS:-8}"
+export TURUL_RPC_CONNECT_MS="${CONNECT_MS:-0}"
+if [ -n "${METER:-}" ]; then export TURUL_RPC_METER_SOCKETS=1; else unset TURUL_RPC_METER_SOCKETS; fi
 # About a half and three quarters of what the slowest server does when its clients go as fast as they can.
 loads="${LOADS:-concurrent:75000 concurrent:115000 stream:11000 stream:16000 mixed:65000 mixed:97000}"
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')

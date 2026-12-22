@@ -15,7 +15,7 @@
 //! expected answers are checked against the JSON-RPC messages they have to be. A stamped event is compared as a message,
 //! its stamp apart.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::future::{pending, poll_fn};
 use std::hint::black_box;
@@ -482,13 +482,20 @@ fn stamp(frame: &mut JsonRpcFrame) {
 
 /// Serves on an ephemeral loopback port, with no connection cap, and gives the meter the server counts in. With
 /// `coalesce`, a stream's frames are joined into writes of about that many bytes while they keep arriving.
-pub async fn start(net: &Net, coalesce: Option<usize>) -> std::io::Result<(Server, Arc<Meter>)> {
+///
+/// With `count_sockets` every connection counts its socket calls, which costs atomic operations a plain server does not
+/// make: a comparison of performance leaves it off.
+pub async fn start(
+    net: &Net,
+    coalesce: Option<usize>,
+    count_sockets: bool,
+) -> std::io::Result<(Server, Arc<Meter>)> {
     let listener = net.bind(([127, 0, 0, 1], 0).into()).await?;
     let service = Service::new(coalesce);
     let meter = Arc::clone(&service.counters.meter);
     let listener = Listening {
         inner: listener,
-        meter: Arc::clone(&meter),
+        meter: count_sockets.then(|| Arc::clone(&meter)),
     };
     let handler =
         move |request: Request<Body>, cx: RequestContext| handle(Arc::clone(&service), request, cx);
@@ -1029,6 +1036,8 @@ pub struct Report {
     pub passed: u64,
     /// Failures of the whole run, the warm-up included.
     pub failures: u64,
+    /// The failures by kind.
+    pub classes: BTreeMap<&'static str, u64>,
     pub first_failure: Option<String>,
     /// What the handlers did during the load and, for `live`, what was still being worked on a second after it. `None`
     /// if the server could not say.
@@ -1103,6 +1112,8 @@ struct Seen {
     frames: u64,
     passed: u64,
     failures: u64,
+    /// The failures by kind.
+    classes: BTreeMap<&'static str, u64>,
     first_failure: Option<String>,
     first_micros: Vec<u64>,
     gap_micros: Vec<u64>,
@@ -1112,6 +1123,12 @@ struct Seen {
 }
 
 impl Seen {
+    fn fail(&mut self, failure: Failure) {
+        self.failures += 1;
+        *self.classes.entry(class_of(&failure)).or_default() += 1;
+        self.first_failure.get_or_insert(failure);
+    }
+
     /// Takes what a passed operation that began at `began` showed.
     fn take(&mut self, observed: &Observed, began: Instant, measured: bool, now: Instant) {
         self.passed += 1;
@@ -1147,11 +1164,57 @@ fn client(net: &Net) -> Client<TcpConnector<Net>> {
 /// When the operations of a load start, and for how long.
 #[derive(Clone, Copy)]
 struct Timing {
+    /// From when, and over how long, the clients open their connections before the load starts. Over no time, each
+    /// connects with its first operation, so that all connect at once.
+    connecting: Instant,
+    connect_over: Duration,
     started: Instant,
     warm_up: Duration,
     run_for: Duration,
     /// Operations a second over all the clients, if they arrive on a schedule.
     offered: Option<u64>,
+}
+
+/// The clients of a load: how many, and over how long they open their connections before it starts.
+#[derive(Clone, Copy, Debug)]
+pub struct Clients {
+    pub count: usize,
+    pub connect_over: Duration,
+}
+
+impl From<usize> for Clients {
+    /// Clients that connect as the load starts, all at once.
+    fn from(count: usize) -> Self {
+        Self {
+            count,
+            connect_over: Duration::ZERO,
+        }
+    }
+}
+
+/// The kind of thing that went wrong, from the text of a failure.
+fn class_of(failure: &str) -> &'static str {
+    let is = |needle: &str| failure.contains(needle);
+    if failure.starts_with("status 503") {
+        "shed"
+    } else if failure.starts_with("status ") {
+        "status"
+    } else if is("Connection reset") {
+        "reset"
+    } else if is("Connection refused") {
+        "refused"
+    } else if is("Broken pipe")
+        || is("connection closed")
+        || is("canceled")
+        || is("incomplete")
+        || is("body is gone")
+    {
+        "closed"
+    } else if is("deadline") || is("timed out") || is("did not finish") {
+        "timeout"
+    } else {
+        "other"
+    }
 }
 
 /// When arrival `number` of a load offered `rate` a second is due, counted from its start.
@@ -1177,6 +1240,34 @@ async fn client_loop(
     } else {
         Duration::ZERO
     };
+    // Open the connection with one operation, in its turn, and wait for the rest.
+    if !timing.connect_over.is_zero()
+        && !script.workload.closes()
+        && let Way::Http(addr) = &way
+    {
+        let turn_at = timing
+            .connect_over
+            .mul_f64(index as f64 / f64::from(active));
+        runtime.sleep_until(timing.connecting + turn_at).await;
+        let id = (index as i64 + 1) * CLIENT_IDS;
+        let mut observed = Observed::default();
+        let (workload, exchange) = (script.workload, &script.usual);
+        match operate(
+            &runtime,
+            &client,
+            *addr,
+            workload,
+            exchange,
+            id,
+            &mut observed,
+        )
+        .await
+        {
+            Ok(()) => seen.passed += 1,
+            Err(failure) => seen.fail(failure),
+        }
+        runtime.sleep_until(timing.started).await;
+    }
     for sent in 0.. {
         // The time the operation's latency counts from: its scheduled arrival, or now.
         let began = match timing.offered {
@@ -1214,8 +1305,7 @@ async fn client_loop(
                 seen.take(&observed, began, measured, runtime.now());
             }
             Err(failure) => {
-                seen.failures += 1;
-                seen.first_failure.get_or_insert(failure);
+                seen.fail(failure);
                 runtime
                     .sleep_until(runtime.now() + Duration::from_millis(250))
                     .await;
@@ -1290,13 +1380,17 @@ pub async fn drive(
     net: Net,
     target: Target,
     workload: Workload,
-    active: usize,
+    clients: impl Into<Clients>,
     offered: Option<u64>,
     warm_up: Duration,
     run_for: Duration,
 ) -> Report {
     let runtime = net.runtime().expect("a network belongs to a runtime");
-    let active = workload.clients(active);
+    let Clients {
+        count,
+        connect_over,
+    } = clients.into();
+    let active = workload.clients(count);
     let script = Arc::new(script(workload).await);
     let way = match target {
         Target::Http(addr) => Way::Http(addr),
@@ -1304,8 +1398,16 @@ pub async fn drive(
     };
     let before = stats_of(&runtime, &net, &way).await.map(|(stats, _)| stats);
     // A moment ahead, so that every client is waiting when the first arrival is due.
+    let connecting = runtime.now();
+    let settle = if connect_over.is_zero() {
+        Duration::from_millis(10)
+    } else {
+        Duration::from_millis(500)
+    };
     let timing = Timing {
-        started: runtime.now() + Duration::from_millis(10),
+        connecting,
+        connect_over,
+        started: connecting + connect_over + settle,
         warm_up,
         run_for,
         offered,
@@ -1348,6 +1450,9 @@ pub async fn drive(
                 frames += seen.frames;
                 report.passed += seen.passed;
                 report.failures += seen.failures;
+                for (class, count) in seen.classes {
+                    *report.classes.entry(class).or_default() += count;
+                }
                 report.first_failure = report.first_failure.or(seen.first_failure);
             }
             Err(error) => {

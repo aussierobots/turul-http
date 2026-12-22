@@ -18,7 +18,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use turul_http_rpc::meter::Usage;
-use turul_http_rpc::{Target, Workload, drive, percentile, start};
+use turul_http_rpc::{Clients, Target, Workload, drive, percentile, start};
 use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
@@ -29,7 +29,12 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let runtime = Runtime::builder().worker_threads(workers).build()?;
     let net = runtime.net();
     runtime.block_on(async {
-        let (server, meter) = start(&net, coalesce).await?;
+        let (server, meter) = start(
+            &net,
+            coalesce,
+            std::env::var_os("TURUL_RPC_METER_SOCKETS").is_some(),
+        )
+        .await?;
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         let stop = CancellationToken::new();
@@ -91,12 +96,18 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
     if offered.is_some_and(|rate| rate == 0 || workload.paced()) {
         return Err("a rate is offered above zero, to a workload that is not paced".into());
     }
+    let connect_ms: u64 = std::env::var("TURUL_RPC_CONNECT_MS")
+        .ok()
+        .map_or(Ok(0), |ms| ms.parse())?;
     let runtime = Runtime::builder().worker_threads(workers).build()?;
     let report = runtime.block_on(drive(
         runtime.net(),
         target,
         workload,
-        active,
+        Clients {
+            count: active,
+            connect_over: Duration::from_millis(connect_ms),
+        },
         offered,
         Duration::from_secs(1),
         Duration::from_secs(seconds),
@@ -147,6 +158,19 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         usage.pending,
         usage.connection_moves,
         usage.producer_moves,
+    );
+    let classes: Vec<String> = report
+        .classes
+        .iter()
+        .map(|(class, count)| format!("{class}:{count}"))
+        .collect();
+    print!(
+        "\tconnect_ms={connect_ms}\tfailure_classes={}",
+        if classes.is_empty() {
+            "-".to_owned()
+        } else {
+            classes.join(",")
+        }
     );
     println!(
         "\tfirst_p50_us={}\tfirst_p99_us={}\tgap_p50_us={}\tgap_p99_us={}\tdelivery_p50_us={}\tdelivery_p99_us={}\trelease_p50_us={}\trelease_p99_us={}",
