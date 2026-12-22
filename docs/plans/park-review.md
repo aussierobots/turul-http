@@ -7,21 +7,21 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
 | ADR-001 and ADR-002 agree with the runtime ADRs | PASS | rechecked against turul-rt ADR-013 as built; ADRs stay Proposed until the independent review | `6706ed0` |
-| Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `ba8aba1` |
-| Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `ba8aba1` |
-| No backend selection in examples or harnesses | PASS | `check-independence.sh` | `ba8aba1` |
-| Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `84cb32a` |
+| Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `345a7cb` |
+| Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `345a7cb` |
+| No backend selection in examples or harnesses | PASS | `check-independence.sh` | `345a7cb` |
+| Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `345a7cb` |
 | Tests derived from the ADRs | PASS | clause by clause in `adr-traceability.md`, which lists what is partial or unverified | |
 | HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
-| Loom models of the three concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `84cb32a` |
+| Loom models of the three concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `345a7cb` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05× | `d689020` |
 | Overload and recovery | PASS | no failure and no leaked handler in 18 phases; median p99 recovers; O1 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
-| Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `6706ed0` | `cf55d27` |
-| CI and pins | PASS | 21 gates from clean clones; hosted CI, Clippy, Safe Rust and Coverage green; turul-rt `897b9c1` | `ba8aba1` |
+| Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `6706ed0` | `345a7cb` |
+| CI and pins | PASS | 24 gates from clean clones; hosted CI, Clippy, Safe Rust, Loom and Coverage green; turul-rt `3c17549` | `345a7cb` |
 
 ## Results
 
