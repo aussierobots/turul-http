@@ -192,12 +192,15 @@ impl Body {
 
     /// Reads the body to its end, failing with `BodyError::TooLarge` as soon as the total passes `limit`.
     pub async fn collect(self, limit: usize) -> Result<Bytes, BodyError> {
-        let mut body = std::pin::pin!(self.limited(limit));
+        let mut body = self;
         let mut data = BytesMut::new();
         while let Some(frame) =
-            std::future::poll_fn(|cx| http_body::Body::poll_frame(body.as_mut(), cx)).await
+            std::future::poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)).await
         {
             if let Ok(chunk) = frame?.into_data() {
+                if chunk.len() > limit - data.len() {
+                    return Err(BodyError::TooLarge { limit });
+                }
                 data.extend_from_slice(&chunk);
             }
         }

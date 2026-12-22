@@ -95,7 +95,12 @@ impl RequestEnd {
 #[cfg(feature = "hyper")]
 impl Drop for RequestEnd {
     fn drop(&mut self) {
-        if let Some(scope) = self.0.scope.end() {
+        let made = crate::lazy::end_held(
+            &mut self.0,
+            |served| &served.scope,
+            |served| &mut served.scope,
+        );
+        if let Some(scope) = made {
             scope.cancel();
         }
     }

@@ -40,6 +40,26 @@ impl<T> Lazy<T> {
     }
 }
 
+/// Ends the value inside `holder`, which the caller is giving up, and returns it if one has been made.
+///
+/// With no other holder nothing can ask for it any more, so no lock is taken: on some platforms a lock first taken here
+/// would be allocated only to be freed.
+#[cfg(any(feature = "hyper", all(loom, test)))]
+pub(crate) fn end_held<H, T>(
+    holder: &mut Arc<H>,
+    shared: impl FnOnce(&H) -> &Lazy<T>,
+    exclusive: impl FnOnce(&mut H) -> &mut Lazy<T>,
+) -> Option<Arc<T>> {
+    match Arc::get_mut(holder) {
+        Some(held) => {
+            let state = exclusive(held).state.get_mut();
+            let state = state.unwrap_or_else(PoisonError::into_inner);
+            state.made.as_ref().map(Arc::clone)
+        }
+        None => shared(holder).end(),
+    }
+}
+
 #[cfg(all(loom, test))]
 mod model {
     use super::*;
@@ -61,6 +81,28 @@ mod model {
                 value
             });
             if let Some(value) = lazy.end() {
+                value.fetch_add(1, Ordering::SeqCst);
+            }
+            let value = asked.join().unwrap();
+            assert_eq!(value.load(Ordering::SeqCst), 1);
+        });
+    }
+
+    /// The owner gives its hold up while another holder asks for the value and lets go: whether or not the owner is
+    /// the only holder by then, a value that was made is ended once.
+    #[test]
+    fn model_a_value_is_ended_by_the_owner_giving_it_up() {
+        loom::model(|| {
+            let mut owner = Arc::new(Lazy::<AtomicUsize>::new());
+            let asking = Arc::clone(&owner);
+            let asked = thread::spawn(move || {
+                let (value, over) = asking.get(|| AtomicUsize::new(0));
+                if over {
+                    value.fetch_add(1, Ordering::SeqCst);
+                }
+                value
+            });
+            if let Some(value) = end_held(&mut owner, |lazy| lazy, |lazy| lazy) {
                 value.fetch_add(1, Ordering::SeqCst);
             }
             let value = asked.join().unwrap();

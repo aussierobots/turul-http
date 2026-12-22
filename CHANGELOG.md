@@ -13,6 +13,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The server makes a request's scope and shutdown token when a handler first asks for them, and drives hyper's header timeout and the request deadline from one timer a connection. At 1,000 connections this removed most context switches on both backends (`docs/plans/performance.md`).
+- A request costs three fewer allocations and about 1 KB less: a collected body is no longer boxed, the server's service future is a named type that hyper keeps in its own slot, and a request whose context has gone ends without taking a lock (`benchmarks/http-cost`).
 
 ### Added
 

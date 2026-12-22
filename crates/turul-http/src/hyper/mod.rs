@@ -6,6 +6,8 @@ mod client;
 mod race;
 mod server;
 mod timer;
+#[cfg(all(test, not(loom)))]
+mod timer_tests;
 
 pub use client::{Client, ClientBuilder, ClientConfig};
 pub use server::{Config, Server, ServerBuilder};

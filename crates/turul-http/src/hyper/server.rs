@@ -307,20 +307,43 @@ struct Service<H> {
     timer: ConnectionTimer,
 }
 
-type ServiceFuture = Pin<Box<dyn Future<Output = Result<Response<Guarded>, Infallible>> + Send>>;
-
 impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
     type Response = Response<Guarded>;
     type Error = Infallible;
-    type Future = ServiceFuture;
+    type Future = Responding;
 
     fn call(&self, request: Request<Incoming>) -> Self::Future {
-        let handler = Arc::clone(&self.handler);
-        let shared = Arc::clone(&self.shared);
-        let abort = self.abort.clone();
-        let peer = self.peer;
-        let timer = self.timer.clone();
-        Box::pin(async move { Ok(respond(handler, shared, abort, timer, peer, request).await) })
+        let limits = self.shared.config.limits;
+        let declared = request
+            .headers()
+            .get(header::CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<usize>().ok());
+        if declared.is_some_and(|length| length > limits.max_body_bytes) {
+            let refused = status_response(StatusCode::PAYLOAD_TOO_LARGE, None);
+            return Responding::Refused(Some(refused));
+        }
+        let deadline = self
+            .shared
+            .config
+            .request_timeout
+            .map(|timeout| self.shared.runtime.now() + timeout);
+        let (parts, incoming) = request.into_parts();
+        let body = Body::wrap(Wire(incoming)).limited(limits.max_body_bytes);
+        // The request lasts while the service future holds `request_end`, and then while the response body does. When
+        // hyper drops them because the client went away, that cancels everything spawned on the request's scope.
+        let (context, request_end) = RequestContext::served(
+            RequestId(self.shared.next_request.fetch_add(1, Ordering::Relaxed)),
+            &self.shared.scopes,
+            deadline,
+            Some(self.peer),
+        );
+        Responding::Handling(Handling {
+            handled: Contained::new(&*self.handler, Request::from_parts(parts, body), context),
+            deadline: deadline.map(|deadline| self.timer.until(deadline)),
+            request_end: Some(request_end),
+            abort: self.abort.clone(),
+        })
     }
 }
 
@@ -333,47 +356,25 @@ fn status_response(status: StatusCode, request: Option<RequestEnd>) -> Response<
     response
 }
 
-async fn respond<H: Handler>(
-    handler: Arc<H>,
-    shared: Arc<Shared>,
+struct Handling {
+    handled: Contained,
+    deadline: Option<super::timer::Sleep>,
+    request_end: Option<RequestEnd>,
     abort: CancellationToken,
-    timer: ConnectionTimer,
-    peer: SocketAddr,
-    request: Request<Incoming>,
+}
+
+/// The response to one request: already decided, or waiting on the handler and the request's deadline. hyper keeps it
+/// in a slot it allocates once a connection.
+enum Responding {
+    Refused(Option<Response<Guarded>>),
+    Handling(Handling),
+}
+
+fn finish(
+    response: Option<Response<Body>>,
+    request_end: RequestEnd,
+    abort: CancellationToken,
 ) -> Response<Guarded> {
-    let limits = shared.config.limits;
-    let declared = request
-        .headers()
-        .get(header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<usize>().ok());
-    if declared.is_some_and(|length| length > limits.max_body_bytes) {
-        return status_response(StatusCode::PAYLOAD_TOO_LARGE, None);
-    }
-    let deadline = shared
-        .config
-        .request_timeout
-        .map(|timeout| shared.runtime.now() + timeout);
-    let (parts, incoming) = request.into_parts();
-    let body = Body::wrap(Wire(incoming)).limited(limits.max_body_bytes);
-    // The request lasts while this future holds `request`, and then while the response body does. When hyper drops
-    // them because the client went away, that cancels everything spawned on the request's scope.
-    let (context, request_end) = RequestContext::served(
-        RequestId(shared.next_request.fetch_add(1, Ordering::Relaxed)),
-        &shared.scopes,
-        deadline,
-        Some(peer),
-    );
-    let handled = Contained::new(&*handler, Request::from_parts(parts, body), context);
-    let response = match deadline {
-        Some(deadline) => match race(handled, timer.until(deadline)).await {
-            Either::First(response) => response,
-            Either::Second(()) => {
-                return status_response(StatusCode::SERVICE_UNAVAILABLE, Some(request_end));
-            }
-        },
-        None => handled.await,
-    };
     // The head has not been sent, so a handler that panicked can still be answered.
     let Some(response) = response else {
         return status_response(StatusCode::INTERNAL_SERVER_ERROR, Some(request_end));
@@ -399,6 +400,36 @@ async fn respond<H: Handler>(
             _request: Some(request_end),
         },
     )
+}
+
+impl Future for Responding {
+    type Output = Result<Response<Guarded>, Infallible>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let handling = match self.get_mut() {
+            Self::Refused(refused) => {
+                return Poll::Ready(Ok(refused.take().expect("polled after completion")));
+            }
+            Self::Handling(handling) => handling,
+        };
+        if let Poll::Ready(response) = Pin::new(&mut handling.handled).poll(cx) {
+            let request_end = handling
+                .request_end
+                .take()
+                .expect("polled after completion");
+            return Poll::Ready(Ok(finish(response, request_end, handling.abort.clone())));
+        }
+        if let Some(deadline) = &mut handling.deadline
+            && Pin::new(deadline).poll(cx).is_ready()
+        {
+            let request_end = handling.request_end.take();
+            return Poll::Ready(Ok(status_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                request_end,
+            )));
+        }
+        Poll::Pending
+    }
 }
 
 /// A handler's future with its panics contained: one that panics, while being called or while being polled, ends with
