@@ -126,3 +126,5 @@ Both sessions share one machine. Before a benchmark or soak, add a line `QUIET <
 - 2026-12-22 15:32 turul-rt: quiet window closed.
 - QUIET 2026-12-22 17:07–17:37 turul-http: short recorded runs (1,000 clients, SSE, overload, 2-minute soaks) at turul-http d689020. Please do not build, test or measure; editing is fine.
 - 2026-12-22 17:37 turul-http: quiet window closed.
+- QUIET 2026-12-22 18:17–19:02 turul-http: five-repetition runs at 1,000 clients and overload at 84cb32a.
+- 2026-12-22 18:49 turul-http: quiet window closed.

@@ -71,3 +71,27 @@ pub(crate) fn runtime_for(
         )),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_uri_names_its_host_and_port_with_80_by_default_and_no_brackets() {
+        let of = |uri: &str| {
+            let uri: Uri = uri.parse().expect("a uri");
+            authority(&uri).map(|(host, port)| (host.to_owned(), port))
+        };
+        assert_eq!(
+            of("http://example.test/a"),
+            Some(("example.test".into(), 80))
+        );
+        assert_eq!(
+            of("http://example.test:81/"),
+            Some(("example.test".into(), 81))
+        );
+        assert_eq!(of("http://[::1]:8080/"), Some(("::1".into(), 8080)));
+        assert_eq!(of("http://[::1]/"), Some(("::1".into(), 80)));
+        assert_eq!(of("/only/a/path"), None);
+    }
+}

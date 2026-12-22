@@ -299,4 +299,5 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-22 | D3: `Body::coalesce` added as an opt-in experiment. |
 | 2026-12-22 | Amended with ADR-002: no backend features (D1); `Listener` and `Connect` in turul-rt's contract, which reverses I/O option A (D6); servers and clients are built by builders (D7, D9); one conformance transport over any sockets (D11). |
 | 2026-12-22 | D5: a body that has already failed is answered `500`; a later failure ends the response unfinished. |
+| 2026-12-22 | D3: `Body::coalesce` stays opt-in; it lengthens the longest gaps between events (p99 0.4 to 1.6 ms on tokio, doubled on native, saturated streams). |
 | 2026-12-22 | The connection count and the pool are modules of their own (`drain.rs`, `pool.rs`); they and the body channel have loom models. |

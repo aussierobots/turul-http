@@ -74,7 +74,7 @@ A server started with `serve WORKERS COALESCE` joins a stream's frames into writ
 
 ## Results
 
-The tables below were measured with 64 clients before turul-rt's application facade, and are kept for that. Figures at 1,000 clients on the facade, with a plain hyper control, are in [`docs/plans/park-review.md`](../../docs/plans/park-review.md).
+The tables below were measured with 64 clients before turul-rt's application facade, and are kept for that. Current figures, at 1,000 clients on the facade with a plain hyper control, are in [`docs/plans/park-review.md`](../../docs/plans/park-review.md).
 
 Measured 2026-12-22 at turul-http `d086efe` with turul-rt `c4f60e0`, clean clones, on an Apple M5 Max (18 logical CPUs), macOS 27.3, rustc 1.100.1. Data and environment are in [`results/`](results/). Medians of three runs. One machine, loopback, load and server sharing its cores: these compare servers here and are not capacity figures for a deployment. All rows verified, with no failures and no handler left behind. `owned` and `owned-lending` are left out because the server places no work; `borrowed` and `borrowed-slots` were not run.
 

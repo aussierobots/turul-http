@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
-    Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, TcpConnector, Uri,
+    Body, Connector, HttpClient, HttpError, Request, RequestContext, Response, SendOptions,
+    TcpConnector, Uri,
 };
 use turul_rt::net::{Net, TcpListener};
-use turul_rt::{Runtime, RuntimeHandle};
+use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
 
 fn run<F: std::future::Future>(check: impl FnOnce(RuntimeHandle) -> F) -> F::Output {
     let runtime = Runtime::builder()
@@ -282,4 +283,22 @@ fn an_idle_connection_to_an_authority_not_visited_again_is_dropped() {
         first.shutdown(Duration::from_secs(1)).await;
         second.shutdown(Duration::from_secs(1)).await;
     });
+}
+
+/// A connector whose sockets belong to no runtime in particular leaves the builder to be told which to run on.
+#[test]
+fn a_client_that_nothing_names_a_runtime_for_is_refused() {
+    struct Anywhere;
+    impl Connector for Anywhere {
+        type Io = turul_rt::net::TcpStream;
+
+        fn connect(&self, _: &Uri) -> BoxFuture<'static, std::io::Result<Self::Io>> {
+            Box::pin(async { Err(std::io::ErrorKind::Unsupported.into()) })
+        }
+    }
+    let refused = Client::builder().connector(Anywhere).build();
+    assert_eq!(
+        refused.err().expect("refused").kind(),
+        std::io::ErrorKind::InvalidInput
+    );
 }

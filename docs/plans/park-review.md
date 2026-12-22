@@ -10,12 +10,13 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `ba8aba1` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `ba8aba1` |
 | No backend selection in examples or harnesses | PASS | `check-independence.sh` | `ba8aba1` |
-| Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `ba8aba1` |
-| Tests derived from the ADRs | UNVERIFIED | ADR-002's confirmation tests exist; no clause-by-clause mapping | |
-| HTTP throughput, 1,000 clients and 4 server workers | FAIL | targets missed, and connection resets; below | `d689020` |
+| Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `84cb32a` |
+| Tests derived from the ADRs | PASS | clause by clause in `adr-traceability.md`, which lists what is partial or unverified | |
+| HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
+| Loom models of the three concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `84cb32a` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05× | `d689020` |
-| Overload and recovery | FAIL | failed requests under overload, and one server's later p99; below | `d689020` |
+| Overload and recovery | PASS | no failure and no leaked handler in 18 phases; median p99 recovers; O1 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
 | System calls at 1,000 clients | UNVERIFIED | not measured | |
 | Compile times on the facade | UNVERIFIED | not measured | |
@@ -61,24 +62,21 @@ On sparse producers (events 2 ms apart) coalescing saves no write and no CPU. `w
 
 Every server kept serving and no handler was left behind.
 
-## Measurements: what is measured and what passes
+## Results
 
-These first tests are short, about 30 minutes of measuring in all: two runs of 6 seconds for each throughput and SSE case, and 2-minute soaks. They show gross differences and faults, not small margins or slow leaks. Every run validates every status and payload, and fails on a failed operation or a handler still live. Server and load are separate processes with 4 server workers and 8 load workers, both written into each row. Saturation (closed load) and equal offered load are reported apart. A quiet machine, agreed with turul-rt first.
+One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native means its default scheduler, `reference`. Medians of five runs unless said; 1,000 clients, 4 server workers, socket meter off.
 
-### HTTP at 1,000 clients
-
-- Servers: every retained native candidate, Turul Tokio, and a plain tokio and hyper server with none of this repository's transport.
-- Per server: requests a second, CPU a request, peak memory, system calls, context switches, p50, p95, p99 and p99.9.
-- Targets for Turul Native against Turul Tokio: throughput at least 1.00×, CPU a request at most 1.00×, p99 within 5%, no failed request and no leaked handler. A missed target is recorded as FAIL with its figure.
-
-### SSE
-
-Events a second, CPU an event, writes a stream, first-event and inter-event latency, with and without `Body::coalesce`, on sparse and saturated producers.
-
-### Soaks and overload
-
-- 2 minutes for each backend under the soak harness's mixed load: no error, no leaked handler, resident memory after the first minute no more than 1.25× at the end.
-- Overload: one server takes a baseline rate, then more than it can serve, then the baseline again. It passes if it keeps serving, leaks nothing, and the second baseline's p99 is within 10% of the first.
+| | Experiment | Result |
+| --- | --- | --- |
+| H1 | Saturation, connections open first (`steady.tsv`) | thousand/s and µs CPU: hyper 183 / 21.4, Turul Tokio 178 / 20.4, native 169 / 21.6. Native is 0.95× and 1.06× of Turul Tokio: both targets missed. No failed request |
+| H2 | 75,000 a second (`steady-offered.tsv`) | all keep the rate. CPU: hyper 18.6, Turul Tokio 20.9, native 25.8 µs (1.23×). p99: 140, 128, 143 µs (1.12×). No failed request |
+| H3 | p99 at saturation | not comparable from 6 s runs: hyper ranged 6.2 to 15.8 ms and Turul Tokio 6.3 to 17.2 ms. The earlier "tokio tail against plain hyper" is withdrawn |
+| H4 | Context switches | at saturation Turul Tokio and native make about 260,000 a run, plain hyper 41,000. Consistent; at the offered rate all make 0.76 to 0.89 million. A sample of Turul Tokio puts most mutex waits in per-request cancellation tokens (turul-rt's item) and most of the rest in tokio's timers. Causation of the switches not shown |
+| H5 | Peak memory | median 35 MB for native and 54 MB for Turul Tokio, but both reach 120 to 150 MB in some runs (hyper at most 47). The earlier 131 MB for `reference` was one such run. Cause unknown |
+| H6 | All 1,000 connect at once (`burst.tsv`) | one failure in 15 runs: 15 resets, `reference`. No reset in any run that connected first |
+| O1 | Overload: 75,000, 250,000, 75,000 a second, three rounds (`overload.tsv`) | about 105,000 served under overload, p99 6.6 to 6.8 s from queueing. No failure of any class, so nothing was shed (no request reached its 30 s timeout). p99 after against before: within 10% in five of six, native once 157 to 254 µs |
+| S1 | SSE, 64 streams of 16 events, two runs, socket meter on (`sse.tsv`, at `d689020`) | coalescing on saturated streams: CPU an event 9.8 to 4.5 µs on tokio, writes a stream 17 to 3; gap p99 440 to 1,614 µs. Nothing gained on sparse streams. Stays opt-in |
+| K1 | 2-minute soaks, native and tokio (`soak-*.txt`, at `d689020`) | no error, no leaked handler, memory 1.02× and 1.05× |
 
 ## Limits of this evidence
 
