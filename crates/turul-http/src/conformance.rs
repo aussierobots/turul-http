@@ -5,7 +5,7 @@ use std::future::{Future, pending, poll_fn};
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -76,6 +76,7 @@ pub const CHECKS: &[Check] = checks![
     panic_after_the_head_is_sent_ends_only_that_connection,
     a_body_already_failed_is_answered_500,
     a_handler_cannot_cancel_the_servers_shutdown,
+    a_context_kept_past_its_request_is_cancelled,
     connection_cap_rejects_the_excess_and_recovers,
     connection_cap_boundaries,
     shutdown_after_a_failed_accept_returns,
@@ -96,6 +97,8 @@ struct State {
     upload_complete: AtomicBool,
     /// Set once the client has the head of the response whose producer is to panic.
     head_read: AtomicBool,
+    /// A request's context, kept past the request.
+    kept: Mutex<Option<RequestContext>>,
 }
 
 struct Guard(Arc<State>);
@@ -211,6 +214,10 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
             let route = path.trim_start_matches('/').split('/').next().unwrap_or("");
             match route {
                 "hello" => respond(StatusCode::OK, "hello"),
+                "keep" => {
+                    *state.kept.lock().unwrap() = Some(cx);
+                    respond(StatusCode::OK, "kept")
+                }
                 "status" => {
                     let mut response = respond(StatusCode::IM_A_TEAPOT, "short and stout");
                     response
@@ -1475,6 +1482,28 @@ pub async fn a_handler_cannot_cancel_the_servers_shutdown(transport: &dyn Transp
     let new_connection = transport.client(ClientConfig::default());
     let response = send(&*new_connection, get(uri(&server, "/hello"))).await;
     assert_eq!(text(response).await, "hello");
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A context that outlives its request reports the request cancelled, and runs nothing spawned through it, even
+/// when the handler never looked at its scope while the request lasted.
+pub async fn a_context_kept_past_its_request_is_cancelled(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let client = transport.client(ClientConfig::default());
+    let response = send(&*client, get(uri(&server, "/keep"))).await;
+    assert_eq!(text(response).await, "kept");
+    let cx = state.kept.lock().unwrap().clone().expect("the context was kept");
+    transport
+        .runtime()
+        .timeout(Duration::from_secs(5), cx.cancelled())
+        .await
+        .expect("the request is over");
+    let ran = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&ran);
+    let spawned = cx.spawn(async move { flag.store(true, Ordering::SeqCst) });
+    assert!(spawned.await.is_err());
+    assert!(!ran.load(Ordering::SeqCst));
     server.shutdown(Duration::from_secs(1)).await;
 }
 

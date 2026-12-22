@@ -25,7 +25,8 @@ while IFS= read -r file; do
   # The files of the modelled protocols.
   case "$file" in
     crates/turul-http/src/body.rs | crates/turul-http/src/drain.rs | crates/turul-http/src/pool.rs | \
-      crates/turul-http/src/sync.rs | crates/turul-http/src/hyper/client.rs | crates/turul-http/src/hyper/server.rs | \
+      crates/turul-http/src/sync.rs | crates/turul-http/src/lazy.rs | crates/turul-http/src/context.rs | \
+      crates/turul-http/src/hyper/client.rs | crates/turul-http/src/hyper/server.rs | \
       ci/turul-rt.rev) models=1 ;;
   esac
   case "$file" in

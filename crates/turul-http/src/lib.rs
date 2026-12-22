@@ -12,6 +12,8 @@ mod drain;
 mod error;
 mod handler;
 mod io;
+#[cfg(any(feature = "hyper", loom))]
+mod lazy;
 mod limits;
 #[cfg(any(feature = "hyper", loom))]
 mod pool;

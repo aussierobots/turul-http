@@ -16,12 +16,13 @@ use http_body::{Frame, SizeHint};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use turul_rt_core::{
-    BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, ScopeHandle, TaskScope,
+    BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, TaskScope,
 };
 
 use super::bridge::Io;
 use super::race::{Either, race};
 use super::timer::ConnectionTimer;
+use crate::context::{RequestEnd, ServerScopes};
 use crate::drain::{Connection, Connections};
 use crate::io::runtime_for;
 use crate::{Body, BodyError, Handler, Limits, Listener, RequestContext, RequestId};
@@ -62,8 +63,8 @@ impl Default for Config {
 struct Shared {
     runtime: RuntimeHandle,
     config: Config,
-    scope: ScopeHandle,
-    shutdown: CancellationToken,
+    /// The server's scope and shutdown token.
+    scopes: Arc<ServerScopes>,
     connections: Arc<Connections>,
     next_request: AtomicU64,
 }
@@ -157,8 +158,10 @@ impl Server {
         let shared = Arc::new(Shared {
             runtime: runtime.clone(),
             config,
-            scope: scope.handle(),
-            shutdown: CancellationToken::new(),
+            scopes: Arc::new(ServerScopes {
+                scope: scope.handle(),
+                shutdown: CancellationToken::new(),
+            }),
             connections: Arc::new(Connections::new()),
             next_request: AtomicU64::new(1),
         });
@@ -196,7 +199,7 @@ impl Server {
     /// watch [`RequestContext::shutdown`] end at once.
     pub async fn shutdown(mut self, grace: Duration) {
         let shared = &self.shared;
-        shared.shutdown.cancel();
+        shared.scopes.shutdown.cancel();
         // The accept loop owns the listener; once it has ended no new connection is accepted or left in the backlog.
         if let Some(accept) = self.accept.as_mut() {
             let _ = accept.await;
@@ -226,7 +229,7 @@ async fn accept_loop<L: Listener, H: Handler>(
     shared: Arc<Shared>,
 ) -> io::Result<()> {
     loop {
-        let accepted = match race(shared.shutdown.cancelled(), listener.accept()).await {
+        let accepted = match race(shared.scopes.shutdown.cancelled(), listener.accept()).await {
             Either::First(()) => return Ok(()),
             Either::Second(accepted) => accepted,
         };
@@ -234,7 +237,7 @@ async fn accept_loop<L: Listener, H: Handler>(
             Ok((io, _)) if shared.at_capacity() => drop(io),
             Ok((io, peer)) => {
                 let counted = Connections::admit(&shared.connections);
-                shared.scope.spawn(serve(
+                shared.scopes.scope.spawn(serve(
                     io,
                     peer,
                     Arc::clone(&handler),
@@ -281,7 +284,7 @@ async fn serve<I, H>(
         .keep_alive(shared.config.keep_alive)
         .serve_connection(Io::new(io), service);
     let mut connection = pin!(connection);
-    let mut shutdown = pin!(shared.shutdown.cancelled());
+    let mut shutdown = pin!(shared.scopes.shutdown.cancelled());
     let mut aborted = pin!(abort.cancelled());
     let mut shutting_down = false;
     // An error here is the client's (reset, malformed request) and has no one to report to.
@@ -323,10 +326,10 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
     }
 }
 
-fn status_response(status: StatusCode, scope: Arc<TaskScope>) -> Response<Guarded> {
+fn status_response(status: StatusCode, request: Option<RequestEnd>) -> Response<Guarded> {
     let mut response = Response::new(Guarded {
         body: Body::empty(),
-        _scope: scope,
+        _request: request,
     });
     *response.status_mut() = status;
     response
@@ -340,9 +343,6 @@ async fn respond<H: Handler>(
     peer: SocketAddr,
     request: Request<Incoming>,
 ) -> Response<Guarded> {
-    // The scope lives while the request does: this future, and then the response body, hold it. When hyper drops
-    // them because the client went away, the last drop cancels everything spawned on it.
-    let scope = Arc::new(shared.scope.child());
     let limits = shared.config.limits;
     let declared = request
         .headers()
@@ -350,7 +350,7 @@ async fn respond<H: Handler>(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<usize>().ok());
     if declared.is_some_and(|length| length > limits.max_body_bytes) {
-        return status_response(StatusCode::PAYLOAD_TOO_LARGE, scope);
+        return status_response(StatusCode::PAYLOAD_TOO_LARGE, None);
     }
     let deadline = shared
         .config
@@ -358,11 +358,11 @@ async fn respond<H: Handler>(
         .map(|timeout| shared.runtime.now() + timeout);
     let (parts, incoming) = request.into_parts();
     let body = Body::wrap(Wire(incoming)).limited(limits.max_body_bytes);
-    let context = RequestContext::new(
+    // The request lasts while this future holds `request`, and then while the response body does. When hyper drops
+    // them because the client went away, that cancels everything spawned on the request's scope.
+    let (context, request_end) = RequestContext::served(
         RequestId(shared.next_request.fetch_add(1, Ordering::Relaxed)),
-        scope.handle(),
-        // A child: a handler may cancel what it is given, and that must not stop the server.
-        shared.shutdown.child_token(),
+        &shared.scopes,
         deadline,
         Some(peer),
     );
@@ -370,24 +370,26 @@ async fn respond<H: Handler>(
     let response = match deadline {
         Some(deadline) => match race(handled, timer.until(deadline)).await {
             Either::First(response) => response,
-            Either::Second(()) => return status_response(StatusCode::SERVICE_UNAVAILABLE, scope),
+            Either::Second(()) => {
+                return status_response(StatusCode::SERVICE_UNAVAILABLE, Some(request_end));
+            }
         },
         None => handled.await,
     };
     // The head has not been sent, so a handler that panicked can still be answered.
     let Some(response) = response else {
-        return status_response(StatusCode::INTERNAL_SERVER_ERROR, scope);
+        return status_response(StatusCode::INTERNAL_SERVER_ERROR, Some(request_end));
     };
     let (parts, body) = response.into_parts();
     if let Some(failed) = body.failure_signal() {
         // A producer that has already failed has put nothing on the wire, so the client can still be told. A failure
         // from here on can only end the response unfinished.
         if failed.is_cancelled() {
-            return status_response(StatusCode::INTERNAL_SERVER_ERROR, scope);
+            return status_response(StatusCode::INTERNAL_SERVER_ERROR, Some(request_end));
         }
         // A producer that fails its body has a client that stopped reading; hyper is not polling the body and has no
         // write timeout, so the connection is dropped here.
-        scope.handle().spawn(async move {
+        request_end.spawn(async move {
             failed.cancelled().await;
             abort.cancel();
         });
@@ -396,7 +398,7 @@ async fn respond<H: Handler>(
         parts,
         Guarded {
             body,
-            _scope: scope,
+            _request: Some(request_end),
         },
     )
 }
@@ -457,10 +459,10 @@ impl http_body::Body for Wire {
     }
 }
 
-/// A response body that keeps the request's scope open until the body ends or is dropped.
+/// A response body that keeps the request going until the body ends or is dropped.
 struct Guarded {
     body: Body,
-    _scope: Arc<TaskScope>,
+    _request: Option<RequestEnd>,
 }
 
 impl http_body::Body for Guarded {

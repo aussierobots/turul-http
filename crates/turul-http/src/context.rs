@@ -1,10 +1,17 @@
 use std::fmt;
 use std::future::Future;
 use std::net::SocketAddr;
+#[cfg(feature = "hyper")]
+use std::sync::{Arc, OnceLock};
 
 use turul_rt_core::{
     CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle,
 };
+#[cfg(feature = "hyper")]
+use turul_rt_core::TaskScope;
+
+#[cfg(feature = "hyper")]
+use crate::lazy::Lazy;
 
 /// Identifies a request within a server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -28,8 +35,70 @@ pub struct RequestContext {
     /// Bounds the time until the response head is produced; a streaming body is not subject to it.
     pub deadline: Option<Instant>,
     pub remote_addr: Option<SocketAddr>,
-    scope: ScopeHandle,
-    shutdown: CancellationToken,
+    owner: Owner,
+}
+
+/// Where the request's scope and shutdown token come from.
+#[derive(Clone)]
+enum Owner {
+    /// The host made them and lends them.
+    Lent {
+        scope: ScopeHandle,
+        shutdown: CancellationToken,
+    },
+    /// The hyper server's: made when a handler first asks for them, since most never do, and making each takes a
+    /// lock that every request of the server would share.
+    #[cfg(feature = "hyper")]
+    Served(Arc<Served>),
+}
+
+/// The server's own scope and shutdown token, of which each request's are children.
+#[cfg(feature = "hyper")]
+pub(crate) struct ServerScopes {
+    pub(crate) scope: ScopeHandle,
+    pub(crate) shutdown: CancellationToken,
+}
+
+#[cfg(feature = "hyper")]
+struct Served {
+    server: Arc<ServerScopes>,
+    scope: Lazy<TaskScope>,
+    shutdown: OnceLock<CancellationToken>,
+}
+
+#[cfg(feature = "hyper")]
+impl Served {
+    /// The request's scope, cancelled already if the request is over.
+    fn scope(&self) -> Arc<TaskScope> {
+        let (scope, over) = self.scope.get(|| self.server.scope.child());
+        if over {
+            scope.cancel();
+        }
+        scope
+    }
+}
+
+/// Held for as long as a served request lasts. Dropping it cancels the request's scope, with what was spawned on it.
+#[cfg(feature = "hyper")]
+pub(crate) struct RequestEnd(Arc<Served>);
+
+#[cfg(feature = "hyper")]
+impl RequestEnd {
+    pub(crate) fn spawn<F>(&self, future: F)
+    where
+        F: Future<Output = ()> + MaybeSend + 'static,
+    {
+        self.0.scope().spawn(future);
+    }
+}
+
+#[cfg(feature = "hyper")]
+impl Drop for RequestEnd {
+    fn drop(&mut self) {
+        if let Some(scope) = self.0.scope.end() {
+            scope.cancel();
+        }
+    }
 }
 
 impl RequestContext {
@@ -45,9 +114,30 @@ impl RequestContext {
             request_id,
             deadline,
             remote_addr,
-            scope,
-            shutdown,
+            owner: Owner::Lent { scope, shutdown },
         }
+    }
+
+    /// The context of a request the hyper server is serving, and what ends it.
+    #[cfg(feature = "hyper")]
+    pub(crate) fn served(
+        request_id: RequestId,
+        server: &Arc<ServerScopes>,
+        deadline: Option<Instant>,
+        remote_addr: Option<SocketAddr>,
+    ) -> (Self, RequestEnd) {
+        let served = Arc::new(Served {
+            server: Arc::clone(server),
+            scope: Lazy::new(),
+            shutdown: OnceLock::new(),
+        });
+        let context = Self {
+            request_id,
+            deadline,
+            remote_addr,
+            owner: Owner::Served(Arc::clone(&served)),
+        };
+        (context, RequestEnd(served))
     }
 
     /// Spawns a task owned by the request.
@@ -56,18 +146,33 @@ impl RequestContext {
         F: Future + MaybeSend + 'static,
         F::Output: MaybeSend + 'static,
     {
-        self.scope.spawn(future)
+        match &self.owner {
+            Owner::Lent { scope, .. } => scope.spawn(future),
+            #[cfg(feature = "hyper")]
+            Owner::Served(served) => served.scope().spawn(future),
+        }
     }
 
     /// Completes when the request is cancelled: the client went away, the deadline passed, or shutdown ran out of
     /// grace.
     pub fn cancelled(&self) -> CancelledFuture {
-        self.scope.cancelled()
+        match &self.owner {
+            Owner::Lent { scope, .. } => scope.cancelled(),
+            #[cfg(feature = "hyper")]
+            Owner::Served(served) => served.scope().cancelled(),
+        }
     }
 
     /// Cancelled when the host begins shutting down. A long-lived stream watches it and ends cleanly.
     pub fn shutdown(&self) -> &CancellationToken {
-        &self.shutdown
+        match &self.owner {
+            Owner::Lent { shutdown, .. } => shutdown,
+            // A child: a handler may cancel what it is given, and that must not stop the server.
+            #[cfg(feature = "hyper")]
+            Owner::Served(served) => served
+                .shutdown
+                .get_or_init(|| served.server.shutdown.child_token()),
+        }
     }
 }
 
