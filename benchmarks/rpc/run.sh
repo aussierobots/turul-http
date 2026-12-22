@@ -19,6 +19,10 @@
 #
 # KEEP_GOING=1 records an HTTP run that did not verify, with its failures, instead of stopping at it.
 #
+# A server name ending in `@NAME` serves with another build, the binaries in $VARIANTS/NAME (`tokio` and `native`), so
+# that two versions of the code are compared in one interleaved study; the load stays this tree's. A study cannot say
+# from which sources they came: record that beside the rows.
+#
 # A server name ending in `+notimeouts` serves with no request and no header read timeout.
 #
 # TIME_WAIT_LIMIT (500) is how many sockets may still be closing when a run starts. A run of 1,000 clients leaves that
@@ -80,10 +84,12 @@ one() { # server transport workload run [rate]
   unset TURUL_RPC_NO_TIMEOUTS
   case "$server" in *+notimeouts) server=${server%+notimeouts}; export TURUL_RPC_NO_TIMEOUTS=1 ;; esac
   case "$server" in *+coalesce) server=${server%+coalesce}; serve=("$server_workers" "${COALESCE:-16384}") ;; esac
+  local builds=$scratch
+  case "$server" in *@*) builds=${VARIANTS:?a directory of other builds}/${server#*@}; server=${server%@*} ;; esac
   if [ "$server" = hyper ]; then binary=hyper; elif [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -rf "$dir"; mkdir "$dir"
   if [ "$transport" = direct ]; then
-    row=$(/usr/bin/time -l -o "$dir/time" "$scratch/$binary" direct "$workload" "$duration" "$active") ||
+    row=$(/usr/bin/time -l -o "$dir/time" "$builds/$binary" direct "$workload" "$duration" "$active") ||
       refused "server=$label run=$run $row"
     cpu=$(awk '/ real .* user .* sys$/ { printf "%.2f", $3 + $5 }' "$dir/time")
   else
@@ -91,7 +97,7 @@ one() { # server transport workload run [rate]
     for _ in $(seq 90); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt "${TIME_WAIT_LIMIT:-500}" ] && break; sleep 1; done
     mkfifo "$dir/stop"
     # The server ends when its input has a line or ends, so it reads a pipe this shell holds open.
-    /usr/bin/time -l -o "$dir/time" "$scratch/$binary" serve "${serve[@]}" < "$dir/stop" > "$dir/serve" &
+    /usr/bin/time -l -o "$dir/time" "$builds/$binary" serve "${serve[@]}" < "$dir/stop" > "$dir/serve" &
     timer=$!
     exec 3> "$dir/stop"
     for _ in $(seq 100); do grep -q '^listening' "$dir/serve" 2>/dev/null && break; sleep 0.1; done
