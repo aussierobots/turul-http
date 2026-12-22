@@ -10,8 +10,8 @@ description = "Latency and throughput with a fixed number of requests active at 
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true, features = ["candidates"] }
-turul-rt = { workspace = true }
+# The harness runs on whichever native scheduler TURUL_RT_NATIVE_CANDIDATE names.
+turul-rt = { workspace = true, features = ["candidates"] }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 http-body = { workspace = true }

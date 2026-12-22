@@ -10,11 +10,11 @@ description = "JSON-RPC over HTTP and server-sent events: a server, and a load d
 publish = false
 
 [features]
-counters = ["example-prelude/counters"]
+counters = ["turul-rt/counters"]
 
 [dependencies]
-example-prelude = { workspace = true, features = ["candidates"] }
-turul-rt = { workspace = true }
+# The harness runs on whichever native scheduler TURUL_RT_NATIVE_CANDIDATE names.
+turul-rt = { workspace = true, features = ["candidates"] }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 turul-rpc = { workspace = true }

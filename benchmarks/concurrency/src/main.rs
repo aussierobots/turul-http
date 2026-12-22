@@ -28,15 +28,15 @@
 //! prints the nanoseconds one task spends per call.
 //!
 //! `cargo run --release -p turul-http-concurrency -- load 127.0.0.1:8080 immediate 20 500` (native), or on tokio with
-//! `--features example-prelude/tokio`.
+//! `TURUL_BACKEND=tokio` and `--features turul-rt/tokio`.
 
 use std::io::Write;
 use std::time::Duration;
 
 use turul_http_concurrency::{
-    BACKEND, Expiry, Fault, Runtime, Workload, drive, percentile, pool_study, start, timer_only,
+    Expiry, Fault, Workload, drive, percentile, pool_study, start, timer_only,
 };
-use turul_rt::{CancellationToken, RuntimeHandle};
+use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
 
 type Failed = Box<dyn std::error::Error>;
 
@@ -61,10 +61,10 @@ async fn wait_for_stop(handle: &RuntimeHandle, seconds: u64) {
 }
 
 fn serve(seconds: u64, workers: usize, deadlines: bool) -> Result<(), Failed> {
-    let runtime = Runtime::multi_thread(workers)?;
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, stats) = start(&handle, Fault::None, deadlines).await?;
+        let (server, stats) = start(&runtime.net(), Fault::None, deadlines).await?;
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         wait_for_stop(&handle, seconds).await;
@@ -85,15 +85,15 @@ fn serve_with_load(args: &[String]) -> Result<(), Failed> {
     let (seconds, workers, active): (u64, usize, usize) =
         (seconds.parse()?, workers.parse()?, active.parse()?);
     let workload = Workload::parse(workload).ok_or("an unknown workload")?;
-    let runtime = Runtime::multi_thread(workers)?;
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
     let handle = runtime.handle();
     let target = target.parse()?;
     runtime.block_on(async {
-        let (server, stats) = start(&handle, Fault::None, true).await?;
+        let (server, stats) = start(&runtime.net(), Fault::None, true).await?;
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         let outbound = handle.spawn(drive(
-            handle.clone(),
+            runtime.net(),
             target,
             workload,
             active,
@@ -103,7 +103,7 @@ fn serve_with_load(args: &[String]) -> Result<(), Failed> {
         ));
         wait_for_stop(&handle, seconds + 30).await;
         if let Ok(report) = outbound.await {
-            print_report(workload, active, &report);
+            print_report(runtime.backend(), workload, active, &report);
         }
         server.shutdown(Duration::from_secs(5)).await;
         println!("served={}", stats.served());
@@ -121,11 +121,10 @@ fn load(args: &[String]) -> Result<(), Failed> {
     let (seconds, active): (u64, usize) = (seconds.parse()?, active.parse()?);
     let ramp: u64 = rest.first().map_or(Ok(0), |ramp| ramp.parse())?;
     let workers: usize = rest.get(1).map_or(Ok(8), |workers| workers.parse())?;
-    let runtime = Runtime::multi_thread(workers)?;
-    let handle = runtime.handle();
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
     let addr = addr.parse()?;
     let report = runtime.block_on(drive(
-        handle,
+        runtime.net(),
         addr,
         workload,
         active,
@@ -133,7 +132,7 @@ fn load(args: &[String]) -> Result<(), Failed> {
         Duration::from_secs(2),
         Duration::from_millis(ramp),
     ));
-    print_report(workload, active, &report);
+    print_report(runtime.backend(), workload, active, &report);
     Ok(())
 }
 
@@ -147,29 +146,25 @@ fn in_process(args: &[String]) -> Result<(), Failed> {
     let (seconds, active): (u64, usize) = (seconds.parse()?, active.parse()?);
     let ramp: u64 = rest.first().map_or(Ok(0), |ramp| ramp.parse())?;
     let workers: usize = rest.get(1).map_or(Ok(4), |workers| workers.parse())?;
-    let runtime = Runtime::multi_thread(workers)?;
-    let handle = runtime.handle();
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
     // With `split` the server has a runtime of its own in the same process, so only the scheduler is shared out.
     let split = rest.get(2).is_some_and(|word| word == "split");
     let server_runtime = if split {
-        Some(Runtime::multi_thread(workers)?)
+        Some(Runtime::builder().worker_threads(workers).build()?)
     } else {
         None
     };
     let own_server = match &server_runtime {
-        Some(own) => {
-            let own_handle = own.handle();
-            Some(own.block_on(start(&own_handle, Fault::None, true))?)
-        }
+        Some(own) => Some(own.block_on(start(&own.net(), Fault::None, true))?),
         None => None,
     };
     let report = runtime.block_on(async {
         let (server, _stats) = match own_server {
             Some(started) => started,
-            None => start(&handle, Fault::None, true).await?,
+            None => start(&runtime.net(), Fault::None, true).await?,
         };
         let report = drive(
-            handle.clone(),
+            runtime.net(),
             server.local_addr(),
             workload,
             active,
@@ -181,7 +176,7 @@ fn in_process(args: &[String]) -> Result<(), Failed> {
         server.shutdown(Duration::from_secs(5)).await;
         Ok::<_, Failed>(report)
     })?;
-    print_report(workload, active, &report);
+    print_report(runtime.backend(), workload, active, &report);
     Ok(())
 }
 
@@ -196,9 +191,8 @@ fn in_process_threads(args: &[String]) -> Result<(), Failed> {
     };
     let active: usize = active.parse()?;
     let workers: usize = rest.first().map_or(Ok(4), |workers| workers.parse())?;
-    let runtime = Runtime::multi_thread(workers)?;
-    let handle = runtime.handle();
-    let (server, _stats) = runtime.block_on(start(&handle, Fault::None, true))?;
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
+    let (server, _stats) = runtime.block_on(start(&runtime.net(), Fault::None, true))?;
     let addr = server.local_addr();
     let release = Barrier::new(active);
     let failures = Mutex::new(std::collections::BTreeMap::<String, u64>::new());
@@ -259,14 +253,20 @@ fn in_process_threads(args: &[String]) -> Result<(), Failed> {
         .collect::<Vec<_>>()
         .join(";");
     println!(
-        "{BACKEND}\tinproc-threads\t{active}\tok={ok}\tfailed={failed}\t{}",
+        "{}\tinproc-threads\t{active}\tok={ok}\tfailed={failed}\t{}",
+        runtime.backend(),
         if classes.is_empty() { "-" } else { &classes }
     );
     runtime.block_on(server.shutdown(Duration::from_secs(5)));
     Ok(())
 }
 
-fn print_report(workload: Workload, active: usize, report: &turul_http_concurrency::Report) {
+fn print_report(
+    backend: &str,
+    workload: Workload,
+    active: usize,
+    report: &turul_http_concurrency::Report,
+) {
     let classes = report
         .classes
         .iter()
@@ -274,7 +274,8 @@ fn print_report(workload: Workload, active: usize, report: &turul_http_concurren
         .collect::<Vec<_>>()
         .join(";");
     println!(
-        "{BACKEND}\t{workload:?}\t{active}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+        "{}\t{workload:?}\t{active}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+        backend,
         report.operations,
         report.per_second,
         percentile(&report.micros, 0.5),
@@ -305,22 +306,34 @@ fn timers(seconds: u64, tasks: usize, expiry: &str) -> Result<(), Failed> {
         "random" => Expiry::Random,
         _ => return Err("the expiry is together or random".into()),
     };
-    let runtime = Runtime::multi_thread(4)?;
+    let runtime = Runtime::builder().worker_threads(4).build()?;
     let handle = runtime.handle();
     let report = runtime.block_on(timer_only(handle, tasks, seconds, expiry));
     println!(
-        "{BACKEND}\ttimers\t{tasks}\t{expiry:?}\t{}\t{}\t{}\t{}\t{}",
-        report.sleeps, report.per_second, report.late_p50, report.late_p99, report.late_max
+        "{}\ttimers\t{tasks}\t{expiry:?}\t{}\t{}\t{}\t{}\t{}",
+        runtime.backend(),
+        report.sleeps,
+        report.per_second,
+        report.late_p50,
+        report.late_p99,
+        report.late_max
     );
     Ok(())
 }
 
 fn pool(seconds: u64, authorities: usize, active: usize) -> Result<(), Failed> {
-    let runtime = Runtime::multi_thread(8)?;
+    let runtime = Runtime::builder().worker_threads(8).build()?;
     let handle = runtime.handle();
-    let report = runtime.block_on(pool_study(handle, authorities, active, seconds));
+    let report = runtime.block_on(pool_study(
+        handle,
+        runtime.net(),
+        authorities,
+        active,
+        seconds,
+    ));
     println!(
-        "{BACKEND}\tpool\t{authorities}\t{active}\t{}\t{}\t{}\t{}\t{}\tfailures={}",
+        "{}\tpool\t{authorities}\t{active}\t{}\t{}\t{}\t{}\t{}\tfailures={}",
+        runtime.backend(),
         report.requests,
         report.per_second,
         report.p50,
@@ -332,7 +345,7 @@ fn pool(seconds: u64, authorities: usize, active: usize) -> Result<(), Failed> {
 }
 
 fn token(seconds: u64, live: usize) -> Result<(), Failed> {
-    let runtime = Runtime::multi_thread(4)?;
+    let runtime = Runtime::builder().worker_threads(4).build()?;
     let handle = runtime.handle();
     let (calls, elapsed) = runtime.block_on(async {
         let parent = CancellationToken::new();
@@ -362,7 +375,8 @@ fn token(seconds: u64, live: usize) -> Result<(), Failed> {
         (calls, handle.now().duration_since(started))
     });
     println!(
-        "{BACKEND}\ttoken\t{live}\t{calls}\t{}",
+        "{}\ttoken\t{live}\t{calls}\t{}",
+        runtime.backend(),
         (elapsed.as_nanos() as u64 * 4) / calls.max(1)
     );
     Ok(())

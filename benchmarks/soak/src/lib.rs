@@ -14,13 +14,13 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-pub use example_prelude::prelude::{BACKEND, Runtime};
-use example_prelude::prelude::{Connector, TcpListener, TcpStream};
-use turul_http::hyper::{Client, ClientConfig, Config, Server};
+use turul_http::hyper::{Client, Server};
 use turul_http::{
-    Body, BodyError, HttpClient, Request, RequestContext, Response, SendOptions, StatusCode, Uri,
+    Body, BodyError, HttpClient, Request, RequestContext, Response, SendOptions, StatusCode,
+    TcpConnector, Uri,
 };
-use turul_rt::{JoinHandle, RuntimeHandle};
+use turul_rt::net::Net;
+use turul_rt::{JoinHandle, Runtime, RuntimeHandle};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 const EVENT_DATA: usize = 200;
@@ -230,7 +230,7 @@ fn uri(addr: std::net::SocketAddr, path: &str) -> Uri {
 
 async fn request_loop(
     runtime: RuntimeHandle,
-    client: Arc<Client<Connector>>,
+    client: Arc<Client<TcpConnector<Net>>>,
     addr: std::net::SocketAddr,
     counters: Arc<Counters>,
     until: turul_rt::Instant,
@@ -271,7 +271,7 @@ async fn request_loop(
 
 async fn stream_loop(
     runtime: RuntimeHandle,
-    client: Arc<Client<Connector>>,
+    client: Arc<Client<TcpConnector<Net>>>,
     addr: std::net::SocketAddr,
     counters: Arc<Counters>,
     until: turul_rt::Instant,
@@ -360,13 +360,14 @@ async fn stream_loop(
 
 async fn disconnect_loop(
     runtime: RuntimeHandle,
+    net: Net,
     addr: std::net::SocketAddr,
     counters: Arc<Counters>,
     until: turul_rt::Instant,
     mut seed: u64,
 ) {
     while runtime.now() < until {
-        match TcpStream::connect(&addr.ip().to_string(), addr.port()).await {
+        match net.connect(&addr.ip().to_string(), addr.port()).await {
             Ok(mut stream) => {
                 let bytes: &[u8] = match next(&mut seed) % 3 {
                     0 => b"GET /hold HTTP/1.1\r\nHost: s\r\n\r\n",
@@ -417,6 +418,8 @@ pub async fn join_load(tasks: Vec<JoinHandle<()>>, counters: &Counters) {
 
 /// What a run measured, enough to judge it.
 pub struct Totals {
+    /// The backend the run was on.
+    pub backend: &'static str,
     pub requests: u64,
     pub events_read: u64,
     pub streams_opened: u64,
@@ -484,11 +487,16 @@ pub fn failures(totals: &Totals) -> Vec<String> {
 /// Runs the soak for `duration`, sampling memory every `sample_every`, and returns its totals. With `print` it writes a
 /// line per sample.
 pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool) -> Totals {
-    let runtime = Runtime::multi_thread(4).expect("a runtime");
+    let runtime = Runtime::builder()
+        .worker_threads(4)
+        .build()
+        .expect("a runtime");
     let handle = runtime.handle();
+    let (net, backend) = (runtime.net(), runtime.backend());
     let counters = Arc::new(Counters::default());
     runtime.block_on(async {
-        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into())
+        let listener = net
+            .bind(([127, 0, 0, 1], 0).into())
             .await
             .expect("a listener");
         let shared = Arc::clone(&counters);
@@ -496,9 +504,12 @@ pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool
             serve_request(Arc::clone(&shared), fault, request, cx)
         };
         let server =
-            Server::bind(listener, service, Config::default(), &handle).expect("a server");
+            Server::builder().listener(listener).handler(service).build().expect("a server");
         let addr = server.local_addr();
-        let client = Arc::new(Client::new(Connector, &handle, ClientConfig::default()));
+        let client = Arc::new(Client::builder()
+        .connector(TcpConnector::new(net.clone()))
+        .build()
+        .expect("the network says which runtime it is on"));
         let until = handle.now() + duration;
         let mut load = Vec::new();
         for index in 0..32u64 {
@@ -524,6 +535,7 @@ pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool
         for index in 0..8u64 {
             load.push(handle.spawn(disconnect_loop(
                 handle.clone(),
+                net.clone(),
                 addr,
                 Arc::clone(&counters),
                 until,
@@ -543,7 +555,7 @@ pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool
             }
             if print {
                 println!(
-                    "{BACKEND} t={:>5}s rss={:?} KiB requests={} echoed={} events_sent={} events_read={} streams={}/{} disconnects={} live_handlers={} errors={} connect_errors={}",
+                    "{backend} t={:>5}s rss={:?} KiB requests={} echoed={} events_sent={} events_read={} streams={}/{} disconnects={} live_handlers={} errors={} connect_errors={}",
                     handle.now().duration_since(started).as_secs(),
                     rss_kib.last(),
                     counters.requests.load(Ordering::Relaxed),
@@ -572,6 +584,7 @@ pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool
                 .await;
         }
         Totals {
+            backend,
             requests: counters.requests.load(Ordering::Relaxed),
             events_read: counters.events_read.load(Ordering::Relaxed),
             streams_opened: counters.streams_opened.load(Ordering::Relaxed),
@@ -591,15 +604,18 @@ pub fn run(duration: Duration, sample_every: Duration, fault: Fault, print: bool
     })
 }
 
-/// A runtime of the backend this build uses, for tests of the harness itself.
+/// A runtime of the chosen backend, for tests of the harness itself.
 pub fn runtime() -> Runtime {
-    Runtime::multi_thread(2).expect("a runtime")
+    Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime")
 }
 
 /// Runs the disconnect load against an address nobody listens on, and returns how many connects it counted as failed.
 pub fn run_disconnects_against_nothing(duration: Duration) -> u64 {
     let runtime = runtime();
-    let handle = runtime.handle();
+    let (handle, net) = (runtime.handle(), runtime.net());
     let counters = Arc::new(Counters::default());
     runtime.block_on(async {
         // Bind and drop a listener to get a port nothing is listening on.
@@ -607,7 +623,7 @@ pub fn run_disconnects_against_nothing(duration: Duration) -> u64 {
         let addr = listener.local_addr().expect("an address");
         drop(listener);
         let until = handle.now() + duration;
-        disconnect_loop(handle.clone(), addr, Arc::clone(&counters), until, 1).await;
+        disconnect_loop(handle.clone(), net, addr, Arc::clone(&counters), until, 1).await;
     });
     counters.connect_errors()
 }

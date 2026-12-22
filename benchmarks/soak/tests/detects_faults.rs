@@ -15,6 +15,7 @@ fn soak(fault: Fault) -> Totals {
 
 fn passing() -> Totals {
     Totals {
+        backend: "none",
         requests: 1,
         events_read: 1,
         streams_opened: 1,

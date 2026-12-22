@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# A consumer that names a backend compiles turul-rt's facade and its macros with it.
 # Times `cargo check`, `cargo build` and `cargo build --release` for a consumer of each feature set of turul-http and
 # turul-sse, with and without turul-rpc: from a clean target directory, then again after touching the consumer's source.
 # Each consumer is a generated crate outside the workspace, built offline with the workspace's lock file. Writes
@@ -22,15 +23,16 @@ consumer() { # name, dependency lines
 }
 http() { printf 'turul-http = { path = "%s/crates/turul-http", features = [%s] }\\n' "$repo" "$1"; }
 sse() { printf 'turul-sse = { path = "%s/crates/turul-sse", features = [%s] }\\n' "$repo" "$1"; }
+runtime() { printf 'turul-rt = { path = "%s/../turul-rt/crates/turul-rt", default-features = false, features = [%s] }\\n' "$repo" "$1"; }
 rpc='turul-rpc = { version = "=0.2.5", default-features = false, features = ["async", "streams"] }\n'
 consumer sse "$(sse '')"
 consumer sse-stream "$(sse '"stream"')"
 consumer http "$(http '')"
 consumer http-hyper "$(http '"hyper"')"
-consumer http-tokio "$(http '"hyper", "rt-tokio"')"
-consumer http-native "$(http '"hyper", "rt-native"')"
-consumer rpc-http-sse-tokio "$(http '"hyper", "rt-tokio"')$(sse '"stream"')$rpc"
-consumer rpc-http-sse-native "$(http '"hyper", "rt-native"')$(sse '"stream"')$rpc"
+consumer http-tokio "$(http '"hyper"')$(runtime '"tokio"')"
+consumer http-native "$(http '"hyper"')$(runtime '"native"')"
+consumer rpc-http-sse-tokio "$(http '"hyper"')$(runtime '"tokio"')$(sse '"stream"')$rpc"
+consumer rpc-http-sse-native "$(http '"hyper"')$(runtime '"native"')$(sse '"stream"')$rpc"
 
 out="$here/compile-times.tsv"
 "$repo/scripts/env.sh" > "$here/compile-times.env"

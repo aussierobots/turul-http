@@ -3,15 +3,18 @@
 
 use std::time::Duration;
 
-use turul_http_concurrency::{Fault, Report, Runtime, Workload, drive, start};
+use turul_http_concurrency::{Fault, Report, Workload, drive, start};
+use turul_rt::Runtime;
 
 fn run(fault: Fault, workload: Workload, seconds: u64) -> Report {
-    let runtime = Runtime::multi_thread(4).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(4)
+        .build()
+        .expect("a runtime");
     runtime.block_on(async {
-        let (server, _) = start(&handle, fault, true).await.expect("a server");
+        let (server, _) = start(&runtime.net(), fault, true).await.expect("a server");
         let report = drive(
-            handle.clone(),
+            runtime.net(),
             server.local_addr(),
             workload,
             8,
@@ -111,14 +114,16 @@ fn events_out_of_order_are_detected() {
 
 #[test]
 fn a_server_that_is_not_there_is_classified_by_its_error() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
     let report = runtime.block_on(async {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let addr = listener.local_addr().expect("an address");
         drop(listener);
         drive(
-            handle,
+            runtime.net(),
             addr,
             Workload::Immediate,
             4,
@@ -142,7 +147,10 @@ fn a_server_that_is_not_there_is_classified_by_its_error() {
 
 #[test]
 fn timers_run_and_report_lateness() {
-    let runtime = Runtime::multi_thread(4).expect("a runtime");
+    let runtime = Runtime::builder()
+        .worker_threads(4)
+        .build()
+        .expect("a runtime");
     let handle = runtime.handle();
     for expiry in [
         turul_http_concurrency::Expiry::Together,
@@ -161,12 +169,16 @@ fn timers_run_and_report_lateness() {
 
 #[test]
 fn a_server_without_deadlines_serves_alike() {
-    let runtime = Runtime::multi_thread(4).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(4)
+        .build()
+        .expect("a runtime");
     let report = runtime.block_on(async {
-        let (server, _) = start(&handle, Fault::None, false).await.expect("a server");
+        let (server, _) = start(&runtime.net(), Fault::None, false)
+            .await
+            .expect("a server");
         let report = drive(
-            handle.clone(),
+            runtime.net(),
             server.local_addr(),
             Workload::Timer,
             4,

@@ -1,5 +1,5 @@
 use http::{Request, Response};
-use turul_rt::{BoxFuture, CancellationToken, Instant, MaybeSend, MaybeSync};
+use turul_rt_core::{BoxFuture, CancellationToken, Instant, MaybeSend, MaybeSync};
 
 use crate::{Body, HttpError};
 

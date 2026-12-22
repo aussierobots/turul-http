@@ -11,12 +11,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
-pub use example_prelude::prelude::{BACKEND, Runtime};
-use example_prelude::prelude::{Connector, TcpListener};
-use turul_http::hyper::{Client, ClientConfig};
+use turul_http::hyper::Client;
 use turul_http::{
-    Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, StatusCode, Uri,
+    Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, StatusCode,
+    TcpConnector, Uri,
 };
+use turul_rt::net::{Connect, Net};
 use turul_rt::{CancellationToken, RuntimeHandle};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
@@ -394,7 +394,7 @@ async fn read_all(
 
 async fn plain(
     runtime: &RuntimeHandle,
-    client: &Client<Connector>,
+    client: &Client<TcpConnector<Net>>,
     request: Request<Body>,
     expected: &[u8],
 ) -> Result<Done, Failure> {
@@ -427,7 +427,7 @@ async fn plain(
 
 async fn stream(
     runtime: &RuntimeHandle,
-    client: &Client<Connector>,
+    client: &Client<TcpConnector<Net>>,
     addr: std::net::SocketAddr,
     count: u64,
     interval_ms: u64,
@@ -523,7 +523,7 @@ async fn stream(
 
 async fn cancel(
     runtime: &RuntimeHandle,
-    client: &Client<Connector>,
+    client: &Client<TcpConnector<Net>>,
     addr: std::net::SocketAddr,
     seed: &mut u64,
 ) -> Result<Done, Failure> {
@@ -562,7 +562,7 @@ async fn cancel(
 
 async fn execute(
     runtime: &RuntimeHandle,
-    client: &Client<Connector>,
+    client: &Client<TcpConnector<Net>>,
     addr: std::net::SocketAddr,
     op: Op,
     seed: &mut u64,
@@ -644,7 +644,7 @@ struct Plan {
     seed: u64,
 }
 
-async fn client_loop(runtime: RuntimeHandle, plan: Plan) -> Seen {
+async fn client_loop(runtime: RuntimeHandle, net: Net, plan: Plan) -> Seen {
     let Plan {
         addr,
         workload,
@@ -656,7 +656,10 @@ async fn client_loop(runtime: RuntimeHandle, plan: Plan) -> Seen {
     } = plan;
     runtime.sleep_until(runtime.now() + delay).await;
     let mut attempted = 0u64;
-    let client = Client::new(Connector, &runtime, ClientConfig::default());
+    let client = Client::builder()
+        .connector(TcpConnector::new(net))
+        .build()
+        .expect("the network says which runtime it is on");
     let mut seen = Seen::default();
     while runtime.now() < until {
         let began = runtime.now();
@@ -737,7 +740,7 @@ pub fn percentile(sorted: &[u64], fraction: f64) -> u64 {
 /// Runs ACTIVE clients for `seconds` against the server at `addr`. Latencies count from `warm_up` on, failures from the
 /// start. The clients' first requests are spread over `ramp`; with none they all start at once.
 pub async fn drive(
-    runtime: RuntimeHandle,
+    net: Net,
     addr: std::net::SocketAddr,
     workload: Workload,
     active: usize,
@@ -745,6 +748,7 @@ pub async fn drive(
     warm_up: Duration,
     ramp: Duration,
 ) -> Report {
+    let runtime = net.runtime().expect("a network belongs to a runtime");
     let started = runtime.now();
     let until = started + Duration::from_secs(seconds);
     let measured_from = started + warm_up;
@@ -753,6 +757,7 @@ pub async fn drive(
             let delay = ramp.mul_f64(index as f64 / active.max(1) as f64);
             runtime.spawn(client_loop(
                 runtime.clone(),
+                net.clone(),
                 Plan {
                     addr,
                     workload,
@@ -822,14 +827,21 @@ pub async fn drive(
     report.operations = report.micros.len() as u64;
     let measured = seconds.saturating_sub(warm_up.as_secs()).max(1);
     report.per_second = report.micros.len() as u64 / measured;
-    report.server_live_after = live_after(&runtime, addr).await;
+    report.server_live_after = live_after(&runtime, &net, addr).await;
     report
 }
 
 /// Polls `/stats` until the server has no handler in flight, for up to three seconds. A handler that is still running
 /// then leaked.
-async fn live_after(runtime: &RuntimeHandle, addr: std::net::SocketAddr) -> Option<usize> {
-    let client = Client::new(Connector, runtime, ClientConfig::default());
+async fn live_after(
+    runtime: &RuntimeHandle,
+    net: &Net,
+    addr: std::net::SocketAddr,
+) -> Option<usize> {
+    let client = Client::builder()
+        .connector(TcpConnector::new(net.clone()))
+        .build()
+        .expect("the network says which runtime it is on");
     let mut live = None;
     for _ in 0..30 {
         let request = Request::builder()
@@ -852,14 +864,15 @@ async fn live_after(runtime: &RuntimeHandle, addr: std::net::SocketAddr) -> Opti
     live
 }
 
-/// Binds a server of this backend on a loopback port, with no connection cap, and returns it with its statistics. With
+/// Binds a server on a loopback port of the network's backend, with no connection cap, and returns it with its statistics. With
 /// `deadlines` off it has neither a request timeout nor a header-read timeout, which removes two timers per request.
 pub async fn start(
-    runtime: &RuntimeHandle,
+    net: &Net,
     fault: Fault,
     deadlines: bool,
 ) -> std::io::Result<(turul_http::hyper::Server, Arc<Stats>)> {
-    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+    let listener = net.bind(([127, 0, 0, 1], 0).into()).await?;
+    let runtime = net.runtime().expect("a network belongs to a runtime");
     let stats = Arc::new(Stats::default());
     let (waiting, shared) = (runtime.clone(), Arc::clone(&stats));
     let service = move |request: Request<Body>, cx: RequestContext| {
@@ -873,7 +886,11 @@ pub async fn start(
         config.request_timeout = None;
         config.header_read_timeout = None;
     }
-    let server = turul_http::hyper::Server::bind(listener, service, config, runtime)?;
+    let server = turul_http::hyper::Server::builder()
+        .listener(listener)
+        .handler(service)
+        .config(config)
+        .build()?;
     Ok((server, stats))
 }
 
@@ -966,22 +983,23 @@ pub struct PoolReport {
 /// meets all of them. Every answer is checked.
 pub async fn pool_study(
     runtime: RuntimeHandle,
+    net: Net,
     authorities: usize,
     active: usize,
     seconds: u64,
 ) -> PoolReport {
     let mut servers = Vec::with_capacity(authorities);
     for _ in 0..authorities {
-        servers.push(
-            start(&runtime, Fault::None, true)
-                .await
-                .expect("a server")
-                .0,
-        );
+        servers.push(start(&net, Fault::None, true).await.expect("a server").0);
     }
     let addrs: Arc<Vec<std::net::SocketAddr>> =
         Arc::new(servers.iter().map(|server| server.local_addr()).collect());
-    let client = Arc::new(Client::new(Connector, &runtime, ClientConfig::default()));
+    let client = Arc::new(
+        Client::builder()
+            .connector(TcpConnector::new(net.clone()))
+            .build()
+            .expect("the network says which runtime it is on"),
+    );
     let turn = Arc::new(AtomicU64::new(0));
     let started = runtime.now();
     let until = started + Duration::from_secs(seconds);

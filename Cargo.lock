@@ -196,7 +196,7 @@ name = "example-http-client"
 version = "0.0.1"
 dependencies = [
  "turul-http",
- "turul-http-example-prelude",
+ "turul-rt",
 ]
 
 [[package]]
@@ -204,7 +204,7 @@ name = "example-http-graceful-shutdown"
 version = "0.0.1"
 dependencies = [
  "turul-http",
- "turul-http-example-prelude",
+ "turul-rt",
  "turul-sse",
 ]
 
@@ -213,7 +213,7 @@ name = "example-http-hello-server"
 version = "0.0.1"
 dependencies = [
  "turul-http",
- "turul-http-example-prelude",
+ "turul-rt",
 ]
 
 [[package]]
@@ -222,16 +222,7 @@ version = "0.0.1"
 dependencies = [
  "serde_json",
  "turul-http",
- "turul-http-example-prelude",
-]
-
-[[package]]
-name = "example-prelude"
-version = "0.0.1"
-dependencies = [
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
 ]
 
 [[package]]
@@ -240,7 +231,7 @@ version = "0.0.1"
 dependencies = [
  "http-body",
  "turul-http",
- "turul-http-example-prelude",
+ "turul-rt",
  "turul-sse",
 ]
 
@@ -467,9 +458,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "linux-raw-sys"
@@ -700,15 +691,15 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -795,9 +786,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "socket2"
@@ -860,15 +851,15 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.54.1"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
  "socket2",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -940,8 +931,7 @@ dependencies = [
  "sync_wrapper",
  "thiserror",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
+ "turul-rt-core",
 ]
 
 [[package]]
@@ -950,19 +940,8 @@ version = "0.0.1"
 dependencies = [
  "http-body",
  "turul-http",
- "turul-http-example-prelude",
  "turul-rt",
  "turul-sse",
-]
-
-[[package]]
-name = "turul-http-example-prelude"
-version = "0.0.1"
-dependencies = [
- "example-prelude",
- "turul-http",
- "turul-rt-native",
- "turul-rt-tokio",
 ]
 
 [[package]]
@@ -977,7 +956,6 @@ dependencies = [
  "serde_json",
  "thiserror",
  "turul-http",
- "turul-http-example-prelude",
  "turul-rpc",
  "turul-rt",
  "turul-sse",
@@ -990,7 +968,6 @@ dependencies = [
  "futures-io",
  "http-body",
  "turul-http",
- "turul-http-example-prelude",
  "turul-rt",
  "turul-sse",
 ]
@@ -1046,6 +1023,17 @@ dependencies = [
 name = "turul-rt"
 version = "0.0.1"
 dependencies = [
+ "futures-io",
+ "turul-rt-core",
+ "turul-rt-macros",
+ "turul-rt-native",
+ "turul-rt-tokio",
+]
+
+[[package]]
+name = "turul-rt-core"
+version = "0.0.1"
+dependencies = [
  "async-channel",
  "async-executor",
  "async-task",
@@ -1053,12 +1041,12 @@ dependencies = [
  "concurrent-queue",
  "crossbeam-utils",
  "event-listener",
+ "futures-io",
  "loom",
  "parking_lot",
  "pin-project-lite",
  "thiserror",
  "turul-rt-executor",
- "turul-rt-macros",
  "web-time",
 ]
 
@@ -1089,7 +1077,7 @@ dependencies = [
  "async-executor",
  "async-io",
  "futures-io",
- "turul-rt",
+ "turul-rt-core",
  "turul-rt-executor",
 ]
 
@@ -1099,7 +1087,7 @@ version = "0.0.1"
 dependencies = [
  "futures-io",
  "tokio",
- "turul-rt",
+ "turul-rt-core",
 ]
 
 [[package]]
@@ -1113,8 +1101,7 @@ dependencies = [
  "thiserror",
  "turul-http",
  "turul-rt",
- "turul-rt-native",
- "turul-rt-tokio",
+ "turul-rt-core",
 ]
 
 [[package]]

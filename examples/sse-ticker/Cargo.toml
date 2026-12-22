@@ -10,7 +10,7 @@ description = "Stream server-sent events with keep-alives and read them back wit
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
+turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 http-body = { workspace = true }

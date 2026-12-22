@@ -27,13 +27,12 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use async_trait::async_trait;
-pub use example_prelude::prelude::{BACKEND, Runtime};
-use example_prelude::prelude::{Connector, TcpListener};
 use futures_core::Stream;
 use serde_json::{Value, json};
-use turul_http::hyper::{Client, ClientConfig, Config, Server};
+use turul_http::hyper::{Client, Config, Server};
 use turul_http::{
-    Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions, StatusCode,
+    Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
+    StatusCode, TcpConnector,
 };
 use turul_rpc::r#async::ToJsonRpcError;
 use turul_rpc::dispatch::parse_json_rpc_message;
@@ -42,6 +41,7 @@ use turul_rpc::{
     JsonRpcDispatcher, JsonRpcFrame, JsonRpcHandler, JsonRpcMessage, RequestId, RequestParams,
     SessionContext, StreamingJsonRpcDispatcher, StreamingJsonRpcHandler,
 };
+use turul_rt::net::{Connect, Net};
 use turul_rt::{Instant, RuntimeHandle};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
@@ -449,11 +449,8 @@ fn stamp(frame: &mut JsonRpcFrame) {
 
 /// Serves on an ephemeral loopback port, with no connection cap, and gives the meter the server counts in. With
 /// `coalesce`, a stream's frames are joined into writes of about that many bytes while they keep arriving.
-pub async fn start(
-    runtime: &RuntimeHandle,
-    coalesce: Option<usize>,
-) -> std::io::Result<(Server, Arc<Meter>)> {
-    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+pub async fn start(net: &Net, coalesce: Option<usize>) -> std::io::Result<(Server, Arc<Meter>)> {
+    let listener = net.bind(([127, 0, 0, 1], 0).into()).await?;
     let service = Service::new(coalesce);
     let meter = Arc::clone(&service.counters.meter);
     let listener = Listening {
@@ -466,7 +463,14 @@ pub async fn start(
         max_connections: None,
         ..Config::default()
     };
-    Ok((Server::bind(listener, handler, config, runtime)?, meter))
+    Ok((
+        Server::builder()
+            .listener(listener)
+            .handler(handler)
+            .config(config)
+            .build()?,
+        meter,
+    ))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -734,7 +738,7 @@ struct Observed {
 /// Sends one exchange with request ids from `id` and checks what comes back.
 async fn operate(
     runtime: &RuntimeHandle,
-    client: &Client<Connector>,
+    client: &Client<TcpConnector<Net>>,
     addr: SocketAddr,
     workload: Workload,
     exchange: &Exchange,
@@ -1100,8 +1104,11 @@ impl Seen {
     }
 }
 
-fn client(runtime: &RuntimeHandle) -> Client<Connector> {
-    Client::new(Connector, runtime, ClientConfig::default())
+fn client(net: &Net) -> Client<TcpConnector<Net>> {
+    Client::builder()
+        .connector(TcpConnector::new(net.clone()))
+        .build()
+        .expect("the network says which runtime it is on")
 }
 
 /// When the operations of a load start, and for how long.
@@ -1121,13 +1128,14 @@ fn due(number: u64, rate: u64) -> Duration {
 
 async fn client_loop(
     runtime: RuntimeHandle,
+    net: Net,
     way: Way,
     script: Arc<Script>,
     index: u64,
     active: u32,
     timing: Timing,
 ) -> Seen {
-    let client = client(&runtime);
+    let client = client(&net);
     let end = timing.started + timing.run_for;
     let mut seen = Seen::default();
     let mut turn = index;
@@ -1188,7 +1196,7 @@ async fn client_loop(
 }
 
 /// The body of the server's answer to `GET path`.
-async fn get(runtime: &RuntimeHandle, addr: SocketAddr, path: &str) -> Option<String> {
+async fn get(runtime: &RuntimeHandle, net: &Net, addr: SocketAddr, path: &str) -> Option<String> {
     let request = Request::builder()
         .uri(format!("http://{addr}{path}"))
         .body(Body::empty())
@@ -1197,7 +1205,7 @@ async fn get(runtime: &RuntimeHandle, addr: SocketAddr, path: &str) -> Option<St
         deadline: Some(runtime.now() + REQUEST_LIMIT),
         cancel: None,
     };
-    let response = client(runtime).send(request, options).await.ok()?;
+    let response = client(net).send(request, options).await.ok()?;
     if response.status() != StatusCode::OK {
         return None;
     }
@@ -1206,8 +1214,8 @@ async fn get(runtime: &RuntimeHandle, addr: SocketAddr, path: &str) -> Option<St
 }
 
 /// Asks the server at `addr` what its handlers have done and what its process has spent.
-pub async fn stats(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<(Stats, Usage)> {
-    let answer = get(runtime, addr, "/stats").await?;
+pub async fn stats(runtime: &RuntimeHandle, net: &Net, addr: SocketAddr) -> Option<(Stats, Usage)> {
+    let answer = get(runtime, net, addr, "/stats").await?;
     let mut numbers = answer
         .split(' ')
         .map_while(|number| number.parse::<u64>().ok());
@@ -1220,16 +1228,20 @@ pub async fn stats(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<(Stats, 
     Some((stats, Usage::parse(&mut numbers)?))
 }
 
-async fn stats_of(runtime: &RuntimeHandle, way: &Way) -> Option<(Stats, Usage)> {
+async fn stats_of(runtime: &RuntimeHandle, net: &Net, way: &Way) -> Option<(Stats, Usage)> {
     match way {
-        Way::Http(addr) => stats(runtime, *addr).await,
+        Way::Http(addr) => stats(runtime, net, *addr).await,
         Way::Direct(service) => Some((service.counters.read(), service.counters.meter.sample())),
     }
 }
 
 /// When the server dropped each handler that was waiting for a client, by the key of the operation.
-async fn releases(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<HashMap<i64, u64>> {
-    get(runtime, addr, "/releases")
+async fn releases(
+    runtime: &RuntimeHandle,
+    net: &Net,
+    addr: SocketAddr,
+) -> Option<HashMap<i64, u64>> {
+    get(runtime, net, addr, "/releases")
         .await?
         .lines()
         .map(|line| {
@@ -1242,7 +1254,7 @@ async fn releases(runtime: &RuntimeHandle, addr: SocketAddr) -> Option<HashMap<i
 /// Runs `active` clients of `workload` against `target`, each on its own connection if there is one. With `offered`,
 /// that many operations a second arrive, shared among the clients. Nothing else may use the server meanwhile.
 pub async fn drive(
-    runtime: RuntimeHandle,
+    net: Net,
     target: Target,
     workload: Workload,
     active: usize,
@@ -1250,13 +1262,14 @@ pub async fn drive(
     warm_up: Duration,
     run_for: Duration,
 ) -> Report {
+    let runtime = net.runtime().expect("a network belongs to a runtime");
     let active = workload.clients(active);
     let script = Arc::new(script(workload).await);
     let way = match target {
         Target::Http(addr) => Way::Http(addr),
         Target::Direct => Way::Direct(Service::new(None)),
     };
-    let before = stats_of(&runtime, &way).await.map(|(stats, _)| stats);
+    let before = stats_of(&runtime, &net, &way).await.map(|(stats, _)| stats);
     // A moment ahead, so that every client is waiting when the first arrival is due.
     let timing = Timing {
         started: runtime.now() + Duration::from_millis(10),
@@ -1266,12 +1279,12 @@ pub async fn drive(
     };
     // What the server does and spends is sampled where the measured latencies begin and where the schedule ends.
     let window = runtime.spawn({
-        let (runtime, way) = (runtime.clone(), way.clone());
+        let (runtime, net, way) = (runtime.clone(), net.clone(), way.clone());
         async move {
             runtime.sleep_until(timing.started + timing.warm_up).await;
-            let from = stats_of(&runtime, &way).await;
+            let from = stats_of(&runtime, &net, &way).await;
             runtime.sleep_until(timing.started + timing.run_for).await;
-            let to = stats_of(&runtime, &way).await;
+            let to = stats_of(&runtime, &net, &way).await;
             from.zip(to).map(|((_, from), (_, to))| to.since(from))
         }
     });
@@ -1279,6 +1292,7 @@ pub async fn drive(
         .map(|index| {
             runtime.spawn(client_loop(
                 runtime.clone(),
+                net.clone(),
                 way.clone(),
                 Arc::clone(&script),
                 index,
@@ -1334,7 +1348,7 @@ pub async fn drive(
         .sleep_until(runtime.now() + Duration::from_secs(1))
         .await;
     report.server = before
-        .zip(stats_of(&runtime, &way).await)
+        .zip(stats_of(&runtime, &net, &way).await)
         .map(|(before, (after, _))| Stats {
             live: after.live,
             entered: after.entered - before.entered,
@@ -1344,7 +1358,7 @@ pub async fn drive(
     if let Way::Http(addr) = way
         && !gave_up.is_empty()
     {
-        let released = releases(&runtime, addr).await.unwrap_or_default();
+        let released = releases(&runtime, &net, addr).await.unwrap_or_default();
         for (key, left, measured) in gave_up {
             match released.get(&key) {
                 Some(at) if measured => report.release_micros.push(at.saturating_sub(left) / 1_000),
@@ -1366,6 +1380,7 @@ pub fn percentile(sorted: &[u64], fraction: f64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use turul_rt::Runtime;
 
     const ID: i64 = 3_000_000_120;
 
@@ -1379,7 +1394,10 @@ mod tests {
 
     /// Whether a stream with `events` on the wire passes as the answer to [`ID`] of `workload`, and what it showed.
     fn read_as(workload: Workload, events: &[String], leave: bool) -> Result<Observed, Failure> {
-        let runtime = Runtime::multi_thread(1).expect("a runtime");
+        let runtime = Runtime::builder()
+            .worker_threads(1)
+            .build()
+            .expect("a runtime");
         let handle = runtime.handle();
         runtime.block_on(async {
             let script = script(workload).await;
@@ -1473,7 +1491,10 @@ mod tests {
 
     #[test]
     fn a_reply_to_another_request_fails() {
-        let runtime = Runtime::multi_thread(1).expect("a runtime");
+        let runtime = Runtime::builder()
+            .worker_threads(1)
+            .build()
+            .expect("a runtime");
         runtime.block_on(async {
             for workload in [Workload::Concurrent, Workload::Batch, Workload::Mixed] {
                 let script = script(workload).await;

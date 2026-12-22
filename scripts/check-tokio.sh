@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforces the tokio rules:
-#   - turul-http and turul-sse, without a backend feature, have no tokio path in the normal graph.
+#   - turul-http and turul-sse, without a feature, have no tokio path in the normal graph.
 #   - Every tokio feature other than `sync` is enabled by turul-rt-tokio alone. Other crates may enable `sync`.
 # The wrapper allowlist for tokio is enforced by cargo-deny (deny.toml), not here.
 #

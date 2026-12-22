@@ -8,7 +8,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `examples/prelude` (`example-prelude`), on turul-rt's `example-prelude`: the examples and harnesses no longer choose a backend. They run on Turul Native, and on tokio with `--features example-prelude/tokio`. Library defaults are unchanged.
+- `turul_http::prelude`, the same under every feature set, and `TcpConnector`, plain TCP over any of turul-rt's `Connect`.
+- `Server::builder()` and `Client::builder()`: the runtime comes from the listener or connector, and another one is refused.
 - `Body::coalesce(max_bytes)`, opt-in and used by nothing by default: it joins a stream's frames into one write while yielding brings more, for producers that yield between frames. `turul-http-rpc serve WORKERS COALESCE` measures it.
 - Conformance checks that an idle connection is closed after the header-read timeout and a busy one is not, and a test that a keep-alive is counted from the last frame.
 - `rust-toolchain.toml` pinning the stable channel, licence links in both crates, and in `benchmarks/rpc` a meter that samples a server's CPU time and operations over one window, with socket reads and writes, task moves, first-frame, inter-frame, delivery and release latencies, and a `ticks` workload of frames 2 ms apart.
@@ -16,3 +17,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `benchmarks/rpc` (`turul-http-rpc`): `turul-rpc` 0.2.5 served over HTTP and SSE on the tokio backend and every native candidate, or dispatched with no transport by the same load. Every operation has its own request ids, every reply and event is checked, a run fails on an error, unknown server state or a handler not released, and loads can be closed or offered at a fixed rate. `profile.sh` attributes a server's CPU to kinds of work. `benchmarks/rpc/README.md` records compile times, closed and offered load, coalescing, scheduler counts, system calls and a CPU profile against turul-rt `c4f60e0`, with the data in `results/`.
 - `scripts/check-independence.sh` and `scripts/check-tokio.sh` fail when a `cargo` command they rely on fails; both passed before. Each has a self-test.
 - Hosted CI checks turul-rt out beside this repository at the revision in `ci/turul-rt.rev`; `scripts/check-pinned.sh` does the same locally from clones.
+
+### Changed
+
+- The libraries depend on `turul-rt-core`; examples, harnesses and tests are applications of turul-rt's facade and name no backend. A backend is chosen when a runtime starts (`TURUL_BACKEND`, native by default).
+- `Listener` is turul-rt's, re-exported.
+
+### Removed
+
+- `Server::bind` and `Client::new`, for the builders.
+- The `rt-tokio` and `rt-native` features, `TokioConnector`, `NativeConnector` and the per-backend conformance transports, for `SocketTransport`.

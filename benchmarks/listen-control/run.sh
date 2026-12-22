@@ -24,6 +24,8 @@
 # that starts while TIME_WAIT sockets from earlier runs could take the ephemeral ports it needs is not made: its row
 # says `contaminated`.
 set -eu
+# The backend a binary of this name runs on.
+backend_of() { case "$1" in tokio*) echo tokio ;; *) echo native ;; esac; }
 cd "$(dirname "$0")"
 STUDY=${1:-pairs}
 REPS=${REPS:-4}
@@ -62,7 +64,7 @@ start_server() {
   if [ "$kind" = control ]; then
     "$CONC/listen-control" serve "$backlog" 0 "$pause" 120 < "$SCRATCH/ctl" > "$SCRATCH/serve.out" 2> "$SCRATCH/serve.err" &
   else
-    "$CONC/$kind-trace" serve 120 "$WORKERS" deadlines < "$SCRATCH/ctl" > "$SCRATCH/serve.out" 2> "$SCRATCH/serve.err" &
+    TURUL_BACKEND=$(backend_of "$kind") "$CONC/$kind-trace" serve 120 "$WORKERS" deadlines < "$SCRATCH/ctl" > "$SCRATCH/serve.out" 2> "$SCRATCH/serve.err" &
   fi
   SPID=$!
   exec 3> "$SCRATCH/ctl"
@@ -86,7 +88,7 @@ run_client() {
     SLOWEST=$(echo "$line" | tr '\t' '\n' | sed -n 's/^total_max_us=//p')
     CLASSES=$(echo "$line" | awk -F'\t' '{ print ($NF ~ /=/) ? $NF : "-" }')
   else
-    line=$("$CONC/$kind" load "$addr" once 8 "$n" 0 "$WORKERS" 2> "$SCRATCH/client.err" | tee "$SCRATCH/client.out" | head -1)
+    line=$(TURUL_BACKEND=$(backend_of "$kind") "$CONC/$kind" load "$addr" once 8 "$n" 0 "$WORKERS" 2> "$SCRATCH/client.err" | tee "$SCRATCH/client.out" | head -1)
     FAILED=$(echo "$line" | awk -F'\t' '{ print $16 + $17 }')
     SLOWEST=$(echo "$line" | awk -F'\t' '{ print $11 }')
     CLASSES=$(echo "$line" | awk -F'\t' '{ print $18 }')
@@ -124,7 +126,7 @@ busy_burst() {
     return 0
   fi
   start_server "$server" 128 0 || return 0
-  "$CONC/tokio" load "$ADDR" events 16 500 0 "$WORKERS" > "$SCRATCH/sustained.out" 2> "$SCRATCH/sustained.err" &
+  TURUL_BACKEND=tokio "$CONC/tokio" load "$ADDR" events 16 500 0 "$WORKERS" > "$SCRATCH/sustained.out" 2> "$SCRATCH/sustained.err" &
   sustained=$!
   sleep 6
   if [ "$n" -gt 0 ]; then run_client tokio "$ADDR" "$n"; else FAILED=0; SLOWEST=-; CLASSES=-; fi
@@ -146,14 +148,14 @@ shared_burst() {
   fi
   # the outbound target
   rm -f "$SCRATCH/target.ctl"; mkfifo "$SCRATCH/target.ctl"
-  "$CONC/tokio" serve 120 "$WORKERS" deadlines < "$SCRATCH/target.ctl" > "$SCRATCH/target.out" 2> /dev/null &
+  TURUL_BACKEND=tokio "$CONC/tokio" serve 120 "$WORKERS" deadlines < "$SCRATCH/target.ctl" > "$SCRATCH/target.out" 2> /dev/null &
   target_pid=$!
   exec 4> "$SCRATCH/target.ctl"
   for _ in $(seq 100); do grep -q '^listening' "$SCRATCH/target.out" 2>/dev/null && break; sleep 0.1; done
   target=$(sed -n 's/^listening //p' "$SCRATCH/target.out")
   # the server under test, with outbound load
   rm -f "$SCRATCH/ctl"; mkfifo "$SCRATCH/ctl"
-  "$CONC/$server-trace" serve-with-load 16 "$WORKERS" "$target" events 500 < "$SCRATCH/ctl" > "$SCRATCH/serve.out" 2> "$SCRATCH/serve.err" &
+  TURUL_BACKEND=$(backend_of "$server") "$CONC/$server-trace" serve-with-load 16 "$WORKERS" "$target" events 500 < "$SCRATCH/ctl" > "$SCRATCH/serve.out" 2> "$SCRATCH/serve.err" &
   SPID=$!
   exec 3> "$SCRATCH/ctl"
   for _ in $(seq 100); do grep -q '^listening' "$SCRATCH/serve.out" 2>/dev/null && break; sleep 0.1; done

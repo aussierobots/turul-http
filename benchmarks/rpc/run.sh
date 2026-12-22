@@ -37,7 +37,7 @@ loads="${LOADS:-concurrent:75000 concurrent:115000 stream:11000 stream:16000 mix
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-cargo build --release --quiet -p turul-http-rpc --features example-prelude/tokio
+cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
 cargo build --release --quiet -p turul-http-rpc ${COUNTERS:+--features counters}
 cp "$target/release/turul-http-rpc" "$scratch/native"
@@ -50,7 +50,7 @@ one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
   local label=$1 timer address row cpu stopped= serve=(4)
   case "$server" in *+coalesce) server=${server%+coalesce}; serve=(4 "${COALESCE:-16384}") ;; esac
-  if [ "$server" = tokio ]; then binary=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_RT_NATIVE_CANDIDATE=$server; fi
+  if [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -rf "$dir"; mkdir "$dir"
   if [ "$transport" = direct ]; then
     row=$(/usr/bin/time -l -o "$dir/time" "$scratch/$binary" direct "$workload" "$duration" "$active") ||
@@ -67,9 +67,9 @@ one() { # server transport workload run [rate]
     for _ in $(seq 100); do grep -q '^listening' "$dir/serve" 2>/dev/null && break; sleep 0.1; done
     address=$(sed -n 's/^listening //p' "$dir/serve")
     if [ -z "$rate" ]; then
-      row=$("$scratch/tokio" load "$address" "$workload" "$duration" "$active") || refused "server=$label run=$run $row"
+      row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active") || refused "server=$label run=$run $row"
     else
-      row=$(env -u TURUL_RT_NATIVE_CANDIDATE "$scratch/native" load "$address" "$workload" "$duration" "$active" 8 "$rate") ||
+      row=$(env -u TURUL_RT_NATIVE_CANDIDATE TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" 8 "$rate") ||
         refused "server=$label run=$run $row"
     fi
     exec 3>&-

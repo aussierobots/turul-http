@@ -12,7 +12,7 @@ cd "$here/../.."
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-cargo build --release --quiet -p turul-http-rpc --features example-prelude/tokio
+cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
 cargo build --release --quiet -p turul-http-rpc
 cp "$target/release/turul-http-rpc" "$scratch/native"
@@ -21,7 +21,7 @@ printf 'server\tworkload\tcall\tcount\tper_write\n' > "$out"
 for server in ${SERVERS:-tokio reference worker-local worker-local-handoff}; do
   for workload in ${WORKLOADS:-unary concurrent stream}; do
     binary=native active=${ACTIVE:-64}
-    if [ "$server" = tokio ]; then binary=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_RT_NATIVE_CANDIDATE=$server; fi
+    if [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
     [ "$workload" = unary ] && active=1
     for _ in $(seq 90); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt 500 ] && break; sleep 1; done
     rm -f "$scratch/stop"; mkfifo "$scratch/stop"
@@ -29,7 +29,7 @@ for server in ${SERVERS:-tokio reference worker-local worker-local-handoff}; do
     pid=$!
     exec 3> "$scratch/stop"
     for _ in $(seq 100); do grep -q '^listening' "$scratch/serve" 2>/dev/null && break; sleep 0.1; done
-    "$scratch/tokio" load "$(sed -n 's/^listening //p' "$scratch/serve")" "$workload" 6 "$active" > "$scratch/row" &
+    TURUL_BACKEND=tokio "$scratch/tokio" load "$(sed -n 's/^listening //p' "$scratch/serve")" "$workload" 6 "$active" > "$scratch/row" &
     loader=$!
     sleep 3
     rm -rf "$scratch/trace.trace"

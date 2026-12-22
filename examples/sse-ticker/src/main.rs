@@ -5,9 +5,10 @@ use std::future::poll_fn;
 use std::pin::Pin;
 use std::time::Duration;
 
-use example_prelude::prelude::*;
-use turul_http::hyper::{Client, ClientConfig, Config, Server};
-use turul_http::{Body, HttpClient, Request, RequestContext, Response, SendOptions};
+use turul_http::hyper::{Client, Server};
+use turul_http::prelude::*;
+use turul_rt::net::TcpListener;
+use turul_rt::prelude::*;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 async fn ticker(_request: Request<Body>, cx: RequestContext) -> Response<Body> {
@@ -38,43 +39,44 @@ async fn ticker(_request: Request<Body>, cx: RequestContext) -> Response<Body> {
     response
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = Runtime::multi_thread(2)?;
-    let handle = runtime.handle();
-    runtime.block_on(async {
-        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
-        let server = Server::bind(listener, ticker, Config::default(), &handle)?;
-        let client = Client::new(Connector, &handle, ClientConfig::default());
-        let uri: turul_http::Uri = format!("http://{}/events", server.local_addr()).parse()?;
-        let response = client
-            .send(
-                Request::builder().uri(uri).body(Body::empty())?,
-                SendOptions::default(),
-            )
-            .await?;
+#[turul_rt::main(worker_threads = 2)]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+    let server = Server::builder()
+        .listener(listener)
+        .handler(ticker)
+        .build()?;
+    let client = Client::builder()
+        .connector(TcpConnector::new(Net::current()?))
+        .build()?;
+    let uri: turul_http::Uri = format!("http://{}/events", server.local_addr()).parse()?;
+    let response = client
+        .send(
+            Request::builder().uri(uri).body(Body::empty())?,
+            SendOptions::default(),
+        )
+        .await?;
 
-        let mut body = response.into_body();
-        let mut decoder = Decoder::new();
-        let mut received = Vec::new();
-        while let Some(frame) =
-            poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)).await
-        {
-            if let Ok(data) = frame?.into_data() {
-                for item in decoder.push(data).unwrap() {
-                    if let Item::Event(event) = item {
-                        println!(
-                            "{} {}: {}",
-                            event.id.as_deref().unwrap_or("-"),
-                            event.event.as_deref().unwrap_or("-"),
-                            event.data
-                        );
-                        received.push(event.data);
-                    }
+    let mut body = response.into_body();
+    let mut decoder = Decoder::new();
+    let mut received = Vec::new();
+    while let Some(frame) = poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)).await
+    {
+        if let Ok(data) = frame?.into_data() {
+            for item in decoder.push(data).unwrap() {
+                if let Item::Event(event) = item {
+                    println!(
+                        "{} {}: {}",
+                        event.id.as_deref().unwrap_or("-"),
+                        event.event.as_deref().unwrap_or("-"),
+                        event.data
+                    );
+                    received.push(event.data);
                 }
             }
         }
-        assert_eq!(received, ["tick 1", "tick 2", "tick 3", "tick 4", "tick 5"]);
-        server.shutdown(Duration::from_secs(1)).await;
-        Ok(())
-    })
+    }
+    assert_eq!(received, ["tick 1", "tick 2", "tick 3", "tick 4", "tick 5"]);
+    server.shutdown(Duration::from_secs(1)).await;
+    Ok(())
 }

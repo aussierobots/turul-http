@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::future::{Future, poll_fn};
+use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
@@ -12,10 +13,11 @@ use http::{HeaderValue, Request, Response, Uri};
 use http_body::{Body as _, Frame, SizeHint};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::{self, SendRequest};
-use turul_rt::{BoxFuture, CancellationToken, RuntimeHandle};
+use turul_rt_core::{BoxFuture, CancellationToken, RuntimeHandle};
 
 use super::bridge::Io;
 use super::race::{Either, race};
+use crate::io::{authority, runtime_for};
 use crate::{Body, BodyError, Connector, HttpClient, HttpError, Limits, SendOptions};
 
 /// How a client keeps its connections.
@@ -42,7 +44,7 @@ type Key = (String, String, u16);
 
 /// An HTTP/1.1 client with a connection pool. A connection goes back to the pool only when its response body has
 /// been read to the end; a request dropped before then closes its connection.
-pub struct Client<C: Connector> {
+pub struct Client<C> {
     inner: Arc<Inner<C>>,
 }
 
@@ -81,18 +83,62 @@ impl Drop for Idle {
     }
 }
 
-impl<C: Connector> Client<C> {
-    pub fn new(connector: C, runtime: &RuntimeHandle, config: ClientConfig) -> Self {
-        Self {
-            inner: Arc::new(Inner {
-                connector,
-                runtime: runtime.clone(),
-                config,
-                pool: Mutex::new(HashMap::new()),
-            }),
+/// What a [`Client`] is made from. It needs a connector; the settings default to [`ClientConfig::default`], and the
+/// runtime to the one the connector's sockets belong to.
+#[must_use]
+pub struct ClientBuilder<C = ()> {
+    connector: C,
+    config: ClientConfig,
+    runtime: Option<RuntimeHandle>,
+}
+
+impl<C> ClientBuilder<C> {
+    pub fn connector<T: Connector>(self, connector: T) -> ClientBuilder<T> {
+        ClientBuilder {
+            connector,
+            config: self.config,
+            runtime: self.runtime,
         }
     }
 
+    pub fn config(mut self, config: ClientConfig) -> Self {
+        self.config = config;
+        self
+    }
+
+    /// The runtime the client's connections are driven on. A connector that belongs to another one is refused.
+    pub fn runtime(mut self, runtime: &RuntimeHandle) -> Self {
+        self.runtime = Some(runtime.clone());
+        self
+    }
+}
+
+impl<C: Connector> ClientBuilder<C> {
+    /// Makes the client. It fails when which runtime to run on is not settled.
+    pub fn build(self) -> io::Result<Client<C>> {
+        let runtime = runtime_for(self.runtime, self.connector.runtime())?;
+        Ok(Client {
+            inner: Arc::new(Inner {
+                connector: self.connector,
+                runtime,
+                config: self.config,
+                pool: Mutex::new(HashMap::new()),
+            }),
+        })
+    }
+}
+
+impl Client<()> {
+    pub fn builder() -> ClientBuilder {
+        ClientBuilder {
+            connector: (),
+            config: ClientConfig::default(),
+            runtime: None,
+        }
+    }
+}
+
+impl<C: Connector> Client<C> {
     /// Idle connections held now, across authorities.
     pub fn idle_connections(&self) -> usize {
         self.inner
@@ -147,14 +193,8 @@ fn key_of(uri: &Uri) -> Result<Key, HttpError> {
             "only the http scheme is supported",
         ));
     }
-    let host = uri
-        .host()
-        .ok_or(HttpError::InvalidRequest("the uri has no host"))?;
-    Ok((
-        scheme.to_owned(),
-        host.to_owned(),
-        uri.port_u16().unwrap_or(80),
-    ))
+    let (host, port) = authority(uri).ok_or(HttpError::InvalidRequest("the uri has no host"))?;
+    Ok((scheme.to_owned(), host.to_owned(), port))
 }
 
 impl<C: Connector> Inner<C> {

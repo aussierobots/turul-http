@@ -15,6 +15,7 @@ use futures_io::{AsyncRead, AsyncWrite};
 use rustix::time::{ClockId, clock_gettime};
 use turul_http::Listener;
 use turul_rt::BoxFuture;
+use turul_rt::RuntimeHandle;
 
 fn nanos(clock: ClockId) -> u64 {
     let at = clock_gettime(clock);
@@ -131,6 +132,10 @@ impl<L: Listener> Listener for Listening<L> {
             };
             Ok((counted, peer))
         })
+    }
+
+    fn runtime(&self) -> Option<RuntimeHandle> {
+        self.inner.runtime()
     }
 
     fn local_addr(&self) -> io::Result<SocketAddr> {

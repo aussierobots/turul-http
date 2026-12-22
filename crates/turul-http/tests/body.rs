@@ -9,11 +9,14 @@ use std::time::Duration;
 
 use turul_http::http::HeaderMap;
 use turul_http::{Body, BodyError, Bytes, HttpError, Limits, RequestContext, RequestId};
-use turul_rt::{CancellationToken, RuntimeHandle};
-use turul_rt_tokio::Runtime;
+use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
 
 fn run<F: std::future::Future>(check: impl FnOnce(RuntimeHandle) -> F) -> F::Output {
-    let runtime = Runtime::multi_thread(2).expect("runtime builds");
+    let runtime = Runtime::builder()
+        .backend("tokio")
+        .worker_threads(2)
+        .build()
+        .expect("runtime builds");
     let handle = runtime.handle();
     runtime.block_on(check(handle))
 }

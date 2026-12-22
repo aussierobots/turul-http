@@ -7,5 +7,5 @@ mod race;
 mod server;
 mod timer;
 
-pub use client::{Client, ClientConfig};
-pub use server::{Config, Server};
+pub use client::{Client, ClientBuilder, ClientConfig};
+pub use server::{Config, Server, ServerBuilder};

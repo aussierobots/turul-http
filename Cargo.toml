@@ -8,7 +8,6 @@ members = [
   "examples/sse-ticker",
   "examples/http-client",
   "examples/http-graceful-shutdown",
-  "examples/prelude",
   "benchmarks/concurrency",
   "benchmarks/rpc",
   "benchmarks/soak",
@@ -33,13 +32,10 @@ unsafe_code = "forbid"
 turul-http = { path = "crates/turul-http", version = "0.0.1" }
 turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 
-# The runtime crates, from a sibling checkout of turul-rt.
-turul-rt = { path = "../turul-rt/crates/turul-rt", version = "0.0.1" }
-turul-rt-tokio = { path = "../turul-rt/crates/turul-rt-tokio", version = "0.0.1" }
-turul-rt-native = { path = "../turul-rt/crates/turul-rt-native", version = "0.0.1" }
-# turul-rt's example prelude, and ours on top of it under the name the examples import.
-rt-example-prelude = { package = "example-prelude", path = "../turul-rt/examples/prelude", version = "0.0.1" }
-example-prelude = { package = "turul-http-example-prelude", path = "examples/prelude", version = "0.0.1" }
+# From a sibling checkout of turul-rt. The libraries depend on the runtime contract; examples, harnesses and tests are
+# applications and depend on the facade, which starts a backend.
+turul-rt-core = { path = "../turul-rt/crates/turul-rt-core", version = "0.0.1" }
+turul-rt = { path = "../turul-rt/crates/turul-rt", version = "0.0.1", default-features = false, features = ["native"] }
 
 # HTTP messages, bodies and the HTTP/1 implementation behind the adapter. hyper reaches tokio's `sync` feature only
 # with these features; its `http2` feature and hyper-util's helpers reach more and are not used.

@@ -18,18 +18,18 @@ use std::io::Write;
 use std::time::Duration;
 
 use turul_http_rpc::meter::Usage;
-use turul_http_rpc::{BACKEND, Runtime, Target, Workload, drive, percentile, start};
-use turul_rt::CancellationToken;
+use turul_http_rpc::{Target, Workload, drive, percentile, start};
+use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
 
 const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
-    let runtime = Runtime::multi_thread(workers)?;
-    let handle = runtime.handle();
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
+    let net = runtime.net();
     runtime.block_on(async {
-        let (server, meter) = start(&handle, coalesce).await?;
+        let (server, meter) = start(&net, coalesce).await?;
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         let stop = CancellationToken::new();
@@ -44,9 +44,9 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
         drop(reader);
         stop.cancelled().await;
         server.shutdown(Duration::from_secs(5)).await;
-        let wake_ups = example_prelude::prelude::wake_ups(&runtime);
-        #[cfg(feature = "counters")]
-        for (name, count) in example_prelude::prelude::scheduler_counts(&runtime)
+        let wake_ups = runtime.wake_ups();
+        for (name, count) in runtime
+            .counts()
             .into_iter()
             .filter(|(name, _)| *name != "wake_ups")
         {
@@ -91,10 +91,9 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
     if offered.is_some_and(|rate| rate == 0 || workload.paced()) {
         return Err("a rate is offered above zero, to a workload that is not paced".into());
     }
-    let runtime = Runtime::multi_thread(workers)?;
-    let handle = runtime.handle();
+    let runtime = Runtime::builder().worker_threads(workers).build()?;
     let report = runtime.block_on(drive(
-        handle,
+        runtime.net(),
         target,
         workload,
         active,
@@ -115,7 +114,8 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         format!("{:.2}", usage.cpu_us as f64 / usage.served as f64)
     };
     print!(
-        "client={BACKEND}\ttransport={transport}\tworkload={name}\tload={}\toffered_per_s={}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tfailures={}\tlive_after={}\tentered={}\treleased={}\tnotified={}",
+        "client={}\ttransport={transport}\tworkload={name}\tload={}\toffered_per_s={}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tfailures={}\tlive_after={}\tentered={}\treleased={}\tnotified={}",
+        runtime.backend(),
         match offered {
             Some(_) => "offered",
             None if workload.paced() => "paced",

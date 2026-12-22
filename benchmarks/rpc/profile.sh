@@ -22,7 +22,7 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 # Line tables let the profiler name a function that was inlined into its caller; the optimisation is the same.
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed
-cargo build --release --quiet -p turul-http-rpc --features example-prelude/tokio
+cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
 cp -RL "$target/release/turul-http-rpc.dSYM" "$scratch/tokio.dSYM"
 cargo build --release --quiet -p turul-http-rpc
@@ -44,7 +44,7 @@ counters() {
 start() { # server transport workload: sets `pid`, the process to look at, and leaves the load running
   local server=$1 transport=$2 workload=$3 binary=native
   address=
-  if [ "$server" = tokio ]; then binary=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_RT_NATIVE_CANDIDATE=$server; fi
+  if [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
   for _ in $(seq 90); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt 500 ] && break; sleep 1; done
   if [ "$transport" = direct ]; then
     "$scratch/$binary" direct "$workload" 16 "$active" > "$scratch/row" &
@@ -58,7 +58,7 @@ start() { # server transport workload: sets `pid`, the process to look at, and l
     exec 3> "$scratch/stop"
     for _ in $(seq 100); do grep -q '^listening' "$scratch/serve" 2>/dev/null && break; sleep 0.1; done
     address=$(sed -n 's/^listening //p' "$scratch/serve")
-    "$scratch/tokio" load "$address" "$workload" 16 "$active" > "$scratch/row" &
+    TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" 16 "$active" > "$scratch/row" &
     loader=$!
     pid=$server_pid
   fi

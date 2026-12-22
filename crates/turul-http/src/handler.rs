@@ -1,7 +1,7 @@
 use std::future::Future;
 
 use http::{Request, Response};
-use turul_rt::{BoxFuture, MaybeSend, MaybeSync};
+use turul_rt_core::{BoxFuture, MaybeSend, MaybeSync};
 
 use crate::{Body, RequestContext};
 

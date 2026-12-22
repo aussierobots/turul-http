@@ -14,11 +14,12 @@ use bytes::Bytes;
 use futures_io::{AsyncRead, AsyncWrite};
 use http::{Method, Request, Response, StatusCode, Uri};
 use http_body::{Body as _, Frame};
-use turul_rt::{BoxFuture, CancellationToken, RuntimeHandle};
+use turul_rt_core::net::Connect;
+use turul_rt_core::{BoxFuture, CancellationToken, RuntimeHandle};
 
-use crate::Listener;
 use crate::hyper::{ClientConfig, Config, Server};
 use crate::{Body, BodyError, Handler, HttpClient, HttpError, Limits, RequestContext, SendOptions};
+use crate::{Listener, TcpConnector};
 
 /// A byte stream the checks write to and read from directly.
 pub trait RawIo: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -809,7 +810,7 @@ fn send_owned(
     client: &Arc<dyn HttpClient>,
     request: Request<Body>,
     runtime: &RuntimeHandle,
-) -> turul_rt::JoinHandle<Result<Response<Body>, HttpError>> {
+) -> turul_rt_core::JoinHandle<Result<Response<Body>, HttpError>> {
     let client = Arc::clone(client);
     runtime.spawn(async move { client.send(request, SendOptions::default()).await })
 }
@@ -1045,7 +1046,7 @@ pub async fn disconnect_during_handler(transport: &dyn Transport) {
     let runtime = transport.runtime();
     let addr = server.local_addr();
     for wave in 1..=WAVES {
-        let release = turul_rt::CancellationToken::new();
+        let release = turul_rt_core::CancellationToken::new();
         let mut tasks = Vec::new();
         for _ in 0..PER_WAVE {
             let (connect, release) = (transport.connect(addr), release.clone());
@@ -1220,73 +1221,70 @@ pub async fn within<F: Future>(transport: &dyn Transport, check: F) -> F::Output
         .expect("the check finished within its limit")
 }
 
-macro_rules! socket_transport {
-    ($feature:literal, $name:ident, $sockets:ident, $connector:ident, $backend:literal) => {
-        #[doc = concat!("The ", $backend, " backend's sockets as a [`Transport`].")]
-        #[cfg(feature = $feature)]
-        pub struct $name {
-            runtime: RuntimeHandle,
-        }
-
-        #[cfg(feature = $feature)]
-        impl $name {
-            pub fn new(runtime: RuntimeHandle) -> Self {
-                Self { runtime }
-            }
-        }
-
-        #[cfg(feature = $feature)]
-        impl Transport for $name {
-            fn runtime(&self) -> RuntimeHandle {
-                self.runtime.clone()
-            }
-
-            fn serve(
-                &self,
-                handler: Arc<dyn Handler>,
-                config: Config,
-            ) -> BoxFuture<'_, io::Result<Server>> {
-                Box::pin(async move {
-                    let listener =
-                        $sockets::net::TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
-                    Server::bind(listener, handler, config, &self.runtime)
-                })
-            }
-
-            fn client(&self, config: ClientConfig) -> Arc<dyn HttpClient> {
-                Arc::new(crate::hyper::Client::new(
-                    crate::$connector,
-                    &self.runtime,
-                    config,
-                ))
-            }
-
-            fn connect(&self, addr: SocketAddr) -> BoxFuture<'static, io::Result<Box<dyn RawIo>>> {
-                Box::pin(async move {
-                    let stream =
-                        $sockets::net::TcpStream::connect(&addr.ip().to_string(), addr.port())
-                            .await?;
-                    Ok(Box::new(stream) as Box<dyn RawIo>)
-                })
-            }
-        }
-    };
+/// A [`Transport`] over any backend's sockets: `connect` opens connections, and `bind` gives a listener on an
+/// ephemeral loopback port.
+pub struct SocketTransport<C, B> {
+    runtime: RuntimeHandle,
+    connect: C,
+    bind: B,
 }
 
-socket_transport!(
-    "rt-tokio",
-    TokioTransport,
-    turul_rt_tokio,
-    TokioConnector,
-    "tokio"
-);
-socket_transport!(
-    "rt-native",
-    NativeTransport,
-    turul_rt_native,
-    NativeConnector,
-    "native"
-);
+impl<C, B, L> SocketTransport<C, B>
+where
+    C: Connect + Clone,
+    B: Fn() -> BoxFuture<'static, io::Result<L>> + Send + Sync,
+    L: Listener,
+{
+    pub fn new(runtime: RuntimeHandle, connect: C, bind: B) -> Self {
+        Self {
+            runtime,
+            connect,
+            bind,
+        }
+    }
+}
+
+impl<C, B, L> Transport for SocketTransport<C, B>
+where
+    C: Connect + Clone,
+    B: Fn() -> BoxFuture<'static, io::Result<L>> + Send + Sync,
+    L: Listener,
+{
+    fn runtime(&self) -> RuntimeHandle {
+        self.runtime.clone()
+    }
+
+    fn serve(
+        &self,
+        handler: Arc<dyn Handler>,
+        config: Config,
+    ) -> BoxFuture<'_, io::Result<Server>> {
+        Box::pin(async move {
+            Server::builder()
+                .listener((self.bind)().await?)
+                .handler(handler)
+                .config(config)
+                .runtime(&self.runtime)
+                .build()
+        })
+    }
+
+    fn client(&self, config: ClientConfig) -> Arc<dyn HttpClient> {
+        Arc::new(
+            crate::hyper::Client::builder()
+                .connector(TcpConnector::new(self.connect.clone()))
+                .runtime(&self.runtime)
+                .config(config)
+                .build()
+                .expect("the runtime is named"),
+        )
+    }
+
+    fn connect(&self, addr: SocketAddr) -> BoxFuture<'static, io::Result<Box<dyn RawIo>>> {
+        let connecting = self.connect.connect(&addr.ip().to_string(), addr.port());
+        Box::pin(async move { Ok(Box::new(connecting.await?) as Box<dyn RawIo>) })
+    }
+}
 
 /// A handler that panics is answered with 500 while its response head is unsent, whether it panics when called, on
 /// its first poll or after it has yielded. What it owned is dropped, the request's scope is cancelled, and the server
@@ -1479,8 +1477,13 @@ pub async fn connection_cap_boundaries(transport: &dyn Transport) {
 pub async fn shutdown_after_a_failed_accept_returns(transport: &dyn Transport) {
     let runtime = transport.runtime();
     let handler = |_: Request<Body>, _: RequestContext| async { respond(StatusCode::OK, "unused") };
-    let mut server =
-        Server::bind(FailingListener, handler, config(), &runtime).expect("the server starts");
+    let mut server = Server::builder()
+        .listener(FailingListener)
+        .handler(handler)
+        .config(config())
+        .runtime(&runtime)
+        .build()
+        .expect("the server starts");
     let error = server.failed().await;
     assert_eq!(error.to_string(), "accept failed on purpose");
     server.shutdown(Duration::from_secs(1)).await;

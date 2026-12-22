@@ -2,10 +2,10 @@
 # Checks that HTTP stays backend-independent and SSE runtime-independent, from the resolved dependency trees (normal
 # edges, the features named). Every line it prints is evidence: the command and its result. A check whose command fails
 # fails: an answer that could not be had is not a clean one.
-#   - HTTP without features names no hyper, tokio or backend; SSE without features names no runtime either;
-#   - HTTP and SSE name no protocol crate, and no backend unless its feature is on;
-#   - with the native feature alone, tokio is present only through hyper and only with `sync`, and the tokio backend
-#     crate is absent: feature unification across the workspace does not reach a build that selects packages itself;
+#   - HTTP and SSE name no backend, no application facade and no protocol crate, under any of their features;
+#   - HTTP without features names no hyper or tokio; SSE without features names no runtime either;
+#   - tokio is present only through hyper and only with `sync`;
+#   - no example or harness selects a backend or names one;
 #   - no library source names a protocol (A2A, MCP).
 #
 # Usage: check-independence.sh [--self-test]
@@ -64,14 +64,24 @@ tokio_sync_only() { # $1 = description, rest = cargo tree arguments
 }
 
 backends='^turul-rt-(tokio|native|wasm)$'
+# The application facade: a library names the contract, never the facade.
+facade='^turul-rt$'
 protocols='^turul-(a2a|mcp)'
-absent "HTTP without features names no hyper, tokio, backend or protocol" "^hyper$|^tokio$|$backends|$protocols" -p turul-http --no-default-features
-absent "SSE without features names no runtime, transport, backend or protocol" "^turul-rt$|^turul-http$|^tokio$|$backends|$protocols" -p turul-sse --no-default-features
-absent "SSE streams name no backend or protocol" "^tokio$|$backends|$protocols" -p turul-sse --no-default-features --features stream
-absent "HTTP on native names no tokio backend crate" "^turul-rt-tokio$|$protocols" -p turul-http --no-default-features --features hyper,rt-native
-present "HTTP on native does name the native backend" turul-rt-native -p turul-http --no-default-features --features hyper,rt-native
-absent "HTTP on tokio names no native backend crate" "^turul-rt-native$|$protocols" -p turul-http --no-default-features --features hyper,rt-tokio
-tokio_sync_only "HTTP on native reaches tokio through hyper only for sync" -p turul-http --no-default-features --features hyper,rt-native
+absent "HTTP without features names no hyper, tokio, backend, facade or protocol" "^hyper$|^tokio$|$backends|$facade|$protocols" -p turul-http --no-default-features
+present "HTTP names the runtime contract" turul-rt-core -p turul-http --no-default-features
+absent "HTTP with its features names no backend, facade or protocol" "$backends|$facade|$protocols" -p turul-http --no-default-features --features hyper,conformance
+tokio_sync_only "HTTP reaches tokio through hyper only for sync" -p turul-http --no-default-features --features hyper,conformance
+absent "SSE without features names no runtime, transport, backend or protocol" "^turul-rt(-core)?$|^turul-http$|^tokio$|$backends|$protocols" -p turul-sse --no-default-features
+absent "SSE streams name no backend, facade or protocol" "^tokio$|$backends|$facade|$protocols" -p turul-sse --no-default-features --features stream
+
+# Which backend runs is the facade's affair: an application selects nothing and names none.
+selection='cfg\(.*feature *= *"(native|tokio)"|turul[_-]rt[_-](native|tokio)|\.backend\("|backend *= *"|^turul-rt *=.*"(native|tokio)"'
+grep -rnE "$selection" examples benchmarks/rpc/src benchmarks/rpc/tests benchmarks/soak/src benchmarks/soak/tests benchmarks/concurrency/src benchmarks/concurrency/tests examples/*/Cargo.toml benchmarks/{rpc,soak,concurrency}/Cargo.toml
+case $? in
+  0) echo "FAIL: an example or harness selects or names a backend"; fail=1 ;;
+  1) echo "ok   no example or harness selects or names a backend" ;;
+  *) echo "FAIL: the examples and harnesses could not be read"; fail=1 ;;
+esac
 
 grep -rniE 'a2a|mcp' crates/*/src > /dev/null
 case $? in

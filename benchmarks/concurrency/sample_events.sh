@@ -16,12 +16,12 @@ for entry in ${BACKENDS:-native tokio}; do
   binary=${entry%%@*}
   rm -f "$out/$backend.stop"; mkfifo "$out/$backend.stop"
   # The server ends when its input has a line or ends, so it reads a pipe this shell holds open.
-  "$bin/$binary" serve 60 4 deadlines < "$out/$backend.stop" > "$out/$backend.serve" 2>&1 &
+  TURUL_BACKEND=$([ "$binary" = tokio ] && echo tokio || echo native) "$bin/$binary" serve 60 4 deadlines < "$out/$backend.stop" > "$out/$backend.serve" 2>&1 &
   spid=$!
   exec 3> "$out/$backend.stop"
   for _ in $(seq 100); do grep -q '^listening' "$out/$backend.serve" 2>/dev/null && break; sleep 0.1; done
   addr=$(sed -n 's/^listening //p' "$out/$backend.serve")
-  "$bin/$binary" load "$addr" events 20 1000 3000 8 > "$out/$backend.load" 2>&1 &
+  TURUL_BACKEND=$([ "$binary" = tokio ] && echo tokio || echo native) "$bin/$binary" load "$addr" events 20 1000 3000 8 > "$out/$backend.load" 2>&1 &
   load=$!
   sleep 8
   /usr/bin/sample "$spid" 8 1 -file "$out/$backend.sample.txt" > /dev/null 2>&1

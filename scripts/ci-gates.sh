@@ -3,6 +3,7 @@
 # Usage: scripts/ci-gates.sh   (runs every gate; exits non-zero if any fails)
 set -uo pipefail
 cd "$(dirname "$0")/.."
+unset TURUL_BACKEND # a run is native unless this script says otherwise
 
 # Hosted CI builds against the pinned turul-rt; here the sibling checkout is whatever it is, and this says which.
 echo "turul-rt $(git -C ../turul-rt rev-parse HEAD), $(git -C ../turul-rt status --porcelain | wc -l | tr -d ' ') files not committed; pinned $(cat ci/turul-rt.rev)"
@@ -16,10 +17,11 @@ run "clippy (deny warnings)" cargo clippy --workspace --all-targets -- -D warnin
 run "test" cargo test --workspace
 # The minimum supported Rust version is declared once, in the workspace manifest.
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
-run "test, HTTP transport checks on both backends" cargo test -p turul-http --features hyper,rt-tokio,rt-native,conformance
-run "test, soak harness checks on the tokio backend" cargo test -p turul-http-soak --features example-prelude/tokio
-run "test, concurrency harness checks on the tokio backend" cargo test -p turul-http-concurrency --features example-prelude/tokio
-run "test, RPC harness checks on the tokio backend" cargo test -p turul-http-rpc --features example-prelude/tokio
+run "test, HTTP transport checks on both backends" cargo test -p turul-http --features hyper,conformance
+run "test, soak harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-soak --features turul-rt/tokio
+run "test, concurrency harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-concurrency --features turul-rt/tokio
+run "test, RPC harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-rpc --features turul-rt/tokio
+run "test, the preludes with no feature" cargo test -p turul-http --test prelude
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
 run "clippy, independent listen control" cargo clippy --manifest-path benchmarks/listen-control/Cargo.toml --all-targets -- -D warnings
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked

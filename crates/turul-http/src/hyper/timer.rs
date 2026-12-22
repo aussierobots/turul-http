@@ -4,13 +4,13 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use sync_wrapper::SyncFuture;
-use turul_rt::RuntimeHandle;
+use turul_rt_core::RuntimeHandle;
 
 /// hyper's timer over the runtime's clock and sleep, so a test that moves the clock moves hyper's timeouts too.
 #[derive(Clone)]
 pub(crate) struct RuntimeTimer(pub(crate) RuntimeHandle);
 
-struct Sleep(SyncFuture<turul_rt::Sleep>);
+struct Sleep(SyncFuture<turul_rt_core::Sleep>);
 
 impl Future for Sleep {
     type Output = ();

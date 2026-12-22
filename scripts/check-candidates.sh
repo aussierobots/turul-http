@@ -4,6 +4,7 @@
 # The harness packages run on the native backend unless asked otherwise, each in its own invocation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset TURUL_BACKEND # a run is native unless this script says otherwise
 
 CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched owned owned-lending}"
 for candidate in $CANDIDATES; do
@@ -15,7 +16,7 @@ for candidate in $CANDIDATES; do
         sleep 1
     done
     cargo test --release \
-        -p turul-http --features turul-http/rt-native,turul-http/hyper,turul-http/conformance,turul-rt-native/candidates \
+        -p turul-http --features turul-http/hyper,turul-http/conformance,turul-rt/candidates \
         -p turul-sse --features turul-sse/stream
     cargo test --release -p turul-http-concurrency
     cargo test --release -p turul-http-soak

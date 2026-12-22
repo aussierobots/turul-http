@@ -10,7 +10,7 @@ description = "Shut a server down while a request is in flight and a stream is o
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
+turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 

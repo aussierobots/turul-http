@@ -19,7 +19,7 @@
 @@ -182,6 +184,7 @@
          Ok::<_, Failed>(report)
      })?;
-     print_report(workload, active, &report);
+     print_report(runtime.backend(), workload, active, &report);
 +    println!("accept_trace\t{}", turul_http::hyper::accept_trace::summary());
      Ok(())
  }
@@ -29,9 +29,9 @@
 @@ -8,4 +8,4 @@
  mod timer;
  
- pub use client::{Client, ClientConfig};
--pub use server::{Config, Server};
-+pub use server::{Config, Server, accept_trace};
+ pub use client::{Client, ClientBuilder, ClientConfig};
+-pub use server::{Config, Server, ServerBuilder};
++pub use server::{Config, Server, ServerBuilder, accept_trace};
 --- a/crates/turul-http/src/hyper/server.rs	2026-12-20 19:14:37
 +++ b/crates/turul-http/src/hyper/server.rs	2026-12-20 19:14:37
 @@ -180,16 +180,79 @@

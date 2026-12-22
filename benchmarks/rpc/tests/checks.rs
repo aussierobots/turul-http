@@ -3,13 +3,14 @@
 
 use std::time::Duration;
 
-use example_prelude::prelude::{Connector, TcpListener};
-use turul_http::hyper::{Client, ClientConfig, Config, Server};
+use turul_http::hyper::{Client, Server};
 use turul_http::{
     Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
+    TcpConnector,
 };
-use turul_http_rpc::{FRAMES, Runtime, Stats, Target, Workload, drive, start, stats};
-use turul_rt::{CancellationToken, RuntimeHandle};
+use turul_http_rpc::{FRAMES, Stats, Target, Workload, drive, start, stats};
+use turul_rt::net::Net;
+use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
 
 const RUN: Duration = Duration::from_millis(300);
 const WORKLOADS: [&str; 9] = [
@@ -24,17 +25,8 @@ const WORKLOADS: [&str; 9] = [
     "ticks",
 ];
 
-async fn verified(handle: &RuntimeHandle, target: Target, workload: Workload) {
-    let report = drive(
-        handle.clone(),
-        target,
-        workload,
-        4,
-        None,
-        Duration::ZERO,
-        RUN,
-    )
-    .await;
+async fn verified(net: &Net, target: Target, workload: Workload) {
+    let report = drive(net.clone(), target, workload, 4, None, Duration::ZERO, RUN).await;
     assert_eq!(report.verify(workload), Ok(()), "{workload:?} {target:?}");
     let usage = report.usage.expect("the window's cost");
     assert!(usage.served > 0 && usage.cpu_us > 0, "{usage:?}");
@@ -67,15 +59,18 @@ async fn verified(handle: &RuntimeHandle, target: Target, workload: Workload) {
 
 #[test]
 fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&handle, None).await.expect("a server");
+        let (server, _) = start(&net, None).await.expect("a server");
         for name in WORKLOADS {
             let workload = Workload::parse(name).expect("a workload");
-            verified(&handle, Target::Http(server.local_addr()), workload).await;
+            verified(&net, Target::Http(server.local_addr()), workload).await;
             if !workload.paced() {
-                verified(&handle, Target::Direct, workload).await;
+                verified(&net, Target::Direct, workload).await;
             }
         }
         server.shutdown(Duration::from_secs(1)).await;
@@ -84,13 +79,16 @@ fn every_workload_verifies_over_http_and_those_with_capacity_directly() {
 
 #[test]
 fn streams_verify_when_a_server_joins_their_frames() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&handle, Some(16 * 1024)).await.expect("a server");
+        let (server, _) = start(&net, Some(16 * 1024)).await.expect("a server");
         for name in ["stream", "disconnect", "ticks"] {
             let workload = Workload::parse(name).expect("a workload");
-            verified(&handle, Target::Http(server.local_addr()), workload).await;
+            verified(&net, Target::Http(server.local_addr()), workload).await;
         }
         server.shutdown(Duration::from_secs(1)).await;
     });
@@ -98,26 +96,25 @@ fn streams_verify_when_a_server_joins_their_frames() {
 
 #[test]
 fn a_wrong_server_does_not_verify() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
     runtime.block_on(async {
-        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into())
+        let listener = net
+            .bind(([127, 0, 0, 1], 0).into())
             .await
             .expect("a listener");
         let wrong = |_: Request<Body>, _: RequestContext| async { Response::new(Body::from("no")) };
-        let server = Server::bind(listener, wrong, Config::default(), &handle).expect("a server");
+        let server = Server::builder()
+            .listener(listener)
+            .handler(wrong)
+            .build()
+            .expect("a server");
         for workload in [Workload::Concurrent, Workload::Stream, Workload::Cancel] {
             let target = Target::Http(server.local_addr());
-            let report = drive(
-                handle.clone(),
-                target,
-                workload,
-                2,
-                None,
-                Duration::ZERO,
-                RUN,
-            )
-            .await;
+            let report = drive(net.clone(), target, workload, 2, None, Duration::ZERO, RUN).await;
             assert!(report.failures > 0, "{workload:?}");
             // Giving up on a slow answer is what a `cancel` operation is, so a wrong server that is slower than the
             // patience passes operations. It is still caught by what it cannot say it did.
@@ -133,13 +130,16 @@ fn a_wrong_server_does_not_verify() {
 
 #[test]
 fn an_offered_load_sends_every_scheduled_arrival() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
-    let handle = runtime.handle();
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
     runtime.block_on(async {
-        let (server, _) = start(&handle, None).await.expect("a server");
+        let (server, _) = start(&net, None).await.expect("a server");
         let target = Target::Http(server.local_addr());
         let report = drive(
-            handle.clone(),
+            net.clone(),
             target,
             Workload::Concurrent,
             4,
@@ -156,9 +156,14 @@ fn an_offered_load_sends_every_scheduled_arrival() {
 }
 
 /// Waits until the server's handlers have done what `reached` looks for.
-async fn until(handle: &RuntimeHandle, server: &Server, reached: impl Fn(Stats) -> bool) -> Stats {
+async fn until(
+    handle: &RuntimeHandle,
+    net: &Net,
+    server: &Server,
+    reached: impl Fn(Stats) -> bool,
+) -> Stats {
     for _ in 0..500 {
-        let (now, _) = stats(handle, server.local_addr())
+        let (now, _) = stats(handle, net, server.local_addr())
             .await
             .expect("the server says");
         if reached(now) {
@@ -170,7 +175,7 @@ async fn until(handle: &RuntimeHandle, server: &Server, reached: impl Fn(Stats) 
     }
     panic!(
         "the server never got there: {:?}",
-        stats(handle, server.local_addr()).await
+        stats(handle, net, server.local_addr()).await
     );
 }
 
@@ -186,11 +191,18 @@ fn post(server: &Server, path: &str, method: &str) -> Request<Body> {
 
 #[test]
 fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&handle, None).await.expect("a server");
-        let client = Client::new(Connector, &handle, ClientConfig::default());
+        let (server, _) = start(&net, None).await.expect("a server");
+        let client = Client::builder()
+            .connector(TcpConnector::new(net.clone()))
+            .build()
+            .expect("the runtime is named");
         let cancel = CancellationToken::new();
         let options = SendOptions {
             deadline: Some(handle.now() + Duration::from_secs(30)),
@@ -199,7 +211,7 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
         let request = post(&server, "/rpc", "wait");
         let sent = handle.spawn(async move { client.send(request, options).await.map(drop) });
 
-        let inside = until(&handle, &server, |stats| stats.entered == 1).await;
+        let inside = until(&handle, &net, &server, |stats| stats.entered == 1).await;
         assert_eq!(
             (inside.released, inside.live),
             (0, 1),
@@ -209,7 +221,7 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
         cancel.cancel();
         let outcome = sent.await.expect("the send ends");
         assert!(matches!(outcome, Err(HttpError::Cancelled)), "{outcome:?}");
-        until(&handle, &server, |stats| {
+        until(&handle, &net, &server, |stats| {
             stats.released == 1 && stats.live == 0
         })
         .await;
@@ -219,11 +231,18 @@ fn cancelling_a_request_releases_the_handler_it_is_waiting_in() {
 
 #[test]
 fn leaving_a_stream_releases_its_producer() {
-    let runtime = Runtime::multi_thread(2).expect("a runtime");
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
     let handle = runtime.handle();
     runtime.block_on(async {
-        let (server, _) = start(&handle, None).await.expect("a server");
-        let client = Client::new(Connector, &handle, ClientConfig::default());
+        let (server, _) = start(&net, None).await.expect("a server");
+        let client = Client::builder()
+            .connector(TcpConnector::new(net.clone()))
+            .build()
+            .expect("the runtime is named");
         let options = SendOptions {
             deadline: Some(handle.now() + Duration::from_secs(30)),
             cancel: None,
@@ -237,7 +256,7 @@ fn leaving_a_stream_releases_its_producer() {
         .await;
         assert!(matches!(first, Some(Ok(_))), "the stream has started");
 
-        let inside = until(&handle, &server, |stats| stats.entered == 1).await;
+        let inside = until(&handle, &net, &server, |stats| stats.entered == 1).await;
         assert_eq!(
             (inside.released, inside.live),
             (0, 1),
@@ -245,7 +264,7 @@ fn leaving_a_stream_releases_its_producer() {
         );
 
         drop(body);
-        until(&handle, &server, |stats| {
+        until(&handle, &net, &server, |stats| {
             stats.released == 1 && stats.live == 0
         })
         .await;

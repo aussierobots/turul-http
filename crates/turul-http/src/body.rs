@@ -7,7 +7,7 @@ use bytes::{Bytes, BytesMut};
 use futures_core::Stream;
 use http::HeaderMap;
 use http_body::{Frame, SizeHint};
-use turul_rt::{CancellationToken, CancelledFuture, Duration, RuntimeHandle};
+use turul_rt_core::{CancellationToken, CancelledFuture, Duration, RuntimeHandle};
 
 use crate::BodyError;
 
@@ -43,7 +43,7 @@ enum Kind {
         inner: Pin<Box<Body>>,
         interval: Duration,
         frame: Bytes,
-        sleep: Option<turul_rt::Sleep>,
+        sleep: Option<turul_rt_core::Sleep>,
     },
     Until {
         inner: Pin<Box<Body>>,
@@ -117,7 +117,7 @@ impl Body {
     /// Wraps any body whose data is `Bytes`.
     pub fn wrap<B>(body: B) -> Self
     where
-        B: http_body::Body<Data = Bytes, Error = BodyError> + turul_rt::MaybeSend + 'static,
+        B: http_body::Body<Data = Bytes, Error = BodyError> + turul_rt_core::MaybeSend + 'static,
     {
         Self {
             kind: Kind::Wrapped(Box::pin(body)),

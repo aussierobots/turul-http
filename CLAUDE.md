@@ -9,21 +9,21 @@ This file provides guidance to Claude Code when working in this repository.
 
 ## Project overview
 
-turul-http holds the HTTP and SSE transport for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): `crates/turul-http` and `crates/turul-sse`. It runs on the runtime crates of turul-rt, a sibling checkout at `../turul-rt`. Protocol flows, headers and task lifecycles belong to the frameworks. Licensed under MIT OR Apache-2.0.
+turul-http holds the HTTP and SSE transport for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): `crates/turul-http` and `crates/turul-sse`. It runs on the runtime crates of turul-rt, a sibling checkout at `../turul-rt`: the libraries on the contract, `turul-rt-core`, and the examples, harnesses and tests on the application facade, `turul-rt`. Protocol flows, headers and task lifecycles belong to the frameworks. Licensed under MIT OR Apache-2.0.
 
-The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md). Read it before changing structure.
+The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), with [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md) for the public surface and backend selection. Read them before changing structure.
 
 ## Status
 
 Kept current as work lands; detail in [`README.md`](README.md#status).
 
-- The repository is development and research: ADR-001 is Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
+- The repository is development and research: the ADRs are Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
 - This repository and turul-rt pin each other: `ci/turul-rt.rev` here names the turul-rt commit that CI builds against, so it must be on turul-rt's remote before a push of this repository can pass CI.
 
 ## Hard rules
 
-- HTTP is backend-independent: `turul-http` has no default backend feature, and without one names neither tokio nor a backend crate.
-- SSE is runtime-independent: without `stream`, `turul-sse` names neither `turul-rt` nor tokio.
+- HTTP is backend-independent: `turul-http` has no backend feature and names no backend crate or application facade; tokio reaches it only through hyper, for `sync`.
+- SSE is runtime-independent: without `stream`, `turul-sse` names neither `turul-rt-core` nor tokio.
 - No tokio type in any public API here. tokio's runtime features are enabled by `turul-rt-tokio` alone.
 - No source of `turul-http` or `turul-sse` names A2A or MCP.
 - Both crates keep compiling for `wasm32-unknown-unknown` and `wasm32-wasip2`.
@@ -43,9 +43,22 @@ Follow the standards of turul-rt, turul-a2a and turul-mcp-framework: `resolver =
 
 Check those repositories before inventing a convention.
 
+## Backends, preludes and application bootstrap
+
+Design: [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md).
+
+- A public library prelude (`turul_http::prelude`, `turul_rt::prelude`) names no backend and exports the same items under every feature set.
+- Cargo features only make backends available. They add to one another: no feature chooses a backend or takes precedence over another.
+- An application chooses one backend for each runtime when it starts it, and native is the default. A scheduling policy is configuration of one backend, not a shared vocabulary or a feature for each policy.
+- Backend selection lives in turul-rt's facade (`Runtime::builder()`, `#[turul_rt::main]`). Examples and binaries use it as a downstream application would: none repeats `#[cfg]`, imports a backend or chooses one for itself.
+- No example-only crate or abstraction, and no dependency on another repository's examples.
+- A socket stays with the runtime that made it: a server or client takes its runtime from its listener or connector and refuses another. Nothing is taken from a process-wide default.
+- Design for any number of backends: adding one changes turul-rt's facade and nothing here. No registry, and no dynamic dispatch added to select one.
+- turul-rt never depends on turul-http.
+
 ## Dependencies
 
-- A dependency is gated by the condition it is needed under, and no wider. A backend sits behind its own feature and is never on by default.
+- A dependency is gated by the condition it is needed under, and no wider. No library here depends on a backend or on turul-rt's facade.
 
 ## Errors
 

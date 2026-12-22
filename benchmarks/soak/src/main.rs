@@ -1,10 +1,10 @@
 //! `cargo run --release -p turul-http-soak -- SECONDS` (native), or on tokio with
-//! `--features example-prelude/tokio`.
+//! `--features turul-rt/tokio` with `TURUL_BACKEND=tokio`.
 //! Prints a line every ten seconds and exits non-zero when the run failed.
 
 use std::time::Duration;
 
-use turul_http_soak::{BACKEND, Fault, failures, run};
+use turul_http_soak::{Fault, failures, run};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seconds: u64 = std::env::args()
@@ -21,7 +21,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .growth()
         .map_or_else(|| "unmeasured".to_owned(), |growth| format!("{growth:.3}x"));
     println!(
-        "{BACKEND} done: errors={} connect_errors={} live_handlers={} rss_end={:?} KiB growth={growth}",
+        "{} done: errors={} connect_errors={} live_handlers={} rss_end={:?} KiB growth={growth}",
+        totals.backend,
         totals.errors,
         totals.connect_errors,
         totals.live_handlers,

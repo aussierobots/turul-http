@@ -16,11 +16,14 @@ use http::{Request, Response, StatusCode, header};
 use http_body::{Frame, SizeHint};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
-use turul_rt::{BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, ScopeHandle, TaskScope};
+use turul_rt_core::{
+    BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, ScopeHandle, TaskScope,
+};
 
 use super::bridge::Io;
 use super::race::{Either, race};
 use super::timer::RuntimeTimer;
+use crate::io::runtime_for;
 use crate::{Body, BodyError, Handler, Limits, Listener, RequestContext, RequestId};
 
 /// How a server behaves. The defaults suit a server behind a front end.
@@ -96,9 +99,66 @@ pub struct Server {
     accept: Option<JoinHandle<io::Result<()>>>,
 }
 
+/// What a [`Server`] is started from. It needs a listener and a handler; the settings default to [`Config::default`],
+/// and the runtime to the one the listener belongs to.
+#[must_use]
+pub struct ServerBuilder<L = (), H = ()> {
+    listener: L,
+    handler: H,
+    config: Config,
+    runtime: Option<RuntimeHandle>,
+}
+
+impl<L, H> ServerBuilder<L, H> {
+    pub fn listener<T: Listener>(self, listener: T) -> ServerBuilder<T, H> {
+        ServerBuilder {
+            listener,
+            handler: self.handler,
+            config: self.config,
+            runtime: self.runtime,
+        }
+    }
+
+    pub fn handler<T: Handler>(self, handler: T) -> ServerBuilder<L, T> {
+        ServerBuilder {
+            listener: self.listener,
+            handler,
+            config: self.config,
+            runtime: self.runtime,
+        }
+    }
+
+    pub fn config(mut self, config: Config) -> Self {
+        self.config = config;
+        self
+    }
+
+    /// The runtime to serve on. A listener that belongs to another one is refused.
+    pub fn runtime(mut self, runtime: &RuntimeHandle) -> Self {
+        self.runtime = Some(runtime.clone());
+        self
+    }
+}
+
+impl<L: Listener, H: Handler> ServerBuilder<L, H> {
+    /// Starts serving. It fails when the listener has no address, or when which runtime to serve on is not settled.
+    pub fn build(self) -> io::Result<Server> {
+        let runtime = runtime_for(self.runtime, self.listener.runtime())?;
+        Server::start(self.listener, self.handler, self.config, &runtime)
+    }
+}
+
 impl Server {
-    /// Starts serving `listener` with `handler` on `runtime`.
-    pub fn bind<L: Listener, H: Handler>(
+    pub fn builder() -> ServerBuilder {
+        ServerBuilder {
+            listener: (),
+            handler: (),
+            config: Config::default(),
+            runtime: None,
+        }
+    }
+
+    fn start<L: Listener, H: Handler>(
         listener: L,
         handler: H,
         config: Config,

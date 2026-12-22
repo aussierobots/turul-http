@@ -2,7 +2,9 @@ use std::fmt;
 use std::future::Future;
 use std::net::SocketAddr;
 
-use turul_rt::{CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle};
+use turul_rt_core::{
+    CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle,
+};
 
 /// Identifies a request within a server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

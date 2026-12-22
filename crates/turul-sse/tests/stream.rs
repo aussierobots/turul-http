@@ -1,22 +1,36 @@
 //! Server-sent events over real connections on each backend.
 
 macro_rules! suite {
-    ($module:ident, $runtime:path, $transport:path) => {
+    ($module:ident, $backend:literal) => {
         mod $module {
             use std::future::poll_fn;
             use std::pin::Pin;
             use std::sync::Arc;
             use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
             use std::time::Duration;
-            use turul_http::conformance::Transport;
+            use turul_http::conformance::{SocketTransport, Transport};
             use turul_http::hyper::{ClientConfig, Config};
             use turul_http::{Body, Handler, Request, RequestContext, Response, SendOptions, Uri};
-            use turul_rt::RuntimeHandle;
+            use turul_rt::net::{Net, TcpListener};
+            use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
             use turul_sse::{Decoder, Event, EventStream, Item, SendError, StreamConfig};
 
-            fn run<F: std::future::Future>(check: impl FnOnce($transport) -> F) -> F::Output {
-                let runtime = <$runtime>::multi_thread(4).expect("runtime builds");
-                let transport = <$transport>::new(runtime.handle());
+            type Listen = fn() -> BoxFuture<'static, std::io::Result<TcpListener>>;
+
+            fn listen() -> BoxFuture<'static, std::io::Result<TcpListener>> {
+                Box::pin(TcpListener::bind(([127, 0, 0, 1], 0).into()))
+            }
+
+            fn run<F: std::future::Future>(
+                check: impl FnOnce(SocketTransport<Net, Listen>) -> F,
+            ) -> F::Output {
+                let runtime = Runtime::builder()
+                    .backend($backend)
+                    .worker_threads(4)
+                    .build()
+                    .expect("runtime builds");
+                let transport =
+                    SocketTransport::new(runtime.handle(), runtime.net(), listen as Listen);
                 let handle = runtime.handle();
                 runtime.block_on(async move {
                     handle
@@ -382,13 +396,5 @@ macro_rules! suite {
     };
 }
 
-suite!(
-    tokio,
-    turul_rt_tokio::Runtime,
-    turul_http::conformance::TokioTransport
-);
-suite!(
-    native,
-    turul_rt_native::Runtime,
-    turul_http::conformance::NativeTransport
-);
+suite!(tokio, "tokio");
+suite!(native, "native");

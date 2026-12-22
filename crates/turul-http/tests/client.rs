@@ -5,15 +5,17 @@ use std::time::Duration;
 
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
-    Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, TokioConnector,
-    Uri,
+    Body, HttpClient, HttpError, Request, RequestContext, Response, SendOptions, TcpConnector, Uri,
 };
-use turul_rt::RuntimeHandle;
-use turul_rt_tokio::Runtime;
-use turul_rt_tokio::net::TcpListener;
+use turul_rt::net::{Net, TcpListener};
+use turul_rt::{Runtime, RuntimeHandle};
 
 fn run<F: std::future::Future>(check: impl FnOnce(RuntimeHandle) -> F) -> F::Output {
-    let runtime = Runtime::multi_thread(2).expect("runtime builds");
+    let runtime = Runtime::builder()
+        .backend("tokio")
+        .worker_threads(2)
+        .build()
+        .expect("runtime builds");
     let handle = runtime.handle();
     runtime.block_on(async move {
         handle
@@ -28,9 +30,18 @@ async fn hello(_: Request<Body>, _: RequestContext) -> Response<Body> {
     Response::new(Body::from("hi"))
 }
 
-async fn start(handle: &RuntimeHandle, config: Config) -> Server {
+fn connector() -> TcpConnector<Net> {
+    TcpConnector::new(Net::current().expect("inside a runtime"))
+}
+
+async fn start(config: Config) -> Server {
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
-    Server::bind(listener, hello, config, handle).unwrap()
+    Server::builder()
+        .listener(listener)
+        .handler(hello)
+        .config(config)
+        .build()
+        .unwrap()
 }
 
 fn get(server: &Server) -> Request<Body> {
@@ -38,7 +49,7 @@ fn get(server: &Server) -> Request<Body> {
     Request::builder().uri(uri).body(Body::empty()).unwrap()
 }
 
-async fn fetch(client: &Client<TokioConnector>, server: &Server) {
+async fn fetch(client: &Client<TcpConnector<Net>>, server: &Server) {
     let response = client
         .send(get(server), SendOptions::default())
         .await
@@ -48,11 +59,14 @@ async fn fetch(client: &Client<TokioConnector>, server: &Server) {
 
 #[test]
 fn a_connection_that_is_not_listening_is_a_connect_error() {
-    run(|handle| async move {
-        let closed = start(&handle, Config::default()).await;
+    run(|_| async move {
+        let closed = start(Config::default()).await;
         let request = get(&closed);
         closed.shutdown(Duration::from_millis(100)).await;
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
         let error = client
             .send(request, SendOptions::default())
             .await
@@ -63,8 +77,11 @@ fn a_connection_that_is_not_listening_is_a_connect_error() {
 
 #[test]
 fn a_request_without_an_authority_is_invalid() {
-    run(|handle| async move {
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+    run(|_| async move {
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
         let request = Request::builder()
             .uri("/relative")
             .body(Body::empty())
@@ -79,9 +96,12 @@ fn a_request_without_an_authority_is_invalid() {
 
 #[test]
 fn a_connection_goes_back_to_the_pool_once_the_body_is_read() {
-    run(|handle| async move {
-        let server = start(&handle, Config::default()).await;
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+    run(|_| async move {
+        let server = start(Config::default()).await;
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
         assert_eq!(client.idle_connections(), 0);
         fetch(&client, &server).await;
         assert_eq!(client.idle_connections(), 1);
@@ -93,9 +113,12 @@ fn a_connection_goes_back_to_the_pool_once_the_body_is_read() {
 
 #[test]
 fn a_response_dropped_unread_does_not_return_its_connection() {
-    run(|handle| async move {
-        let server = start(&handle, Config::default()).await;
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+    run(|_| async move {
+        let server = start(Config::default()).await;
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
         let response = client
             .send(get(&server), SendOptions::default())
             .await
@@ -116,12 +139,20 @@ fn an_idle_connection_past_its_timeout_is_not_reused() {
                 cx.remote_addr.map_or(0, |addr| addr.port()).to_string(),
             ))
         };
-        let server = Server::bind(listener, peer_port, Config::default(), &handle).unwrap();
+        let server = Server::builder()
+            .listener(listener)
+            .handler(peer_port)
+            .build()
+            .unwrap();
         let config = ClientConfig {
             idle_timeout: Duration::from_millis(50),
             ..ClientConfig::default()
         };
-        let client = Client::new(TokioConnector, &handle, config);
+        let client = Client::builder()
+            .connector(connector())
+            .config(config)
+            .build()
+            .expect("the runtime is named");
         let port = |response: Response<Body>| async move {
             response.into_body().collect(16).await.unwrap()
         };
@@ -161,12 +192,18 @@ fn an_idle_connection_past_its_timeout_is_not_reused() {
 #[test]
 fn the_pool_keeps_at_most_the_configured_idle_connections_per_authority() {
     run(|handle| async move {
-        let server = start(&handle, Config::default()).await;
+        let server = start(Config::default()).await;
         let config = ClientConfig {
             max_idle_per_authority: 2,
             ..ClientConfig::default()
         };
-        let client = Arc::new(Client::new(TokioConnector, &handle, config));
+        let client = Arc::new(
+            Client::builder()
+                .connector(connector())
+                .config(config)
+                .build()
+                .expect("the runtime is named"),
+        );
         let mut tasks = Vec::new();
         for _ in 0..6 {
             let client = Arc::clone(&client);
@@ -190,13 +227,20 @@ fn the_pool_keeps_at_most_the_configured_idle_connections_per_authority() {
 
 #[test]
 fn a_server_answers_each_request_with_a_distinct_id() {
-    run(|handle| async move {
+    run(|_| async move {
         let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
         let echo_id = |_: Request<Body>, cx: RequestContext| async move {
             Response::new(Body::from(cx.request_id.to_string()))
         };
-        let server = Server::bind(listener, echo_id, Config::default(), &handle).unwrap();
-        let client = Client::new(TokioConnector, &handle, ClientConfig::default());
+        let server = Server::builder()
+            .listener(listener)
+            .handler(echo_id)
+            .build()
+            .unwrap();
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
         let mut seen = std::collections::HashSet::new();
         for _ in 0..5 {
             let response = client
@@ -213,13 +257,17 @@ fn a_server_answers_each_request_with_a_distinct_id() {
 #[test]
 fn an_idle_connection_to_an_authority_not_visited_again_is_dropped() {
     run(|handle| async move {
-        let first = start(&handle, Config::default()).await;
-        let second = start(&handle, Config::default()).await;
+        let first = start(Config::default()).await;
+        let second = start(Config::default()).await;
         let config = ClientConfig {
             idle_timeout: Duration::from_millis(50),
             ..ClientConfig::default()
         };
-        let client = Client::new(TokioConnector, &handle, config);
+        let client = Client::builder()
+            .connector(connector())
+            .config(config)
+            .build()
+            .expect("the runtime is named");
         fetch(&client, &first).await;
         assert_eq!(client.idle_connections(), 1);
         handle

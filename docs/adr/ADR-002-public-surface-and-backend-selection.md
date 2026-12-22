@@ -1,0 +1,181 @@
+# ADR-002: Public surface: preludes, builders, sockets and backend selection
+
+| Field | Value |
+| --- | --- |
+| Status | Proposed |
+| Date | 2026-12-22 |
+| Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
+| Repository | `aussierobots/turul-http`, `docs/adr/ADR-002-public-surface-and-backend-selection.md` |
+| Scope | What applications and frameworks import from `turul-http` and `turul-sse`, and how their sockets meet the backend an application chooses |
+| Depends on | turul-rt ADR-013 (the `turul-rt` facade over `turul-rt-core`) |
+| Amends | ADR-001: D1 (backend features), D6 (the I/O seam) and its I/O option A, D7, D9 and D11 |
+| Related | turul-rt ADR-002 (runtime contract, the open `Backend` trait) |
+
+## Context and problem statement
+
+The examples and harnesses first chose a backend with `#[cfg]` and features in each manifest, then through a prelude crate that only they used. Neither is what a downstream developer writes. The maintainer requires that:
+
+- examples use the public API a downstream application uses, with no example-only crate and no `#[cfg]` of their own;
+- public preludes name no backend and are the same under every feature set;
+- Cargo features only make backends available, and one backend is chosen for each runtime at bootstrap, native by default, with no precedence between features;
+- a socket and the runtime that drives it belong together, also between two runtimes of one backend;
+- turul-rt and turul-http build things the same way, and more backends and scheduling policies can be added.
+
+turul-rt ADR-013 makes `turul-rt` an application facade (runtime builder, `main` macro, sockets of the running backend) over its contract, renamed `turul-rt-core`. No manifest in turul-rt depends on `turul-http` or `turul-sse`; its CI runs this repository's gates at a pinned commit, which is not a Cargo dependency.
+
+## Decision drivers
+
+1. A consumer writes no `#[cfg]` and names no backend.
+2. Backend features add to one another, and a library enables none.
+3. No Cargo cycle, within or across repositories.
+4. SSE stays usable without HTTP or a runtime.
+5. Nothing is added that nothing needs today.
+6. Safe Rust, no process-wide runtime state, and no dynamic dispatch added on the I/O path.
+
+## Considered options
+
+### A `turul-http-core` crate
+
+| Option | Verdict |
+| --- | --- |
+| A. One crate, adapters behind features | **Chosen** |
+| B. `turul-http-core` (the contract) under a `turul-http` facade | Not justified now |
+
+- turul-rt has to split its contract from a facade of the same name: the facade depends on the backends, which depend on the contract. `turul-http` has no such loop.
+- Without features `turul-http` already is the core: no `hyper`, no tokio, no backend, and it builds for wasm32.
+- A `hyper` upgrade does not by itself break a user of the contract, because no `hyper` type is public.
+- Before 1.0 the two would share one version.
+
+What would change this: a crate that `turul-http` depends on coming to need the contract, which would be a cycle; or, after 1.0, changes to the `hyper` adapter forcing breaking releases on frameworks that use the contract alone.
+
+### Where the running backend's sockets meet the transport
+
+| Option | Verdict |
+| --- | --- |
+| A. `Listener` and `Connect` traits in `turul-rt-core`, implemented by the facade's sockets (a backend may implement them) | **Chosen** (turul-rt ADR-013 D5) |
+| B. A `turul-http` feature that adapts the facade's socket types | No: a library would depend on the application facade |
+| C. Sockets from a `RuntimeHandle` as trait objects | No: dynamic dispatch on every read and write |
+| D. A crate holding only the two traits | No: it would keep turul-rt's no-I/O rule at the price of a crate both repositories version |
+| E. The facade implements `turul-http`'s traits | No: turul-rt would depend on `turul-http` |
+| F. One `Network` trait that binds, connects and names its runtime | No: `runtime()` on the two traits settles ownership, and binding stays the application's |
+
+ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/O out, and a stable contract would carry sockets that most hosts lack. What has changed is that applications choose a backend through a facade a library may not depend on, so the two need a trait both can see. A host without sockets implements neither. The cost is that turul-rt's contract gains `futures-io` and two traits to keep stable.
+
+### How `Connector` uses `Connect`
+
+| Option | Verdict |
+| --- | --- |
+| A. A named adapter, `TcpConnector<C: Connect>` | **Chosen** |
+| B. A blanket `impl<C: Connect> Connector for C` | No: a type that connects could not have a connector of its own |
+| C. No `Connector`; the client takes a `Connect` | No: `Connector` sees the scheme, which TLS will need (ADR-001 D6) |
+
+### Others
+
+- **A `turul-sse` prelude:** no. It has few names, and `EventStream` is behind `stream`, so a prelude would differ between feature sets.
+- **A `turul-http` bootstrap macro:** no. There is one bootstrap, turul-rt's.
+
+## Decision outcome
+
+### D1. Public surface
+
+`turul-http` is the one public HTTP crate. It has no backend feature.
+
+| Path | Holds | Feature |
+| --- | --- | --- |
+| crate root, `prelude` | the contract, `Listener`, `Connector`, `TcpConnector` | none |
+| `hyper` | the server and client and their builders | `hyper` |
+| `conformance` | the checks a transport must pass | `conformance` |
+
+`turul-sse` stays a crate of its own and is not re-exported: its `stream` feature depends on `turul-http`, so re-exporting it would be a cycle. Without `stream` it depends on `bytes` and `thiserror` alone. With it, on `turul-http` without features and on `turul-rt-core`.
+
+### D2. Preludes
+
+`turul_http::prelude` exports `Body`, `BodyError`, `BodySender`, `Bytes`, `Handler`, `HeaderMap`, `HttpClient`, `HttpError`, `Limits`, `Method`, `Request`, `RequestContext`, `RequestId`, `Response`, `SendOptions`, `StatusCode`, `TcpConnector` and `Uri`, the same under every feature set. The `hyper` items are behind a feature, and `Listener` and `Connector` are for adapter authors, so they are imported by path. None collides with a name in `turul_rt::prelude`.
+
+### D3. Sockets
+
+- `Listener` is turul-rt's, re-exported as `turul_http::Listener`. Its `runtime()` names the runtime its sockets belong to.
+- `Connector` stays here: it takes a `Uri` and sees the scheme, which the contract cannot without depending on `http`. It has the same `runtime()`.
+- `TcpConnector<C>` is plain TCP over any `Connect`: the URI's host, and port 80 when it names none. One function takes them from a URI, for the connector and the client's pool alike. A connector of one's own, a TLS one included, implements `Connector` directly.
+- There are no per-backend features, socket modules or connectors here.
+- The conformance suite's `SocketTransport` takes any `Connect` and a function that binds a listener.
+
+### D4. Builders
+
+Builders follow turul-rt ADR-013 D11: `Type::builder()`, consuming setters named for what they set, and `build()` doing everything that can fail.
+
+```rust
+Server::builder().listener(listener).handler(handler).config(config).runtime(&handle).build()
+Client::builder().connector(connector).config(config).runtime(&handle).build()
+```
+
+`listener`, `handler` and `connector` are required, which the types enforce. `config` defaults to `Config::default()` or `ClientConfig::default()`, the settings values of ADR-001. `runtime` defaults to the runtime the listener or connector belongs to. One that disagrees with it is refused, and so is a build where neither says. Nothing is taken from the current context or a process default.
+
+### D5. Applications and frameworks
+
+An application depends on `turul-rt`, which carries the backend features, on `turul-http` with `hyper`, and on `turul-sse` for SSE. The examples and harnesses are applications and nothing more: no prelude crate of their own, no `#[cfg]`, no backend named. The facade chooses the backend by turul-rt ADR-013 D3. `turul-http` adds no macro and reads no environment variable.
+
+```rust
+use turul_http::hyper::{Client, Server};
+use turul_http::prelude::*;
+use turul_rt::net::TcpListener;
+use turul_rt::prelude::*;
+
+#[turul_rt::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
+    let server = Server::builder().listener(listener).handler(hello).build()?;
+    let client = Client::builder().connector(TcpConnector::new(Net::current()?)).build()?;
+    // ...
+}
+```
+
+A framework library depends on `turul-rt-core` and takes a listener and a connector from the application. It does not bind an address itself.
+
+### D6. What `turul-http` needs from turul-rt
+
+1. In the contract: `Listener` and `Connect`, each with `runtime()`, carrying the `MaybeSend` and `MaybeSync` bounds `Listener` has today.
+2. In the facade: implementations of both, `Net::current()` and `TcpListener::bind` for the current task's runtime, `net()` for code holding a runtime, the backend's name, and the scheduler's counts and wake-ups under every feature set, empty where not counted.
+3. No dependency of any turul-rt crate on `turul-http`, and a development dependency on the facade allowed to `turul-http`'s tests.
+
+### D7. Dependency direction and landing order
+
+```text
+turul-rt-core    <-  backends  <-  turul-rt (facade)
+turul-http                  ->  turul-rt-core
+turul-sse, stream           ->  turul-http, turul-rt-core
+examples, harnesses, tests  ->  turul-rt
+turul-rt crates             never ->  turul-http, turul-sse
+```
+
+Each repository pins a commit of the other, so a change across both lands in order: turul-rt pushes the contract and facade; `turul-http` moves to them and pins that commit; turul-rt pins the result.
+
+## Consequences
+
+- No library here names a backend or depends on the facade, and a new backend changes nothing here.
+- The examples are what a downstream application writes.
+- The I/O seam is split: the listening and byte-stream contracts are turul-rt's, the URI-level `Connector` is ours.
+- `Server::bind` and `Client::new` are gone.
+- A consumer of a backend crate without the facade has ready-made sockets only if that backend implements the traits.
+- The facade's sockets add a static match to each I/O call and run each bind and connect as a task of their runtime. Earlier benchmark figures were measured without either.
+- A manifest that wants a backend says so on its `turul-rt` dependency. That makes it available; it does not choose it.
+- turul-rt's types are in `turul-http`'s signatures, so a breaking turul-rt release is a breaking `turul-http` release.
+- ADR-001 D1a's HTTP/2 option behind a tokio-only feature of `turul-http` is no longer available as written.
+- MCP's server preludes export a `RequestContext` of their own. A crate that globs both has to name the one it means.
+
+## Confirmation
+
+- `scripts/check-independence.sh`: `turul-http` and `turul-sse` name no backend and no facade under any of their features, `turul-http` without features names no `hyper`, `turul-sse` without `stream` names no runtime and no `turul-http`, and no example or harness selects or names a backend.
+- `crates/turul-http/tests/prelude.rs`, built with no features and with all: every prelude name, beside `turul_rt::prelude`.
+- The conformance suite on every backend and runtime flavour, and the SSE stream suite on every backend.
+- `crates/turul-http/tests/two_runtimes.rs`: a server on one backend serving a client on another in one process, and a listener or connector refused on another runtime, of the same backend too.
+
+## Open questions
+
+1. Accept this ADR and turul-rt ADR-013.
+
+## Revision log
+
+| Date | Change |
+| --- | --- |
+| 2026-12-22 | Proposed. Reviewed by a separate pass and with the turul-rt session; the maintainer approved implementation with amendments: a named connector adapter, socket and runtime ownership, shared builder conventions, no backend precedence. |

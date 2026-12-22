@@ -1,15 +1,38 @@
 //! One process runs a tokio runtime and a native runtime together: each task sees its own runtime as current, handles
-//! cross between them, a task of one joins a task of the other, and a channel carries values from one to the other.
+//! cross between them, a task of one joins a task of the other, a channel carries values from one to the other, and a
+//! server on one serves a client on the other. A socket stays with the runtime that made it.
 
-use turul_rt::RuntimeHandle;
+use std::io::ErrorKind;
+use std::time::Duration;
+
+use turul_http::hyper::{Client, Server};
+use turul_http::{Body, HttpClient, Request, RequestContext, Response, SendOptions, TcpConnector};
+use turul_rt::net::{Net, TcpListener};
 use turul_rt::sync::mpsc;
-use turul_rt_native::Runtime as Native;
-use turul_rt_tokio::Runtime as Tokio;
+use turul_rt::{Runtime, RuntimeHandle};
+
+fn runtime(backend: &str) -> Runtime {
+    Runtime::builder()
+        .backend(backend)
+        .worker_threads(2)
+        .build()
+        .expect("the runtime builds")
+}
+
+async fn hello(_: Request<Body>, _: RequestContext) -> Response<Body> {
+    Response::new(Body::from("hello"))
+}
+
+async fn listener() -> TcpListener {
+    TcpListener::bind(([127, 0, 0, 1], 0).into())
+        .await
+        .expect("a listener")
+}
 
 #[test]
 fn each_task_sees_its_own_runtime_and_tasks_join_across_runtimes() {
-    let tokio = Tokio::multi_thread(2).expect("the tokio runtime builds");
-    let native = Native::multi_thread(2).expect("the native runtime builds");
+    let tokio = runtime("tokio");
+    let native = runtime("native");
     let (tokio_handle, native_handle) = (tokio.handle(), native.handle());
     assert_ne!(tokio_handle, native_handle);
 
@@ -51,8 +74,8 @@ fn each_task_sees_its_own_runtime_and_tasks_join_across_runtimes() {
 
 #[test]
 fn a_channel_carries_values_between_the_runtimes() {
-    let tokio = Tokio::multi_thread(2).expect("the tokio runtime builds");
-    let native = Native::multi_thread(2).expect("the native runtime builds");
+    let tokio = runtime("tokio");
+    let native = runtime("native");
     let (sender, receiver) = mpsc::channel::<u32>(8);
     let producer = native.handle().spawn(async move {
         for value in 0..100 {
@@ -68,4 +91,66 @@ fn a_channel_carries_values_between_the_runtimes() {
     });
     native.block_on(producer).expect("the producer ends");
     assert_eq!(total, (0..100).sum());
+}
+
+#[test]
+fn a_server_on_one_backend_serves_a_client_on_another() {
+    let (native, tokio) = (runtime("native"), runtime("tokio"));
+    let server = native.block_on(async {
+        Server::builder()
+            .listener(listener().await)
+            .handler(hello)
+            .build()
+            .expect("a server")
+    });
+    let uri: turul_http::Uri = format!("http://{}/", server.local_addr())
+        .parse()
+        .expect("a uri");
+    let text = tokio.block_on(async {
+        let net = Net::current().expect("inside a runtime");
+        let client = Client::builder()
+            .connector(TcpConnector::new(net))
+            .build()
+            .expect("a client");
+        let request = Request::builder()
+            .uri(uri)
+            .body(Body::empty())
+            .expect("a request");
+        let response = client
+            .send(request, SendOptions::default())
+            .await
+            .expect("an answer");
+        response.into_body().collect(64).await.expect("a body")
+    });
+    assert_eq!(&text[..], b"hello");
+    native.block_on(server.shutdown(Duration::from_secs(1)));
+}
+
+#[test]
+fn a_socket_is_refused_on_another_runtime_than_its_own() {
+    for (own, other) in [
+        ("native", "tokio"),
+        ("tokio", "native"),
+        ("tokio", "tokio"),
+        ("native", "native"),
+    ] {
+        let (own, other) = (runtime(own), runtime(other));
+        let refused = Server::builder()
+            .listener(own.block_on(listener()))
+            .handler(hello)
+            .runtime(&other.handle())
+            .build();
+        assert_eq!(
+            refused.err().expect("refused").kind(),
+            ErrorKind::InvalidInput
+        );
+        let refused = Client::builder()
+            .connector(TcpConnector::new(own.net()))
+            .runtime(&other.handle())
+            .build();
+        assert_eq!(
+            refused.err().expect("refused").kind(),
+            ErrorKind::InvalidInput
+        );
+    }
 }

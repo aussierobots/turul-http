@@ -10,7 +10,7 @@ description = "Serve requests with a closure handler and call it with the client
 publish = false
 
 [dependencies]
-example-prelude = { workspace = true }
+turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 
 [lints]

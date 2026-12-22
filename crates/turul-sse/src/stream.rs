@@ -3,7 +3,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use thiserror::Error;
 use turul_http::{Body, BodyError, BodySender, Limits};
-use turul_rt::{CancellationToken, RuntimeHandle};
+use turul_rt_core::{CancellationToken, RuntimeHandle};
 
 use crate::{EncodeError, Event, encode_comment};
 

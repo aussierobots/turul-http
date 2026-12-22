@@ -27,12 +27,12 @@ for run in $(seq "${RUNS:-3}"); do
     for _ in $(seq 60); do [ "$(netstat -an -p tcp | grep -c TIME_WAIT)" -lt 500 ] && break; sleep 1; done
     rm -f "$dir/stop"; mkfifo "$dir/stop"
     # The server ends when its input has a line or ends, so it reads a pipe this shell holds open.
-    "$bin/$binary" serve $((seconds + 30)) 4 deadlines < "$dir/stop" > "$dir/serve.out" 2>&1 &
+    TURUL_BACKEND=$([ "$binary" = tokio ] && echo tokio || echo native) "$bin/$binary" serve $((seconds + 30)) 4 deadlines < "$dir/stop" > "$dir/serve.out" 2>&1 &
     spid=$!
     exec 3> "$dir/stop"
     for _ in $(seq 100); do grep -q '^listening' "$dir/serve.out" 2>/dev/null && break; sleep 0.1; done
     addr=$(sed -n 's/^listening //p' "$dir/serve.out")
-    "$bin/$client" load "$addr" events $((seconds + 8)) 1000 3000 8 > "$dir/load.out" 2>&1 &
+    TURUL_BACKEND=$([ "$client" = tokio ] && echo tokio || echo native) "$bin/$client" load "$addr" events $((seconds + 8)) 1000 3000 8 > "$dir/load.out" 2>&1 &
     load=$!
     sleep 5
     python3 "$here/thread_cpu.py" "$spid" "$seconds" > "$dir/threads.tsv"

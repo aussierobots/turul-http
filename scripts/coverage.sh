@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Line, function and region coverage of the transport crates, per source file and per crate,
-# from every test (every backend feature of turul-http). Needs cargo-llvm-cov and the llvm-tools-preview component. Writes
+# from every test (every feature of turul-http). Needs cargo-llvm-cov and the llvm-tools-preview component. Writes
 # docs/plans/coverage.tsv (file, regions, missed regions, functions, missed functions, lines, missed lines) and
 # prints a per-crate summary. set -euo pipefail
 cd "$(dirname "$0")/.."
 
 out=docs/plans/coverage.tsv
 json="$(mktemp)"
-features=turul-http/hyper,turul-http/rt-tokio,turul-http/rt-native,turul-http/conformance,turul-sse/stream
+features=turul-http/hyper,turul-http/conformance,turul-sse/stream
 cargo llvm-cov --no-report -p turul-http -p turul-sse --features "$features" >&2
 # A native scheduler candidate runs its code only when it is selected, so each runs the suites that start a native runtime.
 for candidate in borrowed worker-local borrowed-slots worker-local-slots; do

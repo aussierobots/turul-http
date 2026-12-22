@@ -15,20 +15,18 @@ publish = false
 
 [features]
 # `EventStream`: server-sent events written into an HTTP response body.
-stream = ["dep:turul-http", "dep:turul-rt"]
+stream = ["dep:turul-http", "dep:turul-rt-core"]
 
 [dependencies]
 bytes = { workspace = true }
 thiserror = { workspace = true }
 turul-http = { workspace = true, optional = true }
-turul-rt = { workspace = true, optional = true }
+turul-rt-core = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
-turul-http = { workspace = true, features = ["hyper", "rt-tokio", "rt-native", "conformance"] }
-turul-rt = { workspace = true }
-turul-rt-tokio = { workspace = true }
-turul-rt-native = { workspace = true }
+turul-http = { workspace = true, features = ["hyper", "conformance"] }
+turul-rt = { workspace = true, features = ["tokio", "candidates"] }
 bytes = { workspace = true }
 futures-io = { workspace = true }
 http-body = { workspace = true }
