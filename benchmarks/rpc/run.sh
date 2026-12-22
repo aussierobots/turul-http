@@ -25,6 +25,8 @@
 #
 # A server name ending in `+notimeouts` serves with no request and no header read timeout.
 #
+# A server name ending in `+reactor-home` serves with that native driver, chosen at run time.
+#
 # TIME_WAIT_LIMIT (500) is how many sockets may still be closing when a run starts. A run of 1,000 clients leaves that
 # many behind, so a study of many short runs raises it rather than wait; 8000 is half the range of local ports.
 #
@@ -81,7 +83,8 @@ unverified() { if [ -n "${KEEP_GOING:-}" ]; then printf 'did not verify: %s\n' "
 one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
   local label=$1 timer address row cpu stopped= serve=("$server_workers")
-  unset TURUL_RPC_NO_TIMEOUTS
+  unset TURUL_RPC_NO_TIMEOUTS TURUL_RT_NATIVE_DRIVER
+  case "$server" in *+reactor-home) server=${server%+reactor-home}; export TURUL_RT_NATIVE_DRIVER=reactor-home ;; esac
   case "$server" in *+notimeouts) server=${server%+notimeouts}; export TURUL_RPC_NO_TIMEOUTS=1 ;; esac
   case "$server" in *+coalesce) server=${server%+coalesce}; serve=("$server_workers" "${COALESCE:-16384}") ;; esac
   local builds=$scratch
@@ -105,7 +108,7 @@ one() { # server transport workload run [rate]
     if [ -z "$rate" ]; then
       row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active" "$load_workers") || unverified "server=$label run=$run $row"
     else
-      row=$(env -u TURUL_RT_NATIVE_CANDIDATE TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" "$load_workers" "$rate") ||
+      row=$(env -u TURUL_RT_NATIVE_CANDIDATE -u TURUL_RT_NATIVE_DRIVER TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" "$load_workers" "$rate") ||
         unverified "server=$label run=$run $row"
     fi
     exec 3>&-
