@@ -18,7 +18,7 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 | 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05× | `d689020` |
 | Overload and recovery | PASS | no failure and no leaked handler in 18 phases; median p99 recovers; O1 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
-| System calls at 1,000 clients | UNVERIFIED | not measured | |
+| System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `6706ed0` | `cf55d27` |
 | CI and pins | PASS | 21 gates from clean clones; hosted CI, Clippy, Safe Rust and Coverage green; turul-rt `897b9c1` | `ba8aba1` |
@@ -77,6 +77,8 @@ One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native means its
 | O1 | Overload: 75,000, 250,000, 75,000 a second, three rounds (`overload.tsv`) | about 105,000 served under overload, p99 6.6 to 6.8 s from queueing. No failure of any class, so nothing was shed (no request reached its 30 s timeout). p99 after against before: within 10% in five of six, native once 157 to 254 µs |
 | S1 | SSE, 64 streams of 16 events, two runs, socket meter on (`sse.tsv`, at `d689020`) | coalescing on saturated streams: CPU an event 9.8 to 4.5 µs on tokio, writes a stream 17 to 3; gap p99 440 to 1,614 µs. Nothing gained on sparse streams. Stays opt-in |
 | R1 | Sharding the cancellation token's parent lock, A/B at turul-rt `69a1adb`, five interleaved rounds (`token-shards.tsv`), for turul-rt | throughput unchanged; context switches 243k to 181k on tokio at saturation, peak memory 34 to 43 MB on native at the offered rate, the rest within spread. Not adopted |
+| M1 | Bridge scratch buffer capped at 8 KiB against 64 KiB, A/B, five interleaved rounds (`bridge-buffer.tsv`) | no consistent effect: native peaked at 109 to 135 MB with the small cap. The buffer is not the cause of the peaks (H5); unchanged |
+| Y1 | System calls a socket write, 1,000 clients, `concurrent`, a one-second trace (`syscalls-1000.tsv`) | both: one receive, one send. tokio adds few kernel events (0.03) and lock calls (0.16 mutex, 0.18 ulock); native re-arms its poller once a write (1.0 `kevent`), with 0.15 mutex and 0.24 ulock |
 | C1 | Clean build of a consumer, debug / release, seconds (crates), three runs (`compile-times.tsv`) | on tokio 2.0 / 2.6 (37), on native 2.1 / 2.3 (51); before the facade 2.0 / 2.5 (35) and 1.9 / 2.1 (49) |
 | K1 | 2-minute soaks, native and tokio (`soak-*.txt`, at `d689020`) | no error, no leaked handler, memory 1.02× and 1.05× |
 
