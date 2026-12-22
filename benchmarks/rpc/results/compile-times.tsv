@@ -1,145 +1,145 @@
 consumer	command	state	run	seconds	crates
-sse	check	clean	1	1.79	9
+sse	check	clean	1	1.55	9
 sse	check	touched	1	0.06	1
-sse	build	clean	1	1.40	9
+sse	build	clean	1	1.42	9
 sse	build	touched	1	0.10	1
-sse	build --release	clean	1	2.04	9
+sse	build --release	clean	1	1.93	9
 sse	build --release	touched	1	0.11	1
-sse-stream	check	clean	1	1.49	24
+sse-stream	check	clean	1	1.50	24
 sse-stream	check	touched	1	0.07	1
-sse-stream	build	clean	1	1.62	24
+sse-stream	build	clean	1	1.64	24
 sse-stream	build	touched	1	0.11	1
-sse-stream	build --release	clean	1	1.73	24
+sse-stream	build --release	clean	1	1.70	24
 sse-stream	build --release	touched	1	0.12	1
-http	check	clean	1	1.46	23
-http	check	touched	1	0.08	1
-http	build	clean	1	1.59	23
+http	check	clean	1	1.43	23
+http	check	touched	1	0.07	1
+http	build	clean	1	1.57	23
 http	build	touched	1	0.11	1
-http	build --release	clean	1	1.64	23
+http	build --release	clean	1	1.74	23
 http	build --release	touched	1	0.12	1
-http-hyper	check	clean	1	1.52	31
+http-hyper	check	clean	1	1.58	31
 http-hyper	check	touched	1	0.07	1
-http-hyper	build	clean	1	1.68	31
+http-hyper	build	clean	1	1.69	31
 http-hyper	build	touched	1	0.11	1
-http-hyper	build --release	clean	1	1.80	31
-http-hyper	build --release	touched	1	0.13	1
-http-tokio	check	clean	1	1.82	35
-http-tokio	check	touched	1	0.08	1
-http-tokio	build	clean	1	2.04	35
-http-tokio	build	touched	1	0.13	1
-http-tokio	build --release	clean	1	2.74	35
-http-tokio	build --release	touched	1	0.14	1
-http-native	check	clean	1	1.80	49
-http-native	check	touched	1	0.09	1
-http-native	build	clean	1	1.92	49
+http-hyper	build --release	clean	1	1.77	31
+http-hyper	build --release	touched	1	0.12	1
+http-tokio	check	clean	1	2.30	37
+http-tokio	check	touched	1	0.07	1
+http-tokio	build	clean	1	2.03	37
+http-tokio	build	touched	1	0.11	1
+http-tokio	build --release	clean	1	2.71	37
+http-tokio	build --release	touched	1	0.12	1
+http-native	check	clean	1	1.90	51
+http-native	check	touched	1	0.08	1
+http-native	build	clean	1	2.12	51
 http-native	build	touched	1	0.12	1
-http-native	build --release	clean	1	2.07	49
+http-native	build --release	clean	1	2.30	51
 http-native	build --release	touched	1	0.13	1
-rpc-http-sse-tokio	check	clean	1	2.92	55
+rpc-http-sse-tokio	check	clean	1	2.87	57
 rpc-http-sse-tokio	check	touched	1	0.08	1
-rpc-http-sse-tokio	build	clean	1	2.66	55
+rpc-http-sse-tokio	build	clean	1	2.65	57
 rpc-http-sse-tokio	build	touched	1	0.12	1
-rpc-http-sse-tokio	build --release	clean	1	3.41	55
+rpc-http-sse-tokio	build --release	clean	1	3.36	57
 rpc-http-sse-tokio	build --release	touched	1	0.13	1
-rpc-http-sse-native	check	clean	1	2.53	68
+rpc-http-sse-native	check	clean	1	2.51	70
 rpc-http-sse-native	check	touched	1	0.08	1
-rpc-http-sse-native	build	clean	1	2.70	68
+rpc-http-sse-native	build	clean	1	2.70	70
 rpc-http-sse-native	build	touched	1	0.12	1
-rpc-http-sse-native	build --release	clean	1	3.11	68
-rpc-http-sse-native	build --release	touched	1	0.14	1
-sse	check	clean	2	1.31	9
+rpc-http-sse-native	build --release	clean	1	3.06	70
+rpc-http-sse-native	build --release	touched	1	0.13	1
+sse	check	clean	2	1.30	9
 sse	check	touched	2	0.06	1
-sse	build	clean	2	1.41	9
+sse	build	clean	2	1.39	9
 sse	build	touched	2	0.10	1
 sse	build --release	clean	2	1.48	9
-sse	build --release	touched	2	0.12	1
-sse-stream	check	clean	2	1.50	24
+sse	build --release	touched	2	0.11	1
+sse-stream	check	clean	2	1.47	24
 sse-stream	check	touched	2	0.07	1
-sse-stream	build	clean	2	1.61	24
+sse-stream	build	clean	2	1.60	24
 sse-stream	build	touched	2	0.11	1
-sse-stream	build --release	clean	2	1.71	24
+sse-stream	build --release	clean	2	1.69	24
 sse-stream	build --release	touched	2	0.12	1
-http	check	clean	2	1.44	23
+http	check	clean	2	1.42	23
 http	check	touched	2	0.07	1
-http	build	clean	2	1.57	23
-http	build	touched	2	0.11	1
-http	build --release	clean	2	1.64	23
+http	build	clean	2	1.56	23
+http	build	touched	2	0.10	1
+http	build --release	clean	2	1.63	23
 http	build --release	touched	2	0.12	1
-http-hyper	check	clean	2	1.52	31
+http-hyper	check	clean	2	1.51	31
 http-hyper	check	touched	2	0.07	1
-http-hyper	build	clean	2	1.69	31
+http-hyper	build	clean	2	1.68	31
 http-hyper	build	touched	2	0.11	1
 http-hyper	build --release	clean	2	1.78	31
-http-hyper	build --release	touched	2	0.13	1
-http-tokio	check	clean	2	1.63	35
-http-tokio	check	touched	2	0.08	1
-http-tokio	build	clean	2	1.99	35
+http-hyper	build --release	touched	2	0.12	1
+http-tokio	check	clean	2	1.86	37
+http-tokio	check	touched	2	0.07	1
+http-tokio	build	clean	2	2.04	37
 http-tokio	build	touched	2	0.11	1
-http-tokio	build --release	clean	2	2.53	35
-http-tokio	build --release	touched	2	0.13	1
-http-native	check	clean	2	1.69	49
+http-tokio	build --release	clean	2	2.54	37
+http-tokio	build --release	touched	2	0.12	1
+http-native	check	clean	2	1.90	51
 http-native	check	touched	2	0.08	1
-http-native	build	clean	2	1.94	49
+http-native	build	clean	2	2.13	51
 http-native	build	touched	2	0.12	1
-http-native	build --release	clean	2	2.20	49
+http-native	build --release	clean	2	2.31	51
 http-native	build --release	touched	2	0.13	1
-rpc-http-sse-tokio	check	clean	2	2.51	55
+rpc-http-sse-tokio	check	clean	2	2.47	57
 rpc-http-sse-tokio	check	touched	2	0.08	1
-rpc-http-sse-tokio	build	clean	2	2.73	55
+rpc-http-sse-tokio	build	clean	2	2.65	57
 rpc-http-sse-tokio	build	touched	2	0.12	1
-rpc-http-sse-tokio	build --release	clean	2	3.69	55
+rpc-http-sse-tokio	build --release	clean	2	3.00	57
 rpc-http-sse-tokio	build --release	touched	2	0.13	1
-rpc-http-sse-native	check	clean	2	2.77	68
-rpc-http-sse-native	check	touched	2	0.09	1
-rpc-http-sse-native	build	clean	2	2.78	68
+rpc-http-sse-native	check	clean	2	2.50	70
+rpc-http-sse-native	check	touched	2	0.08	1
+rpc-http-sse-native	build	clean	2	2.70	70
 rpc-http-sse-native	build	touched	2	0.12	1
-rpc-http-sse-native	build --release	clean	2	3.03	68
-rpc-http-sse-native	build --release	touched	2	0.14	1
-sse	check	clean	3	1.35	9
+rpc-http-sse-native	build --release	clean	2	3.02	70
+rpc-http-sse-native	build --release	touched	2	0.13	1
+sse	check	clean	3	1.31	9
 sse	check	touched	3	0.06	1
-sse	build	clean	3	1.42	9
+sse	build	clean	3	1.39	9
 sse	build	touched	3	0.10	1
-sse	build --release	clean	3	1.49	9
+sse	build --release	clean	3	1.47	9
 sse	build --release	touched	3	0.11	1
-sse-stream	check	clean	3	1.49	24
+sse-stream	check	clean	3	1.48	24
 sse-stream	check	touched	3	0.07	1
-sse-stream	build	clean	3	1.61	24
+sse-stream	build	clean	3	1.60	24
 sse-stream	build	touched	3	0.11	1
-sse-stream	build --release	clean	3	1.71	24
+sse-stream	build --release	clean	3	1.67	24
 sse-stream	build --release	touched	3	0.12	1
-http	check	clean	3	1.44	23
+http	check	clean	3	1.42	23
 http	check	touched	3	0.07	1
-http	build	clean	3	1.57	23
+http	build	clean	3	1.55	23
 http	build	touched	3	0.11	1
-http	build --release	clean	3	1.67	23
+http	build --release	clean	3	1.62	23
 http	build --release	touched	3	0.12	1
-http-hyper	check	clean	3	1.54	31
+http-hyper	check	clean	3	1.51	31
 http-hyper	check	touched	3	0.07	1
-http-hyper	build	clean	3	1.69	31
+http-hyper	build	clean	3	1.68	31
 http-hyper	build	touched	3	0.11	1
-http-hyper	build --release	clean	3	1.80	31
-http-hyper	build --release	touched	3	0.13	1
-http-tokio	check	clean	3	1.62	35
-http-tokio	check	touched	3	0.08	1
-http-tokio	build	clean	3	2.03	35
+http-hyper	build --release	clean	3	1.76	31
+http-hyper	build --release	touched	3	0.12	1
+http-tokio	check	clean	3	1.84	37
+http-tokio	check	touched	3	0.07	1
+http-tokio	build	clean	3	2.03	37
 http-tokio	build	touched	3	0.11	1
-http-tokio	build --release	clean	3	2.53	35
-http-tokio	build --release	touched	3	0.13	1
-http-native	check	clean	3	1.66	49
+http-tokio	build --release	clean	3	2.55	37
+http-tokio	build --release	touched	3	0.12	1
+http-native	check	clean	3	1.91	51
 http-native	check	touched	3	0.08	1
-http-native	build	clean	3	1.91	49
+http-native	build	clean	3	2.13	51
 http-native	build	touched	3	0.12	1
-http-native	build --release	clean	3	2.08	49
+http-native	build --release	clean	3	2.31	51
 http-native	build --release	touched	3	0.13	1
-rpc-http-sse-tokio	check	clean	3	2.49	55
+rpc-http-sse-tokio	check	clean	3	2.46	57
 rpc-http-sse-tokio	check	touched	3	0.08	1
-rpc-http-sse-tokio	build	clean	3	2.68	55
+rpc-http-sse-tokio	build	clean	3	2.65	57
 rpc-http-sse-tokio	build	touched	3	0.12	1
-rpc-http-sse-tokio	build --release	clean	3	3.22	55
+rpc-http-sse-tokio	build --release	clean	3	3.01	57
 rpc-http-sse-tokio	build --release	touched	3	0.13	1
-rpc-http-sse-native	check	clean	3	2.71	68
-rpc-http-sse-native	check	touched	3	0.09	1
-rpc-http-sse-native	build	clean	3	2.74	68
-rpc-http-sse-native	build	touched	3	0.13	1
-rpc-http-sse-native	build --release	clean	3	3.06	68
+rpc-http-sse-native	check	clean	3	2.51	70
+rpc-http-sse-native	check	touched	3	0.08	1
+rpc-http-sse-native	build	clean	3	2.71	70
+rpc-http-sse-native	build	touched	3	0.12	1
+rpc-http-sse-native	build --release	clean	3	3.05	70
 rpc-http-sse-native	build --release	touched	3	0.14	1
