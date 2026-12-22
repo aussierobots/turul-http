@@ -1,0 +1,122 @@
+server	workload	call	count	per_write
+tokio	unary	kevent nchanges=0	47867	1.403
+tokio	unary	psynch_cvsignal	35037	1.027
+tokio	unary	psynch_cvwait	35035	1.027
+tokio	unary	recvfrom ok	34119	1.000
+tokio	unary	sendto ok	34117	1.000
+tokio	concurrent	sendto ok	204860	1.000
+tokio	concurrent	recvfrom ok	204859	1.000
+tokio	concurrent	psynch_mutexdrop	41266	0.201
+tokio	concurrent	psynch_mutexwait	41264	0.201
+tokio	concurrent	kevent nchanges=0	6400	0.031
+tokio	concurrent	sys_ulock_wait	3877	0.019
+tokio	concurrent	sys_ulock_wake	3728	0.018
+tokio	concurrent	psynch_cvwait	2749	0.013
+tokio	concurrent	psynch_cvsignal	2749	0.013
+tokio	stream	sendto ok	445756	1.000
+tokio	stream	psynch_mutexwait	61667	0.138
+tokio	stream	psynch_mutexdrop	61667	0.138
+tokio	stream	recvfrom ok	26209	0.059
+tokio	stream	kevent nchanges=0	7480	0.017
+reference	unary	recvfrom would block	152082	4.000
+reference	unary	kevent nchanges=0	76063	2.000
+reference	unary	psynch_cvwait	38149	1.003
+reference	unary	kevent nchanges=1	38046	1.001
+reference	unary	psynch_cvsignal	38045	1.001
+reference	unary	recvfrom ok	38023	1.000
+reference	unary	kevent nchanges=2	38023	1.000
+reference	unary	sendto ok	38023	1.000
+reference	concurrent	recvfrom would block	418877	2.258
+reference	concurrent	recvfrom ok	185576	1.000
+reference	concurrent	sendto ok	185513	1.000
+reference	concurrent	kevent nchanges=2	45086	0.243
+reference	concurrent	sys_ulock_wait	34825	0.188
+reference	concurrent	sys_ulock_wake	30787	0.166
+reference	concurrent	psynch_mutexwait	24293	0.131
+reference	concurrent	psynch_mutexdrop	24293	0.131
+reference	concurrent	kevent nchanges=0	962	0.005
+reference	concurrent	kevent nchanges=1	943	0.005
+reference	stream	recvfrom would block	451257	1.184
+reference	stream	sendto ok	381152	1.000
+reference	stream	recvfrom ok	23683	0.062
+reference	stream	kevent nchanges=2	23649	0.062
+reference	stream	psynch_mutexwait	22615	0.059
+reference	stream	psynch_mutexdrop	22615	0.059
+reference	stream	kevent nchanges=0	3993	0.010
+reference	stream	kevent nchanges=1	3986	0.010
+worker-local	unary	recvfrom would block	165854	4.000
+worker-local	unary	kevent nchanges=0	82977	2.001
+worker-local	unary	psynch_cvwait	41607	1.003
+worker-local	unary	kevent nchanges=1	41516	1.001
+worker-local	unary	psynch_cvsignal	41494	1.001
+worker-local	unary	recvfrom ok	41464	1.000
+worker-local	unary	kevent nchanges=2	41464	1.000
+worker-local	unary	sendto ok	41463	1.000
+worker-local	concurrent	recvfrom would block	610318	3.974
+worker-local	concurrent	recvfrom ok	153647	1.000
+worker-local	concurrent	sendto ok	153583	1.000
+worker-local	concurrent	kevent nchanges=2	151691	0.988
+worker-local	concurrent	psynch_mutexwait	20912	0.136
+worker-local	concurrent	psynch_mutexdrop	20906	0.136
+worker-local	concurrent	psynch_cvwait	6613	0.043
+worker-local	concurrent	psynch_cvsignal	6527	0.042
+worker-local	concurrent	sys_ulock_wait	4251	0.028
+worker-local	concurrent	sys_ulock_wake	4001	0.026
+worker-local	concurrent	kevent nchanges=0	3872	0.025
+worker-local	concurrent	kevent nchanges=1	3299	0.021
+worker-local	stream	recvfrom would block	593656	1.176
+worker-local	stream	sendto ok	504626	1.000
+worker-local	stream	psynch_mutexwait	33952	0.067
+worker-local	stream	psynch_mutexdrop	33952	0.067
+worker-local	stream	recvfrom ok	29745	0.059
+worker-local	stream	kevent nchanges=2	29740	0.059
+worker-local	stream	kevent nchanges=0	5215	0.010
+worker-local	stream	kevent nchanges=1	5212	0.010
+worker-local-handoff	unary	recvfrom would block	166462	4.000
+worker-local-handoff	unary	kevent nchanges=0	83237	2.000
+worker-local-handoff	unary	psynch_cvwait	41722	1.003
+worker-local-handoff	unary	kevent nchanges=1	41623	1.000
+worker-local-handoff	unary	recvfrom ok	41617	1.000
+worker-local-handoff	unary	kevent nchanges=2	41616	1.000
+worker-local-handoff	unary	sendto ok	41616	1.000
+worker-local-handoff	unary	psynch_cvsignal	41614	1.000
+worker-local-handoff	concurrent	recvfrom would block	655428	3.973
+worker-local-handoff	concurrent	recvfrom ok	165043	1.000
+worker-local-handoff	concurrent	sendto ok	164979	1.000
+worker-local-handoff	concurrent	kevent nchanges=2	162854	0.987
+worker-local-handoff	concurrent	psynch_mutexwait	22875	0.139
+worker-local-handoff	concurrent	psynch_mutexdrop	22872	0.139
+worker-local-handoff	concurrent	psynch_cvwait	7158	0.043
+worker-local-handoff	concurrent	psynch_cvsignal	7058	0.043
+worker-local-handoff	concurrent	kevent nchanges=0	4277	0.026
+worker-local-handoff	concurrent	sys_ulock_wait	4200	0.025
+worker-local-handoff	concurrent	sys_ulock_wake	4008	0.024
+worker-local-handoff	concurrent	kevent nchanges=1	3559	0.022
+worker-local-handoff	stream	recvfrom would block	572903	1.176
+worker-local-handoff	stream	sendto ok	487010	1.000
+worker-local-handoff	stream	psynch_mutexdrop	35750	0.073
+worker-local-handoff	stream	psynch_mutexwait	35750	0.073
+worker-local-handoff	stream	recvfrom ok	28711	0.059
+worker-local-handoff	stream	kevent nchanges=2	28689	0.059
+worker-local-handoff	stream	kevent nchanges=0	5015	0.010
+worker-local-handoff	stream	kevent nchanges=1	5014	0.010
+worker-local-watched	unary	recvfrom would block	136329	3.998
+worker-local-watched	unary	kevent nchanges=0	69207	2.030
+worker-local-watched	unary	kevent nchanges=1	35134	1.030
+worker-local-watched	unary	recvfrom ok	34102	1.000
+worker-local-watched	unary	sendto ok	34100	1.000
+worker-local-watched	unary	kevent nchanges=2	34080	0.999
+worker-local-watched	unary	psynch_cvwait	4548	0.133
+worker-local-watched	unary	psynch_cvsignal	3422	0.100
+worker-local-watched	concurrent	recvfrom would block	540201	3.974
+worker-local-watched	concurrent	recvfrom ok	136011	1.000
+worker-local-watched	concurrent	sendto ok	135950	1.000
+worker-local-watched	concurrent	kevent nchanges=2	134300	0.988
+worker-local-watched	concurrent	psynch_mutexwait	18648	0.137
+worker-local-watched	concurrent	psynch_mutexdrop	18646	0.137
+worker-local-watched	concurrent	kevent nchanges=0	6712	0.049
+worker-local-watched	concurrent	psynch_cvwait	5428	0.040
+worker-local-watched	concurrent	psynch_cvsignal	5347	0.039
+worker-local-watched	concurrent	kevent nchanges=1	4767	0.035
+worker-local-watched	concurrent	sys_ulock_wait	1553	0.011
+worker-local-watched	concurrent	sys_ulock_wake	1490	0.011

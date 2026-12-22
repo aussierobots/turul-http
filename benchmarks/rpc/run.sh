@@ -33,7 +33,7 @@ case "$study" in
 esac
 runs="${RUNS:-5}" duration="${DURATION:-10}" active="${ACTIVE:-64}"
 # About a half and three quarters of what the slowest server does when its clients go as fast as they can.
-loads="${LOADS:-concurrent:75000 concurrent:115000 stream:11000 stream:16000 mixed:65000 mixed:97000 ticks:1000}"
+loads="${LOADS:-concurrent:75000 concurrent:115000 stream:11000 stream:16000 mixed:65000 mixed:97000}"
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

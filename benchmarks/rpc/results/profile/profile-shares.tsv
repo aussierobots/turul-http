@@ -1,195 +1,198 @@
 server	transport	workload	category	share	cpu_us_per_op
-tokio	http	unary	reactor	0.1870	3.594
-tokio	http	unary	locks and wake-up	0.1786	3.432
-tokio	http	unary	socket write	0.1223	2.350
-tokio	http	unary	JSON	0.1091	2.097
-tokio	http	unary	socket read	0.1070	2.056
-tokio	http	unary	allocation	0.0762	1.464
-tokio	http	unary	clock reads	0.0660	1.268
-tokio	http	unary	HTTP protocol	0.0603	1.159
-tokio	http	unary	scheduler	0.0477	0.917
-tokio	http	unary	copying and comparing	0.0267	0.513
-tokio	http	unary	handler and load	0.0110	0.211
-tokio	http	unary	RPC dispatch	0.0081	0.156
-tokio	direct	unary	JSON	0.3250	1.462
-tokio	direct	unary	locks and wake-up	0.2290	1.030
-tokio	direct	unary	allocation	0.2132	0.959
-tokio	direct	unary	clock reads	0.0855	0.384
-tokio	direct	unary	copying and comparing	0.0677	0.304
-tokio	direct	unary	scheduler	0.0446	0.201
-tokio	direct	unary	RPC dispatch	0.0158	0.071
-tokio	direct	unary	reactor	0.0131	0.059
-tokio	direct	unary	handler and load	0.0061	0.027
-tokio	http	concurrent	socket write	0.2088	4.339
-tokio	http	concurrent	socket read	0.1893	3.934
-tokio	http	concurrent	JSON	0.1198	2.490
-tokio	http	concurrent	allocation	0.1178	2.448
-tokio	http	concurrent	locks and wake-up	0.0916	1.904
-tokio	http	concurrent	HTTP protocol	0.0807	1.677
-tokio	http	concurrent	scheduler	0.0634	1.318
-tokio	http	concurrent	clock reads	0.0425	0.883
-tokio	http	concurrent	copying and comparing	0.0316	0.657
-tokio	http	concurrent	reactor	0.0237	0.493
-tokio	http	concurrent	handler and load	0.0227	0.472
-tokio	http	concurrent	RPC dispatch	0.0080	0.166
-tokio	direct	concurrent	JSON	0.4366	1.376
-tokio	direct	concurrent	allocation	0.3706	1.168
-tokio	direct	concurrent	copying and comparing	0.1044	0.329
-tokio	direct	concurrent	clock reads	0.0335	0.106
-tokio	direct	concurrent	RPC dispatch	0.0313	0.099
-tokio	direct	concurrent	handler and load	0.0126	0.040
-tokio	direct	concurrent	locks and wake-up	0.0048	0.015
-tokio	direct	concurrent	scheduler	0.0043	0.014
-tokio	direct	concurrent	reactor	0.0018	0.006
-tokio	direct	concurrent	socket write	0.0000	0.000
-tokio	http	stream	socket write	0.4800	76.284
-tokio	http	stream	locks and wake-up	0.1187	18.865
-tokio	http	stream	scheduler	0.0981	15.591
-tokio	http	stream	allocation	0.0633	10.060
-tokio	http	stream	clock reads	0.0565	8.979
-tokio	http	stream	HTTP protocol	0.0454	7.215
-tokio	http	stream	JSON	0.0404	6.421
-tokio	http	stream	socket read	0.0256	4.069
-tokio	http	stream	reactor	0.0219	3.480
-tokio	http	stream	copying and comparing	0.0138	2.193
-tokio	http	stream	SSE	0.0137	2.177
-tokio	http	stream	handler and load	0.0125	1.987
-tokio	http	stream	RPC dispatch	0.0100	1.589
-tokio	direct	stream	JSON	0.3584	2.818
-tokio	direct	stream	allocation	0.2623	2.063
-tokio	direct	stream	copying and comparing	0.0923	0.726
-tokio	direct	stream	RPC dispatch	0.0837	0.658
-tokio	direct	stream	handler and load	0.0692	0.544
-tokio	direct	stream	clock reads	0.0513	0.403
-tokio	direct	stream	locks and wake-up	0.0365	0.287
-tokio	direct	stream	scheduler	0.0342	0.269
-tokio	direct	stream	reactor	0.0122	0.096
-reference	http	unary	reactor	0.2200	5.249
-reference	http	unary	locks and wake-up	0.1805	4.307
-reference	http	unary	socket read	0.1205	2.875
-reference	http	unary	socket write	0.1013	2.417
-reference	http	unary	JSON	0.0949	2.264
-reference	http	unary	allocation	0.0705	1.682
-reference	http	unary	scheduler	0.0698	1.665
-reference	http	unary	clock reads	0.0586	1.398
-reference	http	unary	HTTP protocol	0.0450	1.074
-reference	http	unary	copying and comparing	0.0262	0.625
-reference	http	unary	handler and load	0.0078	0.186
-reference	http	unary	RPC dispatch	0.0048	0.115
-reference	direct	unary	JSON	0.3258	1.468
-reference	direct	unary	locks and wake-up	0.2469	1.113
-reference	direct	unary	allocation	0.1945	0.877
-reference	direct	unary	scheduler	0.1179	0.531
-reference	direct	unary	copying and comparing	0.0719	0.324
-reference	direct	unary	RPC dispatch	0.0160	0.072
-reference	direct	unary	clock reads	0.0142	0.064
-reference	direct	unary	handler and load	0.0119	0.054
-reference	direct	unary	reactor	0.0009	0.004
-reference	http	concurrent	socket read	0.2880	6.348
-reference	http	concurrent	socket write	0.2213	4.877
-reference	http	concurrent	JSON	0.0995	2.193
-reference	http	concurrent	allocation	0.0938	2.067
-reference	http	concurrent	HTTP protocol	0.0717	1.580
-reference	http	concurrent	locks and wake-up	0.0698	1.538
-reference	http	concurrent	clock reads	0.0355	0.782
-reference	http	concurrent	reactor	0.0354	0.780
-reference	http	concurrent	scheduler	0.0353	0.778
-reference	http	concurrent	copying and comparing	0.0307	0.677
-reference	http	concurrent	handler and load	0.0144	0.317
-reference	http	concurrent	RPC dispatch	0.0046	0.101
-reference	direct	concurrent	JSON	0.5122	1.607
-reference	direct	concurrent	allocation	0.2863	0.898
-reference	direct	concurrent	copying and comparing	0.0884	0.277
-reference	direct	concurrent	clock reads	0.0365	0.115
-reference	direct	concurrent	RPC dispatch	0.0358	0.112
-reference	direct	concurrent	handler and load	0.0222	0.070
-reference	direct	concurrent	scheduler	0.0098	0.031
-reference	direct	concurrent	locks and wake-up	0.0088	0.028
+tokio	http	unary	reactor	0.1776	3.337
+tokio	http	unary	locks and wake-up	0.1659	3.117
+tokio	http	unary	JSON	0.1222	2.296
+tokio	http	unary	socket write	0.1178	2.213
+tokio	http	unary	socket read	0.1006	1.890
+tokio	http	unary	allocation	0.0962	1.808
+tokio	http	unary	HTTP protocol	0.0689	1.295
+tokio	http	unary	scheduler	0.0568	1.067
+tokio	http	unary	clock reads	0.0517	0.971
+tokio	http	unary	copying and comparing	0.0271	0.509
+tokio	http	unary	handler and load	0.0085	0.160
+tokio	http	unary	RPC dispatch	0.0068	0.128
+tokio	direct	unary	JSON	0.3371	1.493
+tokio	direct	unary	locks and wake-up	0.2091	0.926
+tokio	direct	unary	allocation	0.2069	0.917
+tokio	direct	unary	clock reads	0.0726	0.322
+tokio	direct	unary	copying and comparing	0.0698	0.309
+tokio	direct	unary	reactor	0.0450	0.199
+tokio	direct	unary	scheduler	0.0394	0.175
+tokio	direct	unary	RPC dispatch	0.0121	0.054
+tokio	direct	unary	handler and load	0.0079	0.035
+tokio	http	concurrent	socket write	0.2164	4.451
+tokio	http	concurrent	socket read	0.2036	4.188
+tokio	http	concurrent	JSON	0.1054	2.168
+tokio	http	concurrent	allocation	0.0998	2.053
+tokio	http	concurrent	locks and wake-up	0.0966	1.987
+tokio	http	concurrent	HTTP protocol	0.0832	1.711
+tokio	http	concurrent	scheduler	0.0648	1.333
+tokio	http	concurrent	clock reads	0.0476	0.979
+tokio	http	concurrent	copying and comparing	0.0304	0.625
+tokio	http	concurrent	handler and load	0.0231	0.475
+tokio	http	concurrent	reactor	0.0222	0.457
+tokio	http	concurrent	RPC dispatch	0.0069	0.142
+tokio	direct	concurrent	JSON	0.5192	1.661
+tokio	direct	concurrent	allocation	0.2836	0.908
+tokio	direct	concurrent	copying and comparing	0.0943	0.302
+tokio	direct	concurrent	clock reads	0.0504	0.161
+tokio	direct	concurrent	RPC dispatch	0.0345	0.110
+tokio	direct	concurrent	handler and load	0.0113	0.036
+tokio	direct	concurrent	scheduler	0.0040	0.013
+tokio	direct	concurrent	locks and wake-up	0.0017	0.005
+tokio	direct	concurrent	reactor	0.0011	0.004
+tokio	http	stream	socket write	0.4596	74.556
+tokio	http	stream	locks and wake-up	0.1219	19.775
+tokio	http	stream	scheduler	0.0991	16.076
+tokio	http	stream	clock reads	0.0612	9.928
+tokio	http	stream	allocation	0.0570	9.247
+tokio	http	stream	HTTP protocol	0.0547	8.873
+tokio	http	stream	JSON	0.0458	7.430
+tokio	http	stream	socket read	0.0234	3.796
+tokio	http	stream	reactor	0.0227	3.682
+tokio	http	stream	copying and comparing	0.0143	2.320
+tokio	http	stream	handler and load	0.0142	2.304
+tokio	http	stream	SSE	0.0139	2.255
+tokio	http	stream	RPC dispatch	0.0121	1.963
+tokio	direct	stream	JSON	0.3559	2.758
+tokio	direct	stream	allocation	0.2645	2.050
+tokio	direct	stream	copying and comparing	0.0857	0.664
+tokio	direct	stream	RPC dispatch	0.0844	0.654
+tokio	direct	stream	handler and load	0.0817	0.633
+tokio	direct	stream	clock reads	0.0565	0.438
+tokio	direct	stream	scheduler	0.0330	0.256
+tokio	direct	stream	locks and wake-up	0.0322	0.250
+tokio	direct	stream	reactor	0.0061	0.047
+reference	http	unary	reactor	0.2022	4.889
+reference	http	unary	locks and wake-up	0.1857	4.490
+reference	http	unary	socket read	0.1259	3.044
+reference	http	unary	socket write	0.1042	2.520
+reference	http	unary	JSON	0.0894	2.162
+reference	http	unary	scheduler	0.0797	1.927
+reference	http	unary	allocation	0.0722	1.746
+reference	http	unary	clock reads	0.0548	1.325
+reference	http	unary	HTTP protocol	0.0464	1.122
+reference	http	unary	copying and comparing	0.0269	0.650
+reference	http	unary	handler and load	0.0079	0.191
+reference	http	unary	RPC dispatch	0.0045	0.109
+reference	direct	unary	JSON	0.3177	1.468
+reference	direct	unary	locks and wake-up	0.2214	1.023
+reference	direct	unary	allocation	0.1952	0.902
+reference	direct	unary	scheduler	0.1393	0.644
+reference	direct	unary	copying and comparing	0.0710	0.328
+reference	direct	unary	clock reads	0.0227	0.105
+reference	direct	unary	handler and load	0.0164	0.076
+reference	direct	unary	RPC dispatch	0.0156	0.072
+reference	direct	unary	reactor	0.0005	0.002
+reference	direct	unary	HTTP protocol	0.0004	0.002
+reference	http	concurrent	socket read	0.2776	6.179
+reference	http	concurrent	socket write	0.2132	4.746
+reference	http	concurrent	allocation	0.1071	2.384
+reference	http	concurrent	JSON	0.1011	2.250
+reference	http	concurrent	HTTP protocol	0.0735	1.636
+reference	http	concurrent	locks and wake-up	0.0698	1.554
+reference	http	concurrent	clock reads	0.0433	0.964
+reference	http	concurrent	scheduler	0.0370	0.824
+reference	http	concurrent	reactor	0.0290	0.646
+reference	http	concurrent	copying and comparing	0.0272	0.605
+reference	http	concurrent	handler and load	0.0148	0.329
+reference	http	concurrent	RPC dispatch	0.0064	0.142
+reference	direct	concurrent	JSON	0.4976	1.632
+reference	direct	concurrent	allocation	0.2795	0.917
+reference	direct	concurrent	copying and comparing	0.0901	0.296
+reference	direct	concurrent	clock reads	0.0440	0.144
+reference	direct	concurrent	RPC dispatch	0.0356	0.117
+reference	direct	concurrent	handler and load	0.0311	0.102
+reference	direct	concurrent	locks and wake-up	0.0108	0.035
+reference	direct	concurrent	scheduler	0.0108	0.035
+reference	direct	concurrent	HTTP protocol	0.0004	0.001
 reference	direct	concurrent	socket write	0.0000	0.000
-reference	http	stream	socket write	0.4217	70.862
-reference	http	stream	locks and wake-up	0.0997	16.753
-reference	http	stream	socket read	0.0904	15.191
-reference	http	stream	scheduler	0.0774	13.006
-reference	http	stream	allocation	0.0682	11.460
-reference	http	stream	HTTP protocol	0.0651	10.939
-reference	http	stream	clock reads	0.0610	10.250
-reference	http	stream	JSON	0.0385	6.470
-reference	http	stream	reactor	0.0266	4.470
-reference	http	stream	handler and load	0.0177	2.974
-reference	http	stream	copying and comparing	0.0166	2.789
-reference	http	stream	RPC dispatch	0.0087	1.462
-reference	http	stream	SSE	0.0082	1.378
-reference	direct	stream	JSON	0.2903	3.025
-reference	direct	stream	allocation	0.2111	2.200
-reference	direct	stream	handler and load	0.1491	1.554
-reference	direct	stream	scheduler	0.1279	1.333
-reference	direct	stream	locks and wake-up	0.0687	0.716
-reference	direct	stream	copying and comparing	0.0675	0.703
-reference	direct	stream	RPC dispatch	0.0539	0.562
-reference	direct	stream	clock reads	0.0314	0.327
-reference	direct	stream	socket write	0.0000	0.000
-worker-local	http	unary	reactor	0.2236	5.336
-worker-local	http	unary	locks and wake-up	0.1793	4.278
-worker-local	http	unary	socket read	0.1206	2.878
-worker-local	http	unary	socket write	0.1010	2.410
-worker-local	http	unary	JSON	0.0948	2.262
-worker-local	http	unary	scheduler	0.0738	1.761
-worker-local	http	unary	allocation	0.0738	1.761
-worker-local	http	unary	clock reads	0.0536	1.279
-worker-local	http	unary	HTTP protocol	0.0410	0.978
-worker-local	http	unary	copying and comparing	0.0272	0.649
-worker-local	http	unary	handler and load	0.0059	0.141
-worker-local	http	unary	RPC dispatch	0.0054	0.129
-worker-local	direct	unary	JSON	0.3275	1.464
-worker-local	direct	unary	locks and wake-up	0.2395	1.071
-worker-local	direct	unary	allocation	0.1970	0.881
-worker-local	direct	unary	scheduler	0.1281	0.573
-worker-local	direct	unary	copying and comparing	0.0668	0.299
-worker-local	direct	unary	RPC dispatch	0.0140	0.063
-worker-local	direct	unary	handler and load	0.0136	0.061
-worker-local	direct	unary	clock reads	0.0130	0.058
-worker-local	direct	unary	reactor	0.0005	0.002
-worker-local	http	concurrent	socket read	0.2689	5.951
-worker-local	http	concurrent	socket write	0.1768	3.913
-worker-local	http	concurrent	JSON	0.0925	2.047
-worker-local	http	concurrent	reactor	0.0922	2.040
-worker-local	http	concurrent	allocation	0.0916	2.027
-worker-local	http	concurrent	locks and wake-up	0.0829	1.835
-worker-local	http	concurrent	HTTP protocol	0.0725	1.604
-worker-local	http	concurrent	clock reads	0.0428	0.947
-worker-local	http	concurrent	scheduler	0.0330	0.730
-worker-local	http	concurrent	copying and comparing	0.0276	0.611
-worker-local	http	concurrent	handler and load	0.0129	0.285
-worker-local	http	concurrent	RPC dispatch	0.0063	0.139
-worker-local	direct	concurrent	JSON	0.5023	1.542
-worker-local	direct	concurrent	allocation	0.3020	0.927
-worker-local	direct	concurrent	copying and comparing	0.0942	0.289
-worker-local	direct	concurrent	RPC dispatch	0.0354	0.109
-worker-local	direct	concurrent	clock reads	0.0320	0.098
-worker-local	direct	concurrent	handler and load	0.0225	0.069
-worker-local	direct	concurrent	locks and wake-up	0.0069	0.021
-worker-local	direct	concurrent	scheduler	0.0047	0.014
-worker-local	direct	concurrent	socket write	0.0000	0.000
-worker-local	http	stream	socket write	0.5181	71.047
-worker-local	http	stream	socket read	0.1071	14.687
-worker-local	http	stream	locks and wake-up	0.0668	9.160
-worker-local	http	stream	allocation	0.0590	8.091
-worker-local	http	stream	clock reads	0.0560	7.679
-worker-local	http	stream	HTTP protocol	0.0466	6.390
-worker-local	http	stream	JSON	0.0394	5.403
-worker-local	http	stream	scheduler	0.0389	5.334
-worker-local	http	stream	reactor	0.0261	3.579
-worker-local	http	stream	copying and comparing	0.0160	2.194
-worker-local	http	stream	handler and load	0.0104	1.426
-worker-local	http	stream	SSE	0.0101	1.385
-worker-local	http	stream	RPC dispatch	0.0055	0.754
-worker-local	direct	stream	JSON	0.3873	2.805
-worker-local	direct	stream	allocation	0.2763	2.001
-worker-local	direct	stream	copying and comparing	0.0968	0.701
-worker-local	direct	stream	handler and load	0.0790	0.572
-worker-local	direct	stream	locks and wake-up	0.0475	0.344
-worker-local	direct	stream	clock reads	0.0424	0.307
-worker-local	direct	stream	RPC dispatch	0.0362	0.262
-worker-local	direct	stream	scheduler	0.0343	0.248
+reference	http	stream	socket write	0.4130	72.230
+reference	http	stream	locks and wake-up	0.1009	17.646
+reference	http	stream	socket read	0.0961	16.807
+reference	http	stream	scheduler	0.0793	13.869
+reference	http	stream	allocation	0.0687	12.015
+reference	http	stream	HTTP protocol	0.0673	11.770
+reference	http	stream	clock reads	0.0635	11.106
+reference	http	stream	JSON	0.0362	6.331
+reference	http	stream	handler and load	0.0233	4.075
+reference	http	stream	reactor	0.0210	3.673
+reference	http	stream	copying and comparing	0.0159	2.781
+reference	http	stream	SSE	0.0087	1.522
+reference	http	stream	RPC dispatch	0.0062	1.084
+reference	direct	stream	JSON	0.3127	3.946
+reference	direct	stream	allocation	0.1971	2.487
+reference	direct	stream	handler and load	0.1407	1.776
+reference	direct	stream	locks and wake-up	0.1348	1.701
+reference	direct	stream	scheduler	0.1045	1.319
+reference	direct	stream	copying and comparing	0.0586	0.740
+reference	direct	stream	clock reads	0.0293	0.370
+reference	direct	stream	RPC dispatch	0.0218	0.275
+reference	direct	stream	HTTP protocol	0.0005	0.006
+worker-local	http	unary	reactor	0.2087	5.069
+worker-local	http	unary	locks and wake-up	0.1962	4.766
+worker-local	http	unary	socket read	0.1318	3.201
+worker-local	http	unary	socket write	0.0885	2.150
+worker-local	http	unary	JSON	0.0873	2.121
+worker-local	http	unary	allocation	0.0764	1.856
+worker-local	http	unary	clock reads	0.0598	1.453
+worker-local	http	unary	scheduler	0.0577	1.402
+worker-local	http	unary	HTTP protocol	0.0542	1.317
+worker-local	http	unary	copying and comparing	0.0222	0.539
+worker-local	http	unary	handler and load	0.0088	0.214
+worker-local	http	unary	RPC dispatch	0.0083	0.202
+worker-local	direct	unary	JSON	0.3213	1.459
+worker-local	direct	unary	locks and wake-up	0.2468	1.120
+worker-local	direct	unary	allocation	0.1923	0.873
+worker-local	direct	unary	scheduler	0.1171	0.532
+worker-local	direct	unary	copying and comparing	0.0699	0.317
+worker-local	direct	unary	clock reads	0.0212	0.096
+worker-local	direct	unary	handler and load	0.0162	0.074
+worker-local	direct	unary	RPC dispatch	0.0147	0.067
+worker-local	direct	unary	reactor	0.0003	0.001
+worker-local	direct	unary	HTTP protocol	0.0003	0.001
+worker-local	http	concurrent	socket read	0.2646	6.242
+worker-local	http	concurrent	socket write	0.1636	3.859
+worker-local	http	concurrent	JSON	0.1059	2.498
+worker-local	http	concurrent	allocation	0.1022	2.411
+worker-local	http	concurrent	reactor	0.0827	1.951
+worker-local	http	concurrent	locks and wake-up	0.0794	1.873
+worker-local	http	concurrent	HTTP protocol	0.0695	1.640
+worker-local	http	concurrent	clock reads	0.0453	1.069
+worker-local	http	concurrent	scheduler	0.0388	0.915
+worker-local	http	concurrent	copying and comparing	0.0252	0.594
+worker-local	http	concurrent	handler and load	0.0148	0.349
+worker-local	http	concurrent	RPC dispatch	0.0081	0.191
+worker-local	direct	concurrent	JSON	0.5038	1.481
+worker-local	direct	concurrent	allocation	0.2919	0.858
+worker-local	direct	concurrent	copying and comparing	0.0942	0.277
+worker-local	direct	concurrent	clock reads	0.0467	0.137
+worker-local	direct	concurrent	RPC dispatch	0.0340	0.100
+worker-local	direct	concurrent	handler and load	0.0200	0.059
+worker-local	direct	concurrent	scheduler	0.0062	0.018
+worker-local	direct	concurrent	locks and wake-up	0.0026	0.008
+worker-local	direct	concurrent	HTTP protocol	0.0004	0.001
+worker-local	direct	concurrent	socket write	0.0002	0.001
+worker-local	http	stream	socket write	0.4880	67.598
+worker-local	http	stream	socket read	0.1061	14.697
+worker-local	http	stream	locks and wake-up	0.0827	11.456
+worker-local	http	stream	clock reads	0.0600	8.311
+worker-local	http	stream	allocation	0.0590	8.173
+worker-local	http	stream	HTTP protocol	0.0511	7.078
+worker-local	http	stream	scheduler	0.0467	6.469
+worker-local	http	stream	JSON	0.0410	5.679
+worker-local	http	stream	reactor	0.0213	2.950
+worker-local	http	stream	copying and comparing	0.0150	2.078
+worker-local	http	stream	handler and load	0.0148	2.050
+worker-local	http	stream	SSE	0.0098	1.357
+worker-local	http	stream	RPC dispatch	0.0045	0.623
+worker-local	direct	stream	JSON	0.3647	2.812
+worker-local	direct	stream	allocation	0.2698	2.080
+worker-local	direct	stream	handler and load	0.0960	0.740
+worker-local	direct	stream	copying and comparing	0.0882	0.680
+worker-local	direct	stream	locks and wake-up	0.0739	0.570
+worker-local	direct	stream	clock reads	0.0431	0.332
+worker-local	direct	stream	scheduler	0.0318	0.245
+worker-local	direct	stream	RPC dispatch	0.0317	0.244
+worker-local	direct	stream	HTTP protocol	0.0008	0.006
 worker-local	direct	stream	reactor	0.0000	0.000
-worker-local	direct	stream	socket write	0.0000	0.000
