@@ -1,5 +1,15 @@
 # turul-http
 
+[![CI](https://github.com/aussierobots/turul-http/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-http/actions/workflows/ci.yml?query=branch%3Amain)
+[![Clippy](https://github.com/aussierobots/turul-http/actions/workflows/clippy.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-http/actions/workflows/clippy.yml?query=branch%3Amain)
+[![Safe Rust](https://github.com/aussierobots/turul-http/actions/workflows/safety.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-http/actions/workflows/safety.yml?query=branch%3Amain)
+[![Coverage](https://github.com/aussierobots/turul-http/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-http/actions/workflows/coverage.yml?query=branch%3Amain)
+[![MSRV](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.rust-version&label=MSRV)](Cargo.toml)
+[![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#license)
+[![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
+
+The badges read `main`: each workflow badge links to its runs, **Safe Rust** is `scripts/check-lints.sh`, the coverage figures are in the summary of each Coverage run, and the last three are read from `Cargo.toml`.
+
 HTTP and server-sent events for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): a request handler and client contract, a server and client, streaming bodies and SSE, on [turul-rt](https://github.com/aussierobots/turul-rt).
 
 | Crate | Owns | Independence |

@@ -1,0 +1,38 @@
+name: Clippy
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+# The workspace depends on turul-rt by path (../turul-rt), so the job checks the two out side by side, turul-rt at the
+# revision in ci/turul-rt.rev. That revision has to be on turul-rt's remote.
+jobs:
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: turul-http
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          path: turul-http
+      - name: Read the turul-rt revision
+        id: turul-rt
+        run: echo "revision=$(cat ci/turul-rt.rev)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6.0.3
+        with:
+          repository: aussierobots/turul-rt
+          ref: ${{ steps.turul-rt.outputs.revision }}
+          path: turul-rt
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Lint every target, warnings denied
+        run: scripts/ci-gates.sh
+        env:
+          GATE: "clippy.*"
