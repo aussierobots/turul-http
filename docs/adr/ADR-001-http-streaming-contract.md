@@ -301,3 +301,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-22 | D3: `Body::coalesce` stays opt-in; it lengthens the longest gaps between events (p99 0.4 to 1.6 ms on tokio, doubled on native, saturated streams). |
 | 2026-12-22 | The connection count and the pool are modules of their own (`drain.rs`, `pool.rs`); they and the body channel have loom models. |
 | 2026-12-23 | D10: an event is one frame, bounded by `max_sse_event_bytes`, so a keep-alive or another sender's event cannot land inside it. |
+| 2026-12-23 | D4, D5: the hyper server makes the request scope and shutdown token when first asked for, with the same cancellation behaviour; D7: one runtime timer a connection serves the header timeout and the request deadline. |
