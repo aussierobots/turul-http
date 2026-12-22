@@ -53,8 +53,9 @@ pub const BATCH: usize = 10;
 pub const FRAMES: u32 = 16;
 /// How far apart the frames of a `ticks` stream are sent.
 pub const TICK: Duration = Duration::from_millis(2);
-/// How long a client waits for the answer it is going to give up on: long enough for the request to reach its handler.
-const GIVE_UP: Duration = Duration::from_millis(20);
+/// How long a client waits for the answer it is going to give up on. It covers connecting and sending, and a request
+/// that has not reached its handler by then fails the run, so it is far longer than either takes on a busy machine.
+const GIVE_UP: Duration = Duration::from_millis(100);
 const REQUEST_LIMIT: Duration = Duration::from_secs(10);
 /// `disconnect` and `cancel` close a connection for every operation, so all their clients together start at most one in
 /// this long: an unpaced run uses up the host's ephemeral ports within seconds.

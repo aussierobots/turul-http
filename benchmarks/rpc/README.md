@@ -15,7 +15,7 @@ There is one definition for both transports (`src/lib.rs`): the same bodies, req
 | `stream` | sixteen frames: fifteen of progress, then the result | ACTIVE | yes |
 | `mixed` | a `work` request that computes briefly, one in twenty a hundred times as long | ACTIVE | yes |
 | `disconnect` | a stream the client leaves after its first frame | ACTIVE | no |
-| `cancel` | a request the client gives up on after 20 ms while its handler waits | ACTIVE | no |
+| `cancel` | a request the client gives up on after 100 ms while its handler waits | ACTIVE | no |
 | `ticks` | a stream whose sixteen frames are sent 2 ms apart, each stamped with when | ACTIVE | no |
 
 A direct operation yields to the runtime once and then calls the dispatcher, and for a stream serialises each frame. It has no SSE encoding, channel, socket or HTTP.
@@ -27,7 +27,7 @@ turul-rt's `rpc/` figures are a different measurement and are not this harness's
 | `load` | Operations start | What the figures mean |
 | --- | --- | --- |
 | `closed` | when the client's last one is answered | `per_s` is the capacity at that number of clients |
-| `paced` | at 400 a second in all (`disconnect`, `cancel`: each closes a connection) | `per_s` is the pace, not a capacity, and the latency of `cancel` is its 20 ms give-up |
+| `paced` | at 400 a second in all (`disconnect`, `cancel`: each closes a connection) | `per_s` is the pace, not a capacity, and the latency of `cancel` is its 100 ms give-up |
 | `offered` | on a fixed schedule, the same for every server, whatever it does (not for a workload that paces itself: `ticks`, `disconnect`, `cancel`) | latency counts from the scheduled arrival, so waiting behind a slow operation counts; `per_s` below `offered_per_s` means the server did not keep up |
 
 ## Times
@@ -114,7 +114,7 @@ Latency from the scheduled arrival, p50 / p99 in µs. Every server kept the offe
 
 ### Cancellation
 
-Time from the client leaving to the server releasing the work, p50 / p99 µs, at 393 a second on every server.
+These runs gave up after 20 ms; the patience is 100 ms now, so that a slow connect cannot beat the request. Time from the client leaving to the server releasing the work, p50 / p99 µs, at 393 a second on every server.
 
 | | tokio | reference | worker-local | slots | handoff | watched |
 | --- | --- | --- | --- | --- | --- | --- |
