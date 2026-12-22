@@ -31,4 +31,4 @@ Plain hyper in the same study: 184k and 20.7 µs saturated with 72k switches, 18
 
 ## Where it stands
 
-`worker-local` against tokio, both with every change: 0.96× the throughput and 1.04× the CPU saturated, 1.19× the CPU at 75,000 a second. The target is not met. Saturated p99 is lower for `worker-local` than for tokio before these changes (11 ms against 17 ms); tokio's fell to 10 ms with them.
+`worker-local` against tokio, both with every change: 0.96× the throughput and 1.04× the CPU saturated, 1.19× the CPU at 75,000 a second. The target is not met. Saturated p99 is lower for `worker-local` than for tokio before these changes (11 ms against 17 ms); tokio's fell to 10 ms with them. At 75,000 a second p99 is 159 µs for `worker-local` and 142 µs for tokio.

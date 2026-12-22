@@ -4,11 +4,11 @@ use std::net::SocketAddr;
 #[cfg(feature = "hyper")]
 use std::sync::{Arc, OnceLock};
 
+#[cfg(feature = "hyper")]
+use turul_rt_core::TaskScope;
 use turul_rt_core::{
     CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle,
 };
-#[cfg(feature = "hyper")]
-use turul_rt_core::TaskScope;
 
 #[cfg(feature = "hyper")]
 use crate::lazy::Lazy;

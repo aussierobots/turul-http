@@ -5,8 +5,8 @@ use std::future::{Future, pending, poll_fn};
 use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -1493,7 +1493,12 @@ pub async fn a_context_kept_past_its_request_is_cancelled(transport: &dyn Transp
     let client = transport.client(ClientConfig::default());
     let response = send(&*client, get(uri(&server, "/keep"))).await;
     assert_eq!(text(response).await, "kept");
-    let cx = state.kept.lock().unwrap().clone().expect("the context was kept");
+    let cx = state
+        .kept
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the context was kept");
     transport
         .runtime()
         .timeout(Duration::from_secs(5), cx.cancelled())

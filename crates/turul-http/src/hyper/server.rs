@@ -15,9 +15,7 @@ use http::{Request, Response, StatusCode, header};
 use http_body::{Frame, SizeHint};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
-use turul_rt_core::{
-    BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, TaskScope,
-};
+use turul_rt_core::{BoxFuture, CancellationToken, JoinHandle, RuntimeHandle, TaskScope};
 
 use super::bridge::Io;
 use super::race::{Either, race};
