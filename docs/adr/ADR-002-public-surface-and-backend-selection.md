@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted (2026-12-23) |
 | Date | 2026-12-22 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-002-public-surface-and-backend-selection.md` |
@@ -186,3 +186,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | --- | --- |
 | 2026-12-22 | Proposed. Reviewed by a separate pass and with the turul-rt session; the maintainer approved implementation with amendments: a named connector adapter, socket and runtime ownership, shared builder conventions, no backend precedence. |
 | 2026-12-22 | Reconciled with turul-rt ADR-013 as built: sockets of a stopped runtime fail; publication (D7) with its packaging check; the direction and landing order move to D8. |
+| 2026-12-23 | Accepted by the maintainer. |

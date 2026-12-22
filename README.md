@@ -44,7 +44,7 @@ It runs on Turul Native. Built with `--features turul-rt/tokio` and started with
 
 ## Status
 
-Pre-release, in development and research. The ADRs are Proposed; the crates are at 0.0.1 and nothing is published. HTTP/1.1 only; TLS is not built. The crates moved here from turul-rt on 2026-12-21.
+Pre-release, in development and research. ADR-002 is Accepted and ADR-001 Proposed; the crates are at 0.0.1 and nothing is published. HTTP/1.1 only; TLS is not built. The crates moved here from turul-rt on 2026-12-21.
 
 ## Building
 

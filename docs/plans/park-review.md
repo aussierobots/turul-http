@@ -1,5 +1,7 @@
 # Pre-park review: HTTP and SSE
 
+Not being parked: a performance phase comes first (HTTP throughput, CPU per request and p99 against plain hyper and Turul Tokio). Parking and the final soaks wait until it is complete.
+
 Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and the revision it was taken at. Parking is not complete until the maintainer's independent review. The runtime side, and the causes of runtime costs (reactor, wake-ups), are in turul-rt's `docs/plans/park-review.md`.
 
 ## Items

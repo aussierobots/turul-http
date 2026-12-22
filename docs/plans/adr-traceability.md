@@ -1,6 +1,6 @@
 # ADR traceability
 
-ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; ADR-002's follow them. Both were brought up to the code of 2026-12-22. Every ADR is Proposed. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
+ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; ADR-002's follow them. Both were brought up to the code of 2026-12-22. ADR-001 is Proposed and ADR-002 Accepted. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
 
 ## Ownership and rules (ADR-001)
 
