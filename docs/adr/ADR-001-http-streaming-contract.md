@@ -219,7 +219,6 @@ Known gaps:
 
 - The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: the undetected-disconnect cases ending at the deadline, accept-error retry, shutdown with a zero grace, the stale-pooled-connection retry of an unsent request (the branch where `try_send_request` returns the unsent message), and the server closing an idle pooled connection. The pool's limit, idle-timeout and return-to-pool tests (`turul-http/tests/client.rs`) run on the tokio backend only; on native the pool is covered by `pool_reuses_connections` alone.
 - A producer that fails other than by panicking, and wants its client to see an error, must call `fail`; a producer that returns ends the body cleanly.
-- With `max_sse_event_bytes` above `max_frame_bytes`, an event is split into several frames, and a keep-alive can land between them. The defaults are equal.
 - Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
 - `Body::limited` still passes trailers after the limit is hit. `turul-http` limits the head and body; `max_headers` and the head limit have no at-the-limit test.
 - The accept loop's retry list names raw OS errors 23 and 24, which are Unix numbers, and also retries `WouldBlock` and `TimedOut`, which D7 does not list.
@@ -301,3 +300,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-22 | D5: a body that has already failed is answered `500`; a later failure ends the response unfinished. |
 | 2026-12-22 | D3: `Body::coalesce` stays opt-in; it lengthens the longest gaps between events (p99 0.4 to 1.6 ms on tokio, doubled on native, saturated streams). |
 | 2026-12-22 | The connection count and the pool are modules of their own (`drain.rs`, `pool.rs`); they and the body channel have loom models. |
+| 2026-12-23 | D10: an event is one frame, bounded by `max_sse_event_bytes`, so a keep-alive or another sender's event cannot land inside it. |

@@ -9,6 +9,7 @@ use crate::{EncodeError, Event, encode_comment};
 
 #[derive(Debug, Clone, Copy)]
 pub struct StreamConfig {
+    /// An event is bounded by `max_sse_event_bytes` and is never split, so `max_frame_bytes` does not apply.
     pub limits: Limits,
     /// Frames the response buffers before `send` waits.
     pub capacity: usize,
@@ -47,7 +48,9 @@ impl EventStream {
     /// The response body, and the sender that feeds it.
     /// The body ends cleanly, dropping events still queued, once `shutdown` is cancelled.
     pub fn channel(config: StreamConfig, shutdown: &CancellationToken) -> (EventSender, Body) {
-        let (sender, body) = Body::channel(config.capacity, config.limits.max_frame_bytes);
+        // An event is one frame, however small a body's frames are otherwise: between two frames of one event a
+        // keep-alive, or another sender's event, would land inside it.
+        let (sender, body) = Body::channel(config.capacity, config.limits.max_sse_event_bytes);
         let body = body
             .heartbeat(config.keep_alive, encode_comment("keep-alive"))
             .until(shutdown);

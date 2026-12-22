@@ -7,10 +7,12 @@ macro_rules! suite {
             use std::pin::Pin;
             use std::sync::Arc;
             use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+            use std::task::{Context, Poll};
             use std::time::Duration;
             use turul_http::conformance::{SocketTransport, Transport};
             use turul_http::hyper::{ClientConfig, Config};
-            use turul_http::{Body, Handler, Request, RequestContext, Response, SendOptions, Uri};
+            use http_body::Body as _;
+            use turul_http::{Body, Handler, Limits, Request, RequestContext, Response, SendOptions, Uri};
             use turul_rt::net::{Net, TcpListener};
             use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
             use turul_sse::{Decoder, Event, EventStream, Item, SendError, StreamConfig};
@@ -193,6 +195,62 @@ macro_rules! suite {
                         .collect();
                     assert_eq!(events, expected);
                     server.shutdown(Duration::from_secs(1)).await;
+                });
+            }
+
+            /// An event larger than a body frame, with a producer that gets one turn and is then held up for longer
+            /// than a keep-alive: nothing may land inside the event, neither a keep-alive nor another sender's event.
+            #[test]
+            fn nothing_falls_inside_an_event_larger_than_a_frame() {
+                run(|_| async move {
+                    let config = StreamConfig {
+                        limits: Limits {
+                            max_frame_bytes: 8,
+                            ..Limits::default()
+                        },
+                        capacity: 1,
+                        keep_alive: Duration::from_millis(20),
+                        ..StreamConfig::default()
+                    };
+                    let (sender, mut body) =
+                        EventStream::channel(config, &turul_rt::CancellationToken::new());
+                    let (first, second) = (tick(1), tick(2));
+                    let mut sends = [
+                        Some(Box::pin(sender.send(&first))),
+                        Some(Box::pin(sender.send(&second))),
+                    ];
+                    let mut turn = |cx: &mut Context<'_>| {
+                        for send in &mut sends {
+                            if let Some(sending) = send
+                                && let Poll::Ready(sent) = sending.as_mut().poll(cx)
+                            {
+                                sent.unwrap();
+                                *send = None;
+                            }
+                        }
+                    };
+                    poll_fn(|cx| {
+                        turn(cx);
+                        Poll::Ready(())
+                    })
+                    .await;
+                    let mut raw = Vec::new();
+                    for _ in 0..2 {
+                        let frame = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await;
+                        raw.extend_from_slice(&frame.unwrap().unwrap().into_data().unwrap());
+                    }
+                    let mut decoder = Decoder::new();
+                    let mut items = decoder.push(raw.into()).unwrap();
+                    while items.len() < 2 {
+                        let frame = poll_fn(|cx| {
+                            turn(cx);
+                            Pin::new(&mut body).poll_frame(cx)
+                        })
+                        .await;
+                        let data = frame.unwrap().unwrap().into_data().unwrap();
+                        items.extend(decoder.push(data).unwrap());
+                    }
+                    assert_eq!(items, [Item::Event(tick(1)), Item::Event(tick(2))]);
                 });
             }
 
