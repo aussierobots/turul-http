@@ -396,6 +396,11 @@ async fn respond<H: Handler>(
     };
     let (parts, body) = response.into_parts();
     if let Some(failed) = body.failure_signal() {
+        // A producer that has already failed has put nothing on the wire, so the client can still be told. A failure
+        // from here on can only end the response unfinished.
+        if failed.is_cancelled() {
+            return status_response(StatusCode::INTERNAL_SERVER_ERROR, scope);
+        }
         // A producer that fails its body has a client that stopped reading; hyper is not polling the body and has no
         // write timeout, so the connection is dropped here.
         scope.handle().spawn(async move {

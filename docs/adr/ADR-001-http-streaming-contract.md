@@ -145,6 +145,8 @@ A handler that panics is contained. While the response head is unsent, whether t
 
 Differences between the native and tokio backends that a caller can see: none in these checks. The designs differ in three places: a host name is resolved on a thread per lookup on native and on tokio's blocking pool on tokio (an IP literal is not resolved on either); a current-thread native runtime runs tasks only while a thread is inside `block_on`; and timer precision comes from `async-io` on native and tokio's timer wheel on tokio, which `timer_accuracy` in the benchmarks measures.
 
+A response whose body has already failed when the server takes it from the handler is answered `500`: nothing of it is on the wire. A failure after that ends the response unfinished, by dropping the connection, even when its head has not yet been written.
+
 ### D6. The I/O seam
 
 `Listener` and `Connect` are the runtime contract's (`turul_rt_core::net`), so that a transport meets a backend's sockets without naming it; `turul-http` re-exports `Listener`. `Connector` is this crate's: it sees the URI, and `TcpConnector<C>` is plain TCP over any `Connect`. ADR-002 D3.
@@ -296,3 +298,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-21 | Moved from turul-rt at `adb72e0`: its ADR-003, renumbered ADR-001 here with decisions D1 to D11 unchanged, plus the HTTP contract section of its ADR-001 as "Ownership and rules". References to other ADRs now name turul-rt. |
 | 2026-12-22 | D3: `Body::coalesce` added as an opt-in experiment. |
 | 2026-12-22 | Amended with ADR-002: no backend features (D1); `Listener` and `Connect` in turul-rt's contract, which reverses I/O option A (D6); servers and clients are built by builders (D7, D9); one conformance transport over any sockets (D11). |
+| 2026-12-22 | D5: a body that has already failed is answered `500`; a later failure ends the response unfinished. |

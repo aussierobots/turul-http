@@ -17,7 +17,7 @@ use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
-async fn hello(_: Request<Body>, _: RequestContext) -> Response<Body> {
+async fn hello(_: Request<Body>, _: HttpRequestContext) -> Response<Body> {
     Response::new(Body::from("hello"))
 }
 

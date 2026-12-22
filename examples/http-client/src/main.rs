@@ -9,7 +9,7 @@ use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
-async fn serve(request: Request<Body>, cx: RequestContext) -> Response<Body> {
+async fn serve(request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
     if request.uri().path() == "/stuck" {
         return pending().await;
     }

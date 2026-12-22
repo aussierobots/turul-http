@@ -9,7 +9,7 @@ use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 use turul_sse::{EventStream, StreamConfig};
 
-async fn serve(request: Request<Body>, cx: RequestContext) -> Response<Body> {
+async fn serve(request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
     let runtime = RuntimeHandle::current();
     match request.uri().path() {
         "/slow" => {

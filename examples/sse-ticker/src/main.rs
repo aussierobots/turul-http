@@ -11,7 +11,7 @@ use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
-async fn ticker(_request: Request<Body>, cx: RequestContext) -> Response<Body> {
+async fn ticker(_request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
     let (sender, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
     cx.spawn(async move {
         let runtime = RuntimeHandle::current();

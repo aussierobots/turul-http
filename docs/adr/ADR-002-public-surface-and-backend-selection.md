@@ -90,7 +90,7 @@ ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/
 
 ### D2. Preludes
 
-`turul_http::prelude` exports `Body`, `BodyError`, `BodySender`, `Bytes`, `Handler`, `HeaderMap`, `HttpClient`, `HttpError`, `Limits`, `Method`, `Request`, `RequestContext`, `RequestId`, `Response`, `SendOptions`, `StatusCode`, `TcpConnector` and `Uri`, the same under every feature set. The `hyper` items are behind a feature, and `Listener` and `Connector` are for adapter authors, so they are imported by path. None collides with a name in `turul_rt::prelude`.
+`turul_http::prelude` exports `Body`, `BodyError`, `BodySender`, `Bytes`, `Handler`, `HeaderMap`, `HttpClient`, `HttpError`, `Limits`, `Method`, `Request`, `HttpRequestContext` (the crate's `RequestContext`, renamed here), `RequestId`, `Response`, `SendOptions`, `StatusCode`, `TcpConnector` and `Uri`, the same under every feature set. The `hyper` items are behind a feature, and `Listener` and `Connector` are for adapter authors, so they are imported by path. None collides with a name in `turul_rt::prelude`.
 
 ### D3. Sockets
 
@@ -161,7 +161,7 @@ Each repository pins a commit of the other, so a change across both lands in ord
 - A manifest that wants a backend says so on its `turul-rt` dependency. That makes it available; it does not choose it.
 - turul-rt's types are in `turul-http`'s signatures, so a breaking turul-rt release is a breaking `turul-http` release.
 - ADR-001 D1a's HTTP/2 option behind a tokio-only feature of `turul-http` is no longer available as written.
-- MCP's server preludes export a `RequestContext` of their own. A crate that globs both has to name the one it means.
+- MCP's server preludes export a `RequestContext` of their own, so this prelude exports ours as `HttpRequestContext`.
 
 ## Confirmation
 

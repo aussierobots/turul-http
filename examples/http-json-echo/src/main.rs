@@ -10,7 +10,7 @@ use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
-async fn echo(request: Request<Body>, _cx: RequestContext) -> Response<Body> {
+async fn echo(request: Request<Body>, _cx: HttpRequestContext) -> Response<Body> {
     let Ok(bytes) = request.into_body().collect(64 * 1024).await else {
         return status(
             StatusCode::PAYLOAD_TOO_LARGE,

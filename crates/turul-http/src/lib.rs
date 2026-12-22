@@ -33,7 +33,7 @@ pub use turul_rt_core::net::Listener;
 pub mod prelude {
     pub use crate::{
         Body, BodyError, BodySender, Bytes, Handler, HeaderMap, HttpClient, HttpError, Limits,
-        Method, Request, RequestContext, RequestId, Response, SendOptions, StatusCode,
-        TcpConnector, Uri,
+        Method, Request, RequestContext as HttpRequestContext, RequestId, Response, SendOptions,
+        StatusCode, TcpConnector, Uri,
     };
 }

@@ -10,6 +10,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `turul_http::prelude`, the same under every feature set, and `TcpConnector`, plain TCP over any of turul-rt's `Connect`.
 - `Server::builder()` and `Client::builder()`: the runtime comes from the listener or connector, and another one is refused.
+- A response whose body producer has already failed is answered `500` rather than cut off.
 - `Body::coalesce(max_bytes)`, opt-in and used by nothing by default: it joins a stream's frames into one write while yielding brings more, for producers that yield between frames. `turul-http-rpc serve WORKERS COALESCE` measures it.
 - Conformance checks that an idle connection is closed after the header-read timeout and a busy one is not, and a test that a keep-alive is counted from the last frame.
 - `rust-toolchain.toml` pinning the stable channel, licence links in both crates, and in `benchmarks/rpc` a meter that samples a server's CPU time and operations over one window, with socket reads and writes, task moves, first-frame, inter-frame, delivery and release latencies, and a `ticks` workload of frames 2 ms apart.

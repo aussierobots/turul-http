@@ -7,7 +7,7 @@ use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
-async fn hello(request: Request<Body>, cx: RequestContext) -> Response<Body> {
+async fn hello(request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
     match request.uri().path() {
         "/hello" => Response::new(Body::from(format!("hello from request {}", cx.request_id))),
         _ => {

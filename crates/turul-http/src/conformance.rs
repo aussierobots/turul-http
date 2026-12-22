@@ -71,6 +71,7 @@ pub const CHECKS: &[Check] = checks![
     disconnect_leaves_work_outside_the_request_running,
     handler_panic_answers_500_and_the_server_keeps_serving,
     panic_after_the_head_is_sent_ends_only_that_connection,
+    a_body_already_failed_is_answered_500,
     a_handler_cannot_cancel_the_servers_shutdown,
     connection_cap_rejects_the_excess_and_recovers,
     connection_cap_boundaries,
@@ -280,6 +281,11 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                         .sleep_until(runtime.now() + Duration::from_millis(5))
                         .await;
                     panic!("handler failed on purpose after yielding")
+                }
+                "fail-before-head" => {
+                    let (sender, body) = Body::channel(1, limits.max_frame_bytes);
+                    sender.fail(BodyError::Disconnected);
+                    respond(StatusCode::OK, body)
                 }
                 "panic-body" => respond(StatusCode::OK, Body::wrap(PanicsAfterTheHead(0))),
                 "panic-producer" => {
@@ -1362,6 +1368,20 @@ pub async fn panic_after_the_head_is_sent_ends_only_that_connection(transport: &
         (response.status(), text(response).await),
         (StatusCode::OK, "hello".into())
     );
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A body whose producer has failed before the server takes the response has put nothing on the wire, so the client is
+/// told, and its connection goes on.
+pub async fn a_body_already_failed_is_answered_500(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    let client = transport.client(ClientConfig::default());
+    let response = send(&*client, get(uri(&server, "/fail-before-head"))).await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(text(response).await.is_empty());
+    let response = send(&*client, get(uri(&server, "/hello"))).await;
+    assert_eq!(text(response).await, "hello");
     server.shutdown(Duration::from_secs(1)).await;
 }
 
