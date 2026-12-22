@@ -89,6 +89,8 @@ struct State {
     durable_done: AtomicBool,
     durable_ticks: AtomicUsize,
     upload_complete: AtomicBool,
+    /// Set once the client has the head of the response whose producer is to panic.
+    head_read: AtomicBool,
 }
 
 struct Guard(Arc<State>);
@@ -281,8 +283,16 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                 "panic-body" => respond(StatusCode::OK, Body::wrap(PanicsAfterTheHead(0))),
                 "panic-producer" => {
                     let (sender, body) = Body::channel(2, limits.max_frame_bytes);
+                    let state = Arc::clone(&state);
                     cx.spawn(async move {
                         let _ = sender.send(Bytes::from_static(b"partial")).await;
+                        // A producer that fails before the head is written takes the whole response with it.
+                        let runtime = RuntimeHandle::current();
+                        while !state.head_read.load(Ordering::SeqCst) {
+                            runtime
+                                .sleep_until(runtime.now() + Duration::from_millis(1))
+                                .await;
+                        }
                         panic!("producer failed on purpose");
                     });
                     respond(StatusCode::OK, body)
@@ -1340,6 +1350,7 @@ pub async fn panic_after_the_head_is_sent_ends_only_that_connection(transport: &
 
     let response = send(&*client, get(uri(&server, "/panic-producer"))).await;
     assert_eq!(response.status(), StatusCode::OK);
+    state.head_read.store(true, Ordering::SeqCst);
     assert!(
         response.into_body().collect(usize::MAX).await.is_err(),
         "a producer that panicked ended its body as if it were complete"
