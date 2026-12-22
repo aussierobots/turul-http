@@ -25,9 +25,9 @@ pub mod prelude {
     /// The wake-ups the runtime's own scheduler has issued, when it has one that counts them.
     #[must_use]
     pub fn wake_ups(runtime: &Runtime) -> Option<usize> {
-        #[cfg(not(feature = "tokio"))]
+        #[cfg(all(not(feature = "tokio"), feature = "candidates"))]
         return runtime.wake_ups();
-        #[cfg(feature = "tokio")]
+        #[cfg(any(feature = "tokio", not(feature = "candidates")))]
         {
             let _ = runtime;
             None

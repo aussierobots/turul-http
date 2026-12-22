@@ -119,7 +119,11 @@ fn a_wrong_server_does_not_verify() {
             )
             .await;
             assert!(report.failures > 0, "{workload:?}");
-            assert_eq!(report.operations, 0, "{workload:?}");
+            // Giving up on a slow answer is what a `cancel` operation is, so a wrong server that is slower than the
+            // patience passes operations. It is still caught by what it cannot say it did.
+            if workload != Workload::Cancel {
+                assert_eq!(report.operations, 0, "{workload:?}");
+            }
             assert_eq!(report.server, None, "{workload:?}");
             assert!(report.verify(workload).is_err(), "{workload:?}");
         }
