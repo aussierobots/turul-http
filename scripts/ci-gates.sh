@@ -32,6 +32,7 @@ run "test, concurrency harness checks on the tokio backend" env TURUL_BACKEND=to
 run "test, RPC harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-rpc --features turul-rt/tokio
 run "test, the preludes with no feature" cargo test -p turul-http --test prelude
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
+run "clippy, plain hyper control" cargo clippy --manifest-path benchmarks/hyper-control/Cargo.toml --all-targets -- -D warnings
 run "clippy, independent listen control" cargo clippy --manifest-path benchmarks/listen-control/Cargo.toml --all-targets -- -D warnings
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-sse -p turul-http --target wasm32-unknown-unknown

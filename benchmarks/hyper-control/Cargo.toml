@@ -1,0 +1,21 @@
+# Standalone: its own (empty) workspace, so it is not a member of this workspace. A plain tokio and hyper server with
+# none of this repository's transport, answering the RPC harness's request and response workloads with that harness's own
+# dispatch. It is the control the Turul servers are compared against.
+[package]
+name = "hyper-control"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[dependencies]
+turul-http-rpc = { path = "../rpc" }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "io-std", "io-util", "macros"] }
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+http-body-util = "0.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[workspace]

@@ -114,7 +114,7 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         format!("{:.2}", usage.cpu_us as f64 / usage.served as f64)
     };
     print!(
-        "client={}\ttransport={transport}\tworkload={name}\tload={}\toffered_per_s={}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tfailures={}\tlive_after={}\tentered={}\treleased={}\tnotified={}",
+        "client={}\ttransport={transport}\tworkload={name}\tload={}\toffered_per_s={}\tactive={}\toperations={}\tper_s={}\tframes_per_s={}\tp50_us={}\tp95_us={}\tp99_us={}\tp999_us={}\tfailures={}\tlive_after={}\tentered={}\treleased={}\tnotified={}",
         runtime.backend(),
         match offered {
             Some(_) => "offered",
@@ -129,6 +129,7 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         percentile(&report.micros, 0.5),
         percentile(&report.micros, 0.95),
         percentile(&report.micros, 0.99),
+        percentile(&report.micros, 0.999),
         report.failures,
         server(|stats| stats.live),
         server(|stats| stats.entered),

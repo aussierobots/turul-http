@@ -11,8 +11,9 @@
 #                       The native build, whose timers are fine enough to keep a schedule, drives every server. Writes
 #                       offered.tsv and offered.env here.
 #
-# Environment: RUNS (5), DURATION (10, seconds of each load; the first is not measured), ACTIVE (64), SERVERS (default
-# `tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched`; a name ending in
+# Environment: RUNS (5), DURATION (10, seconds of each load; the first is not measured), ACTIVE (64), SERVER_WORKERS (4),
+# LOAD_WORKERS (8), SERVERS (default
+# `tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective`; a name ending in
 # `+coalesce` is that server joining a stream's frames into writes of up to COALESCE bytes, 16384), OUT (the TSV);
 # WORKLOADS and TRANSPORTS (`http direct`) for capacity; LOADS (workload:rate pairs, operations a second) for offered.
 #
@@ -32,6 +33,7 @@ case "$study" in
   *) echo "usage: run.sh [capacity | offered]" >&2; exit 2 ;;
 esac
 runs="${RUNS:-5}" duration="${DURATION:-10}" active="${ACTIVE:-64}"
+server_workers="${SERVER_WORKERS:-4}" load_workers="${LOAD_WORKERS:-8}"
 # About a half and three quarters of what the slowest server does when its clients go as fast as they can.
 loads="${LOADS:-concurrent:75000 concurrent:115000 stream:11000 stream:16000 mixed:65000 mixed:97000}"
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
@@ -41,16 +43,27 @@ cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
 cargo build --release --quiet -p turul-http-rpc ${COUNTERS:+--features counters}
 cp "$target/release/turul-http-rpc" "$scratch/native"
+# `hyper` is the control: plain tokio and hyper, for the request and response workloads.
+case " ${SERVERS:-} " in
+  *" hyper "*)
+    cargo build --release --quiet --manifest-path benchmarks/hyper-control/Cargo.toml
+    control=$(cargo metadata --no-deps --format-version 1 --manifest-path benchmarks/hyper-control/Cargo.toml |
+      python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+    cp "$control/release/hyper-control" "$scratch/hyper"
+    ;;
+esac
 scripts/env.sh > "${out%.tsv}.env"
 
 max_rss_kib() { awk '/maximum resident set size/ { print int($1 / 1024) }' "$1"; }
+# Voluntary and involuntary, over the process's whole life.
+switches() { awk '/voluntary context switches/ && !/involuntary/ { v = $1 } /involuntary context switches/ { i = $1 } END { print v "/" i }' "$1"; }
 refused() { printf 'did not verify: %s\n' "$*" >&2; exit 1; }
 
 one() { # server transport workload run [rate]
   local server=$1 transport=$2 workload=$3 run=$4 rate=${5:-} dir="$scratch/run" binary=native
-  local label=$1 timer address row cpu stopped= serve=(4)
-  case "$server" in *+coalesce) server=${server%+coalesce}; serve=(4 "${COALESCE:-16384}") ;; esac
-  if [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
+  local label=$1 timer address row cpu stopped= serve=("$server_workers")
+  case "$server" in *+coalesce) server=${server%+coalesce}; serve=("$server_workers" "${COALESCE:-16384}") ;; esac
+  if [ "$server" = hyper ]; then binary=hyper; elif [ "$server" = tokio ]; then binary=tokio; export TURUL_BACKEND=tokio; unset TURUL_RT_NATIVE_CANDIDATE; else export TURUL_BACKEND=native TURUL_RT_NATIVE_CANDIDATE=$server; fi
   rm -rf "$dir"; mkdir "$dir"
   if [ "$transport" = direct ]; then
     row=$(/usr/bin/time -l -o "$dir/time" "$scratch/$binary" direct "$workload" "$duration" "$active") ||
@@ -67,22 +80,22 @@ one() { # server transport workload run [rate]
     for _ in $(seq 100); do grep -q '^listening' "$dir/serve" 2>/dev/null && break; sleep 0.1; done
     address=$(sed -n 's/^listening //p' "$dir/serve")
     if [ -z "$rate" ]; then
-      row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active") || refused "server=$label run=$run $row"
+      row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active" "$load_workers") || refused "server=$label run=$run $row"
     else
-      row=$(env -u TURUL_RT_NATIVE_CANDIDATE TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" 8 "$rate") ||
+      row=$(env -u TURUL_RT_NATIVE_CANDIDATE TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" "$load_workers" "$rate") ||
         refused "server=$label run=$run $row"
     fi
     exec 3>&-
     wait "$timer"
     cpu=$(awk '/ real .* user .* sys$/ { printf "%.2f", $3 + $5 }' "$dir/time")
-    stopped=$(tail -1 "$dir/serve")
+    [ "$server" = hyper ] || stopped=$(tail -1 "$dir/serve")
   fi
-  printf 'server=%s\trun=%s\t%s\ttotal_cpu_s=%s\tmax_rss_kib=%s\t%s\n' "$label" "$run" "$row" "$cpu" "$(max_rss_kib "$dir/time")" "${stopped:-}" >> "$out"
+  printf 'server=%s\trun=%s\t%s\ttotal_cpu_s=%s\tmax_rss_kib=%s\tswitches=%s\tserver_workers=%s\tload_workers=%s\t%s\n' "$label" "$run" "$row" "$cpu" "$(max_rss_kib "$dir/time")" "$(switches "$dir/time")" "$server_workers" "$load_workers" "${stopped:-}" >> "$out"
 }
 
 # `owned` and `owned-lending` keep a task on the worker that spawned it, so this server, which places no connection,
 # would run every one on one worker and measure that: they are left out.
-set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched}
+set -- ${SERVERS:-tokio reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective}
 : > "$out"
 for run in $(seq "$runs"); do
   if [ "$study" = offered ]; then
@@ -94,7 +107,7 @@ for run in $(seq "$runs"); do
       for server in "$@"; do
         for transport in ${TRANSPORTS:-http direct}; do
           # A dispatch with no transport has no client to leave, no frames to time and no writes to join.
-          case "$transport:$workload:$server" in direct:disconnect:* | direct:cancel:* | direct:ticks:* | direct:*+coalesce) continue ;; esac
+          case "$transport:$workload:$server" in direct:disconnect:* | direct:cancel:* | direct:ticks:* | direct:*+coalesce | direct:*:hyper) continue ;; esac
           one "$server" "$transport" "$workload" "$run"
         done
       done

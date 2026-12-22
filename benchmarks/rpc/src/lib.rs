@@ -329,6 +329,18 @@ impl Service {
         })
     }
 
+    /// The answer to `GET /stats`: what the handlers have done, then what the process has spent.
+    fn stats_line(&self) -> String {
+        let Stats {
+            live,
+            entered,
+            released,
+            notified,
+        } = self.counters.read();
+        let usage = self.counters.meter.sample().line();
+        format!("{live} {entered} {released} {notified} {usage}")
+    }
+
     /// The frames that answer `body`, or `None` if it is not a request.
     async fn frames(&self, body: &str) -> Option<Pin<Box<dyn Stream<Item = JsonRpcFrame> + Send>>> {
         let Ok(JsonRpcMessage::Request(request)) = parse_json_rpc_message(body) else {
@@ -339,6 +351,36 @@ impl Service {
                 .handle_request_streaming(request, session())
                 .await,
         )
+    }
+}
+
+/// The dispatch and `/stats` of the measured server without its transport, for a control that serves the request and
+/// response workloads some other way. Socket calls are not counted.
+pub struct Control(Arc<Service>);
+
+impl Default for Control {
+    fn default() -> Self {
+        Self(Service::new(None))
+    }
+}
+
+impl Control {
+    /// The status and body that answer `path`; a body answering `/rpc` is JSON.
+    pub async fn answer(&self, path: &str, body: &[u8]) -> (u16, String) {
+        match path {
+            "/stats" => (200, self.0.stats_line()),
+            "/rpc" => {
+                let _in_flight = InFlight::new(&self.0.counters);
+                let Ok(body) = std::str::from_utf8(body) else {
+                    return (400, String::new());
+                };
+                match self.0.methods.handle_batch(body).await {
+                    Some(reply) => (200, reply),
+                    None => (202, String::new()),
+                }
+            }
+            _ => (404, String::new()),
+        }
     }
 }
 
@@ -363,16 +405,7 @@ async fn handle(
 ) -> Response<Body> {
     let path = request.uri().path().to_owned();
     if path == "/stats" {
-        let Stats {
-            live,
-            entered,
-            released,
-            notified,
-        } = service.counters.read();
-        let usage = service.counters.meter.sample().line();
-        return Response::new(Body::from(format!(
-            "{live} {entered} {released} {notified} {usage}"
-        )));
+        return Response::new(Body::from(service.stats_line()));
     }
     if path == "/releases" {
         let releases = std::mem::take(

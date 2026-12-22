@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset TURUL_BACKEND # a run is native unless this script says otherwise
 
-CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched owned owned-lending}"
+CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective owned owned-lending}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
     export TURUL_RT_NATIVE_CANDIDATE="$candidate"
