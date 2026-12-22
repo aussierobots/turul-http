@@ -32,7 +32,13 @@ event-listener = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
 sync_wrapper = { workspace = true, optional = true }
 
-[dev-dependencies]
+# Built only with `--cfg loom`, for the models: tokio and the backends do not build with it.
+[target.'cfg(loom)'.dependencies]
+loom = { workspace = true }
+event-listener = { workspace = true, features = ["loom"] }
+concurrent-queue = { workspace = true, features = ["loom"] }
+
+[target.'cfg(not(loom))'.dev-dependencies]
 turul-rt = { workspace = true, features = ["tokio", "candidates"] }
 
 [[test]]

@@ -1,8 +1,7 @@
-use std::collections::HashMap;
 use std::future::{Future, poll_fn};
 use std::io;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -18,6 +17,7 @@ use turul_rt_core::{BoxFuture, CancellationToken, RuntimeHandle};
 use super::bridge::Io;
 use super::race::{Either, race};
 use crate::io::{authority, runtime_for};
+use crate::pool::Pool;
 use crate::{Body, BodyError, Connector, HttpClient, HttpError, Limits, SendOptions};
 
 /// How a client keeps its connections.
@@ -52,7 +52,7 @@ struct Inner<C> {
     connector: C,
     runtime: RuntimeHandle,
     config: ClientConfig,
-    pool: Mutex<HashMap<Key, Vec<Idle>>>,
+    pool: Pool<Key, Idle>,
 }
 
 /// A connection that is in use. Dropping it with its sender still inside closes the connection.
@@ -70,17 +70,8 @@ impl Drop for Live {
 }
 
 struct Idle {
-    sender: Option<SendRequest<Body>>,
-    kill: CancellationToken,
+    live: Live,
     since: Instant,
-}
-
-impl Drop for Idle {
-    fn drop(&mut self) {
-        if self.sender.is_some() {
-            self.kill.cancel();
-        }
-    }
 }
 
 /// What a [`Client`] is made from. It needs a connector; the settings default to [`ClientConfig::default`], and the
@@ -122,7 +113,7 @@ impl<C: Connector> ClientBuilder<C> {
                 connector: self.connector,
                 runtime,
                 config: self.config,
-                pool: Mutex::new(HashMap::new()),
+                pool: Pool::new(),
             }),
         })
     }
@@ -141,13 +132,7 @@ impl Client<()> {
 impl<C: Connector> Client<C> {
     /// Idle connections held now, across authorities.
     pub fn idle_connections(&self) -> usize {
-        self.inner
-            .pool
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .values()
-            .map(Vec::len)
-            .sum()
+        self.inner.pool.len()
     }
 }
 
@@ -247,22 +232,13 @@ impl<C: Connector> Inner<C> {
 
     async fn checkout(&self, key: &Key) -> Option<Live> {
         loop {
-            let idle = {
-                let mut pool = self.pool.lock().unwrap_or_else(PoisonError::into_inner);
-                pool.get_mut(key)?.pop()?
-            };
-            let mut idle = idle;
-            let Some(sender) = idle.sender.take() else {
-                continue;
-            };
-            let mut live = Live {
-                sender: Some(sender),
-                kill: idle.kill.clone(),
-            };
-            if idle.since + self.config.idle_timeout < self.runtime.now() {
+            let Idle { mut live, since } = self.pool.take(key)?;
+            if since + self.config.idle_timeout < self.runtime.now() {
                 continue;
             }
-            let sender = live.sender.as_mut().expect("just set");
+            let Some(sender) = live.sender.as_mut() else {
+                continue;
+            };
             if sender.is_closed() || sender.ready().await.is_err() {
                 continue;
             }
@@ -318,33 +294,19 @@ impl<C: Connector> Inner<C> {
         Response::from_parts(parts, Body::wrap(returning))
     }
 
-    fn release(&self, key: Key, mut live: Live) {
-        let Some(sender) = live.sender.take() else {
-            return;
-        };
+    fn release(&self, key: Key, live: Live) {
         let now = self.runtime.now();
-        let idle = Idle {
-            sender: Some(sender),
-            kill: live.kill.clone(),
-            since: now,
-        };
-        let mut pool = self.pool.lock().unwrap_or_else(PoisonError::into_inner);
-        // Every release drops what is closed or past its idle timeout, for every authority, and an authority with
-        // nothing left, so a client that talks to many hosts holds neither their connections nor their keys.
-        pool.retain(|_, entries| {
-            entries.retain(|idle| {
+        let idle = Idle { live, since: now };
+        // What is closed or past its idle timeout goes with every release.
+        self.pool
+            .put(key, idle, self.config.max_idle_per_authority, |idle| {
                 idle.since + self.config.idle_timeout >= now
                     && idle
+                        .live
                         .sender
                         .as_ref()
                         .is_some_and(|sender| !sender.is_closed())
             });
-            !entries.is_empty()
-        });
-        let entry = pool.entry(key).or_default();
-        if entry.len() < self.config.max_idle_per_authority {
-            entry.push(idle);
-        }
     }
 }
 

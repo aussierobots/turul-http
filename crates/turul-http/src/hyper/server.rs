@@ -5,12 +5,11 @@ use std::net::SocketAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::{Pin, pin};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
-use event_listener::Event;
 use futures_io::{AsyncRead, AsyncWrite};
 use http::{Request, Response, StatusCode, header};
 use http_body::{Frame, SizeHint};
@@ -23,6 +22,7 @@ use turul_rt_core::{
 use super::bridge::Io;
 use super::race::{Either, race};
 use super::timer::RuntimeTimer;
+use crate::drain::{Connection, Connections};
 use crate::io::runtime_for;
 use crate::{Body, BodyError, Handler, Limits, Listener, RequestContext, RequestId};
 
@@ -64,8 +64,7 @@ struct Shared {
     config: Config,
     scope: ScopeHandle,
     shutdown: CancellationToken,
-    connections: AtomicUsize,
-    idle: Event,
+    connections: Arc<Connections>,
     next_request: AtomicU64,
 }
 
@@ -75,18 +74,7 @@ impl Shared {
     fn at_capacity(&self) -> bool {
         self.config
             .max_connections
-            .is_some_and(|limit| self.connections.load(Ordering::SeqCst) >= limit)
-    }
-}
-
-/// Counts a connection while it lives.
-struct Connection(Arc<Shared>);
-
-impl Drop for Connection {
-    fn drop(&mut self) {
-        if self.0.connections.fetch_sub(1, Ordering::SeqCst) == 1 {
-            self.0.idle.notify(usize::MAX);
-        }
+            .is_some_and(|limit| self.connections.count() >= limit)
     }
 }
 
@@ -171,8 +159,7 @@ impl Server {
             config,
             scope: scope.handle(),
             shutdown: CancellationToken::new(),
-            connections: AtomicUsize::new(0),
-            idle: Event::new(),
+            connections: Arc::new(Connections::new()),
             next_request: AtomicU64::new(1),
         });
         let accept = scope.spawn(accept_loop(
@@ -215,18 +202,11 @@ impl Server {
             let _ = accept.await;
         }
         let deadline = shared.runtime.now() + grace;
-        loop {
-            if shared.connections.load(Ordering::SeqCst) == 0 {
-                break;
-            }
-            let listener = shared.idle.listen();
-            if shared.connections.load(Ordering::SeqCst) == 0 {
-                break;
-            }
-            if let Either::Second(()) = race(listener, shared.runtime.sleep_until(deadline)).await {
-                break;
-            }
-        }
+        let _ = race(
+            shared.connections.idle(),
+            shared.runtime.sleep_until(deadline),
+        )
+        .await;
         self.scope.cancel();
     }
 }
@@ -253,8 +233,7 @@ async fn accept_loop<L: Listener, H: Handler>(
         match accepted {
             Ok((io, _)) if shared.at_capacity() => drop(io),
             Ok((io, peer)) => {
-                shared.connections.fetch_add(1, Ordering::SeqCst);
-                let counted = Connection(Arc::clone(&shared));
+                let counted = Connections::admit(&shared.connections);
                 shared.scope.spawn(serve(
                     io,
                     peer,

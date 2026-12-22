@@ -42,5 +42,5 @@ jobs:
         run: scripts/ci-gates.sh
         env:
           # Each of these has a workflow of its own.
-          SKIP: "clippy.*|safe Rust policy"
+          SKIP: "clippy.*|safe Rust policy|loom models"
 

@@ -226,7 +226,7 @@ Known gaps:
 - Open scalability concern: each request's shutdown token is a child of the server's, and `child_token` removes dead children from the parent's list on every call, under one mutex, so the cost of a request grows with the requests in flight on the server at that moment. A request makes two such children (its scope and its shutdown token). `benchmarks/concurrency` measures 100 to 1,000 active requests with both children, with the shutdown child removed and with pruning removed from every child: no difference in requests a second or p99 up to 1,000 active requests on 4 workers. The cost per call is linear in live children (about 1.1 to 1.2 microseconds under the mutex at 1,000), so it would show at a request rate near 0.83 to 0.92 million a second; nothing measures that.
 - A `RuntimeHandle` that outlives its tokio runtime panics when it sleeps, where one that outlives a native runtime still works, because the `async-io` reactor belongs to the process. Spawning through either ends cancelled.
 - Each connection holds a scratch buffer of up to 64 KiB for the bridge from `futures_io` to hyper, besides hyper's own buffer, and a read is copied once.
-- Three hand-written concurrent protocols have no loom model: the server's connection count and the event that wakes `shutdown` (`hyper/server.rs`), the order of the failure path of a `Body` channel (mutex, token cancel, channel close), and the pool. Their tests are the conformance table and the soak.
+- The three hand-written concurrent protocols have loom models on their own code (`drain.rs`, `body.rs`, `pool.rs`; `scripts/check-loom.sh`). Hyper, sockets and the accept loop's race with shutdown are not modelled: the conformance table and the soak cover them.
 - Four places select between two futures (`hyper/race.rs`, `RuntimeHandle::timeout`, the client's deadline-or-cancel poll, `Body::until`), and the conformance and SSE tests each have a `raw_write`.
 
 ## Open questions for the maintainer
@@ -299,3 +299,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-22 | D3: `Body::coalesce` added as an opt-in experiment. |
 | 2026-12-22 | Amended with ADR-002: no backend features (D1); `Listener` and `Connect` in turul-rt's contract, which reverses I/O option A (D6); servers and clients are built by builders (D7, D9); one conformance transport over any sockets (D11). |
 | 2026-12-22 | D5: a body that has already failed is answered `500`; a later failure ends the response unfinished. |
+| 2026-12-22 | The connection count and the pool are modules of their own (`drain.rs`, `pool.rs`); they and the body channel have loom models. |

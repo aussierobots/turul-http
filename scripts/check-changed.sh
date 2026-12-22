@@ -13,10 +13,16 @@ untracked=$(git ls-files --others --exclude-standard) || exit 2
 changed=$(printf '%s\n%s\n' "$tracked" "$untracked" | sed '/^$/d' | sort -u)
 [ -n "$changed" ] || { echo "nothing differs from $base"; exit 0; }
 
-http= sse= all= pin= manifests= scripts= examples= harnesses= standalone=
+http= sse= all= pin= models= manifests= scripts= examples= harnesses= standalone=
 while IFS= read -r file; do
   case "$file" in
     *Cargo.toml | Cargo.lock | deny.toml) manifests=1 ;;
+  esac
+  # The files of the modelled protocols.
+  case "$file" in
+    crates/turul-http/src/body.rs | crates/turul-http/src/drain.rs | crates/turul-http/src/pool.rs | \
+      crates/turul-http/src/sync.rs | crates/turul-http/src/hyper/client.rs | crates/turul-http/src/hyper/server.rs | \
+      ci/turul-rt.rev) models=1 ;;
   esac
   case "$file" in
     *.md | docs/* | benchmarks/*/results/* | .github/* | .gitignore | LICENSE* | */LICENSE*) ;;
@@ -74,6 +80,7 @@ else
   done
 fi
 
+[ -n "$models" ] && run ./scripts/check-loom.sh
 for crate in $(unique "$standalone"); do
   run cargo clippy --manifest-path "benchmarks/$crate/Cargo.toml" --all-targets -- -D warnings
 done

@@ -26,6 +26,7 @@ rust-version = "1.94"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 
 # Every dependency is declared once here and used as `{ workspace = true }`.
 [workspace.dependencies]
@@ -63,6 +64,11 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 # library crate depends on either.
 turul-rpc = { version = "0.2.5", default-features = false, features = ["async", "streams"] }
 async-trait = "0.1"
+
+# Models of the concurrent protocols under thread interleavings (`--cfg loom`), and the loom support of the queue under
+# the body channel.
+loom = { version = "0.7", default-features = false, features = ["futures"] }
+concurrent-queue = { version = "2", default-features = false, features = ["std"] }
 
 # Tests only.
 # Property tests of the decoder.

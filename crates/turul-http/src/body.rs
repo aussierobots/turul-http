@@ -1,6 +1,6 @@
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::PoisonError;
 use std::task::{Context, Poll};
 
 use bytes::{Bytes, BytesMut};
@@ -10,6 +10,7 @@ use http_body::{Frame, SizeHint};
 use turul_rt_core::{CancellationToken, CancelledFuture, Duration, RuntimeHandle};
 
 use crate::BodyError;
+use crate::sync::{Arc, Mutex};
 
 #[cfg(not(target_arch = "wasm32"))]
 type Wrapped = Pin<Box<dyn http_body::Body<Data = Bytes, Error = BodyError> + Send>>;
@@ -546,5 +547,78 @@ impl BodySender {
             .unwrap_or_else(PoisonError::into_inner) = Some(error);
         self.shared.failed.cancel();
         self.sender.close();
+    }
+}
+
+#[cfg(all(loom, test))]
+mod model {
+    use super::*;
+    use loom::future::block_on;
+    use loom::thread;
+    use std::future::poll_fn;
+
+    /// The channel is held in an `Arc` that is not loom's, so loom cannot see that freeing it follows the other
+    /// threads' use of it. A receiver kept until they are joined frees it where loom can.
+    fn channel() -> (BodySender, Body, async_channel::Receiver<Item>) {
+        let (sender, body) = Body::channel(1, 16);
+        let Kind::Channel { receiver, .. } = &body.kind else {
+            unreachable!("a channel body");
+        };
+        let kept = async_channel::Receiver::clone(receiver);
+        (sender, body, kept)
+    }
+
+    fn end_of(mut body: Body) -> Option<BodyError> {
+        block_on(async move {
+            loop {
+                match poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)).await {
+                    Some(Ok(_)) => {}
+                    Some(Err(error)) => return Some(error),
+                    None => return None,
+                }
+            }
+        })
+    }
+
+    /// A producer that fails its body and goes away is never read as having ended it cleanly, however the failure, the
+    /// channel closing and the consumer's polls fall.
+    #[test]
+    fn model_a_failure_is_never_read_as_the_end() {
+        loom::model(|| {
+            let (sender, body, kept) = channel();
+            let producer = thread::spawn(move || sender.fail(BodyError::ProducerPanicked));
+            assert!(end_of(body).is_some());
+            producer.join().unwrap();
+            drop(kept);
+        });
+    }
+
+    /// The same with a frame still queued, which a failure may overtake but not turn into a clean end.
+    #[test]
+    fn model_a_failure_behind_a_queued_frame_is_never_read_as_the_end() {
+        loom::model(|| {
+            let (sender, body, kept) = channel();
+            let producer = thread::spawn(move || {
+                block_on(async {
+                    let _ = sender.send(Bytes::from_static(b"a")).await;
+                });
+                sender.fail(BodyError::ProducerPanicked);
+            });
+            assert!(end_of(body).is_some());
+            producer.join().unwrap();
+            drop(kept);
+        });
+    }
+
+    /// A producer waiting for its consumer to go is told, whenever the consumer goes.
+    #[test]
+    fn model_a_producer_hears_its_consumer_leave() {
+        loom::model(|| {
+            let (sender, body, kept) = channel();
+            let consumer = thread::spawn(move || drop(body));
+            block_on(sender.closed());
+            consumer.join().unwrap();
+            drop(kept);
+        });
     }
 }

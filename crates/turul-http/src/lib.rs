@@ -7,10 +7,15 @@
 mod body;
 mod client;
 mod context;
+#[cfg(any(feature = "hyper", loom))]
+mod drain;
 mod error;
 mod handler;
 mod io;
 mod limits;
+#[cfg(any(feature = "hyper", loom))]
+mod pool;
+mod sync;
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

@@ -90,6 +90,7 @@ scripts/ci-gates.sh            # every gate: fmt, build, clippy, tests on both b
                                # GATE='name' runs some of them
 scripts/check-independence.sh  # HTTP backend-independent, SSE runtime-independent, from the resolved trees
 scripts/check-tokio.sh         # tokio features only through turul-rt-tokio
+scripts/check-loom.sh          # loom models of the concurrent protocols
 scripts/audit-unsafe.sh        # unsafe code by package (docs/plans/unsafe-audit.tsv)
 scripts/coverage.sh            # coverage per file (docs/plans/coverage.tsv); needs cargo-llvm-cov
 scripts/check-pinned.sh DIR    # every gate from clean clones in DIR, against the turul-rt revision in ci/turul-rt.rev;
@@ -110,4 +111,5 @@ Spend what a change calls for, and no less than this before work is parked.
 | Before parking | the full gates on the final revision, every hosted workflow green on it, and each status in `docs/plans/park-review.md` |
 
 - Do not repeat a check on code that has not changed, or run the full gates only to repeat what hosted CI is about to run. The local full gates are on macOS and hosted CI is on Linux, so an integration needs both.
-- This repository has no Miri or Loom model. What it takes from turul-rt is modelled and verified there. Its own concurrent protocols (the server's connection count and shutdown, a body channel's failure path, the client's pool) have none: a change to one, or to who owns a socket or a task, runs the conformance and body suites and a soak (`cargo run --release -p turul-http-soak -- 120`). A model added here joins the targeted checks for its files.
+- Loom models the three concurrent protocols of `turul-http` (`scripts/check-loom.sh`): the server's connection count and shutdown wait (`drain.rs`), a body channel's failure path (`body.rs`) and the client's pool (`pool.rs`). `check-changed.sh` runs them when their files change. A protocol added or changed keeps its model on the code itself, not on a copy, and takes its synchronisation types from `sync.rs`. A model that cannot fail proves nothing: break the protocol once and see it caught.
+- What the models do not cover: hyper and sockets (the conformance suite), and the channel inside a body, which is modelled through its real code but frees memory loom cannot see. This repository has no Miri model; turul-rt models and verifies what it takes from there. A change to who owns a socket or a task also runs a soak (`cargo run --release -p turul-http-soak -- 120`).
