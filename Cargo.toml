@@ -30,6 +30,9 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 
 # Every dependency is declared once here and used as `{ workspace = true }`.
 [workspace.dependencies]
+# The WASI host bindings, and the reactor the WASI runtime drives. One `wstd` version, since two would be two event loops.
+wasip2 = { version = "1.0", default-features = false }
+wstd = { version = "=0.6.8", default-features = false }
 turul-http = { path = "crates/turul-http", version = "0.0.1" }
 turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 

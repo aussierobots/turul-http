@@ -18,6 +18,8 @@ publish = false
 hyper = ["dep:hyper", "dep:event-listener"]
 # The checks every transport backend must pass.
 conformance = ["hyper"]
+# The server and client over `wasi:http`, on WASI preview 2.
+wasi = ["dep:wasip2", "dep:wstd"]
 
 [dependencies]
 turul-rt-core = { workspace = true }
@@ -30,6 +32,10 @@ async-channel = { workspace = true }
 thiserror = { workspace = true }
 event-listener = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_env = "p2"))'.dependencies]
+wasip2 = { workspace = true, optional = true }
+wstd = { workspace = true, optional = true }
 
 # Built only with `--cfg loom`, for the models: tokio and the backends do not build with it.
 [target.'cfg(loom)'.dependencies]

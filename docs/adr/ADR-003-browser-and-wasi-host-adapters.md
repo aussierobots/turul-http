@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed (2026-12-24). Nothing here is built; building waits for the maintainer's review of this design |
+| Status | Proposed (2026-12-24). The WASI half (D3 to D7) is built and was run once by hand under `wasmtime`; the browser's `fetch` is not built |
 | Date | 2026-12-24 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-003-browser-and-wasi-host-adapters.md` |
@@ -77,3 +77,4 @@ Run on the host, not only compiled. Under `wasmtime`: a request served and one m
 | --- | --- |
 | 2026-12-24 | Proposed, before implementation. |
 | 2026-12-24 | The `anyhow` exception for `wstd` (D7) approved. |
+| 2026-12-24 | WASI adapter built (`turul_http::wasi`). Run from a scratch component under `wasmtime` 52.0.1 on turul-rt's `turul-rt-wasm`: echo, declared and streamed oversize bodies (413), request timeout (503), events arriving 200 ms apart, an endless stream ending after its client left, and calls out with an answer, a stream, a deadline and a refused connection. Not run: trailers, a client leaving while a stream is silent. No check in this repository runs it yet: that waits for the facade's WebAssembly support. |

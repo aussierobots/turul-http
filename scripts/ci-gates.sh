@@ -39,6 +39,10 @@ run "clippy, independent listen control" cargo clippy --manifest-path benchmarks
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-sse -p turul-http --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-sse -p turul-http --target wasm32-wasip2
+run "clippy, the wasi:http adapter" cargo clippy -p turul-http --features wasi --target wasm32-wasip2 -- -D warnings
+# Two versions of wstd would be two event loops.
+one_wstd() { [[ $(grep -c '^name = "wstd"$' Cargo.lock) == 1 ]]; }
+run "one wstd" one_wstd
 run "cargo-deny" cargo deny check
 run "examples" ./scripts/run-examples.sh
 run "packaging" ./scripts/check-package.sh

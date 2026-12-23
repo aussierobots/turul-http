@@ -23,6 +23,8 @@ mod sync;
 pub mod conformance;
 #[cfg(feature = "hyper")]
 pub mod hyper;
+#[cfg(all(feature = "wasi", target_arch = "wasm32", target_env = "p2"))]
+pub mod wasi;
 
 pub use body::{Body, BodySender};
 pub use bytes::Bytes;
