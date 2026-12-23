@@ -3,7 +3,7 @@
 #
 #   run.sh matrix   every workload at several numbers of active clients, each server backend against one fixed client
 #   run.sh eventworkers   open event streams (LEVELS clients, 1,000 by default) against servers of 1, 2, 4 and 8 workers on both backends
-#   run.sh candidates   immediate requests and open event streams (WORKLOADS, LEVELS) against the tokio backend and every native candidate
+#   run.sh candidates   immediate requests and open event streams (WORKLOADS, LEVELS) against the tokio backend and native candidates
 #                       (CANDIDATES, in the spelling of TURUL_RT_NATIVE_CANDIDATE), at SERVER_WORKERS workers (4); the order rotates each run.
 #                       NATIVE_EXPERIMENT names a second native server (built with a patched dependency, for example
 #                       async-io-timer-notify.patch), which runs beside each candidate as `<candidate>+experiment`

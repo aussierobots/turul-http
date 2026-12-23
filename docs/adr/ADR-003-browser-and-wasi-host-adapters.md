@@ -48,7 +48,7 @@ Proposed:
 - **D3. Serving on WASI (option A).** A function takes a `Handler`, a `RuntimeHandle`, and the incoming request and response outparam of `wasi:http`. The application owns the export and the one `block_on` around it (RT ADR-014 D6). The future completes only when the response body has been written or abandoned, so a server-sent stream lives for the invocation.
 - **D4. Request context.** Each request gets a `TaskScope` from the contract. A write that fails because the client has gone cancels it; so does the deadline, which covers the response head. `remote_addr` is `None`.
 - **D5. Failures after the head.** A body that fails leaves the outgoing body unfinished, which a host reports as an incomplete response, as the hyper server does.
-- **D6. One `wstd`.** The same version as the backend, checked by a gate here and in turul-rt: two versions would be two reactors. The WASI adapter works only under a runtime that drives `wstd`'s reactor, without naming its crate.
+- **D6. One `wstd`.** The same version as the backend, checked by a gate here: two versions would be two reactors. The WASI adapter works only under a runtime that drives `wstd`'s reactor, without naming its crate.
 - **D7. `anyhow`.** `deny.toml` allows it only as `wstd`'s dependency (`wrappers = ["wstd"]`), which the maintainer approved on 2026-12-24. No first-party code uses it.
 
 ## Consequences
@@ -59,13 +59,11 @@ Proposed:
 - Server limits that the hyper server enforces (`Config`) are the host's on WASI, except what the adapter states.
 - No performance claim is made for either target.
 
-## To settle before building
+## Open
 
-1. That a `wasip2` response body written through `wstd`'s output stream delivers frames as they are produced under `wasmtime`, with trailers.
-2. How a departed client shows: a failing write, or nothing until the next one. An idle stream may need the heartbeat to notice.
-3. Which of `Config`'s limits the WASI adapter keeps: request body size at least.
-4. In the browser, whether a request body can be streamed or must be collected first, and how the response's `ReadableStream` applies back-pressure.
-5. Which `wasm-bindgen` and `web-sys` crates, checked with Rust 1.94 and `cargo deny`.
+- Trailers from the `wasi:http` adapter, and a client that leaves while a stream is silent, have not been run.
+- The `fetch` client has not been run in a worker scope, with `SendOptions::cancel` or against a body limit.
+- No check in this repository runs either adapter.
 
 ## Confirmation
 
@@ -77,5 +75,5 @@ Run on the host, not only compiled. Under `wasmtime`: a request served and one m
 | --- | --- |
 | 2026-12-24 | Proposed, before implementation. |
 | 2026-12-24 | The `anyhow` exception for `wstd` (D7) approved. |
-| 2026-12-24 | WASI adapter built (`turul_http::wasi`). Run from a scratch component under `wasmtime` 52.0.1 on turul-rt's `turul-rt-wasm`: echo, declared and streamed oversize bodies (413), request timeout (503), events arriving 200 ms apart, an endless stream ending after its client left, and calls out with an answer, a stream, a deadline and a refused connection. Not run: trailers, a client leaving while a stream is silent. No check in this repository runs it yet: that waits for the facade's WebAssembly support. |
+| 2026-12-24 | WASI adapter built (`turul_http::wasi`). Run from a scratch component under `wasmtime` 52.0.1 on turul-rt's `turul-rt-wasm`: echo, declared and streamed oversize bodies (413), request timeout (503), events arriving 200 ms apart, an endless stream ending after its client left, and calls out with an answer, a stream, a deadline and a refused connection. Not run: trailers, a client leaving while a stream is silent. No check in this repository ran it. |
 | 2026-12-24 | `fetch` client built (`turul_http::fetch`). A request body is collected before sending (open question 4); the response is read through a `ReadableStreamDefaultReader` no faster than it is consumed. Run by `wasm-bindgen-test` in headless Chrome 159: an echo with headers, events read as sent with the head ahead of them, a deadline, a dropped body aborting the request (seen by the server) and a refused connection. Not run: a worker scope, `SendOptions::cancel`, a body limit. |

@@ -6,16 +6,13 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed
-
-- Built against turul-rt `06e82e8`, whose experimental native default is `worker-local-handoff` on `mio-few`; the `candidates` feature is gone. `TURUL_RT_NATIVE_CANDIDATE=reference` selects the earlier default.
-
 ### Fixed
 
 - A client send that was already cancelled or past its deadline could still reach the server over a pooled connection. It now sends nothing.
 
 ### Changed
 
+- Built against turul-rt `06e82e8`, whose experimental native default is `worker-local-handoff` on `mio-few`; the `candidates` feature is gone. `TURUL_RT_NATIVE_CANDIDATE=reference` selects the earlier default.
 - The server makes a request's scope and shutdown token when a handler first asks for them, and drives hyper's header timeout and the request deadline from one timer a connection. At 1,000 connections this removed most context switches on both backends (`docs/plans/performance.md`).
 - A request costs three fewer allocations and about 1 KB less: a collected body is no longer boxed, the server's service future is a named type that hyper keeps in its own slot, and a request whose context has gone ends without taking a lock (`benchmarks/http-cost`).
 - The libraries depend on `turul-rt-core`; examples, harnesses and tests are applications of turul-rt's facade and name no backend. A backend is chosen when a runtime starts (`TURUL_BACKEND`, native by default).

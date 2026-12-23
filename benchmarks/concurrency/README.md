@@ -31,7 +31,7 @@ Environment: `RUNS`, `DURATION`, `WORKLOADS`, `LEVELS`, `CLIENT`, `DEADLINES`, `
 | --- | --- |
 | `matrix` | each workload at several numbers of active clients, against each server backend |
 | `eventworkers` | open event streams against servers of one, two, four and eight workers |
-| `candidates` | immediate requests and open event streams against the tokio backend and every native candidate (`CANDIDATES`, spelt as `TURUL_RT_NATIVE_CANDIDATE` spells them), at `SERVER_WORKERS` workers; the order of the servers rotates each run |
+| `candidates` | immediate requests and open event streams against the tokio backend and the native candidates in `CANDIDATES` (by default `reference`, `borrowed`, `worker-local`, `borrowed-slots` and `worker-local-slots`; spelt as `TURUL_RT_NATIVE_CANDIDATE` spells them), at `SERVER_WORKERS` workers; the order of the servers rotates each run |
 | `timers` | tasks that only sleep, expiries together or spread, on both backends |
 | `token` | the cost of a child token against the children alive |
 

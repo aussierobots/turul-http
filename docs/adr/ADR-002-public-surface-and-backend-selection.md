@@ -189,3 +189,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-22 | Reconciled with turul-rt ADR-013 as built: sockets of a stopped runtime fail; publication (D7) with its packaging check; the direction and landing order move to D8. |
 | 2026-12-23 | Accepted by the maintainer. |
 | 2026-12-23 | Amended, approved by the maintainer: the dependency on the still Proposed turul-rt ADR-013 is recorded; D3's shutdown promise is narrowed to binding, connecting, accepting, reading and writing; D1 no longer lists `Listener` and `Connector` in the prelude. |
+| 2026-12-24 | Noted, no decision changed: ADR-003 adds the public modules `wasi` and `fetch` to D1's surface. On wasm32 the facade's only and default backend is `wasm`, with no feature to ask for (turul-rt ADR-014), so what is said here about native and its features is about other targets. |

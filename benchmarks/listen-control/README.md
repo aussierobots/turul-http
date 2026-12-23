@@ -36,7 +36,8 @@ the runs at 4,500 clients. `colocation-untraced.tsv` and `colocation.tsv` are tw
 `run.sh` needs the `tokio`, `native`, `tokio-trace`, `native-trace` and `listen-control` binaries in `$CONC`. The two trace
 binaries are `turul-http-concurrency` built with `accept-trace.patch` applied (it records when each accept was called and when
 it returned in the HTTP server's accept loop, and prints a summary when the harness server ends); the patch is for
-measurement only and is never committed to the crates. Each run keeps its raw server and client output under `$LOGS`, and a
+measurement only and is never committed to the crates. It applies to the source the results were taken on, revision
+`602fdd59` in the `.env` files, not to later ones. Each run keeps its raw server and client output under `$LOGS`, and a
 run that would start while `TIME_WAIT` sockets could take the ports it needs is recorded as `contaminated` and not made.
 
 ## Facts about this host
@@ -45,5 +46,6 @@ run that would start while `TIME_WAIT` sockets could take the ports it needs is 
   backlog of 0 or less gives 128); `capacity` measures it.
 - The TCP counters of `netstat -s` read zero for an unprivileged user, including the listen-queue overflow count. No
   result here uses them.
-- `async-io` has one process-wide reactor, so two native runtimes in one process share it.
+- `async-io` has one process-wide reactor. The studies here ran on the `reference` scheduler, whose sockets are on it, so
+  two native runtimes in one process shared it.
 - Linux has not been tested.

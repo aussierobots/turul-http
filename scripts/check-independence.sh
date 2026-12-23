@@ -70,6 +70,8 @@ protocols='^turul-(a2a|mcp)'
 absent "HTTP without features names no hyper, tokio, backend, facade or protocol" "^hyper$|^tokio$|$backends|$facade|$protocols" -p turul-http --no-default-features
 present "HTTP names the runtime contract" turul-rt-core -p turul-http --no-default-features
 absent "HTTP with its features names no backend, facade or protocol" "$backends|$facade|$protocols" -p turul-http --no-default-features --features hyper,conformance
+absent "HTTP over wasi:http names no backend, facade, protocol, hyper or tokio" "^hyper$|^tokio$|$backends|$facade|$protocols" -p turul-http --no-default-features --features wasi --target wasm32-wasip2
+absent "HTTP over fetch names no backend, facade, protocol, hyper or tokio" "^hyper$|^tokio$|$backends|$facade|$protocols" -p turul-http --no-default-features --features fetch --target wasm32-unknown-unknown
 tokio_sync_only "HTTP reaches tokio through hyper only for sync" -p turul-http --no-default-features --features hyper,conformance
 absent "SSE without features names no runtime, transport, backend or protocol" "^turul-rt(-core)?$|^turul-http$|^tokio$|$backends|$protocols" -p turul-sse --no-default-features
 absent "SSE streams name no backend, facade or protocol" "^tokio$|$backends|$facade|$protocols" -p turul-sse --no-default-features --features stream

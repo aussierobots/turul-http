@@ -69,11 +69,11 @@ TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/t
 
 ## Status
 
-HTTP/1.1 only; TLS and HTTP/2 are not built. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
+The server and client here are HTTP/1.1 only; TLS and HTTP/2 are not built. On WebAssembly the host speaks the protocol: the `wasi` feature serves and calls over `wasi:http`, and `fetch` calls from a browser. Neither is yet run by a test in this repository. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Learn more
 
-- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Proposed) and [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted)
+- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Proposed), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted) and [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed)
 - [Performance](docs/plans/performance.md), measured on one machine
 - [Load harnesses](benchmarks/rpc/README.md) and [connection bursts](docs/plans/connection-burst-investigation.md)
 

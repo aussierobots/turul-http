@@ -1,6 +1,6 @@
 # ADR traceability
 
-ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; ADR-002's follow them. Both were brought up to the code of 2026-12-22. ADR-001 is Proposed and ADR-002 Accepted. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
+ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; ADR-002's and ADR-003's follow them. The first two were brought up to the code of 2026-12-22. ADR-001 and ADR-003 are Proposed and ADR-002 Accepted. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
 
 ## Ownership and rules (ADR-001)
 
@@ -10,7 +10,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | Driver 1b | No tokio `rt`, `time`, `net`, `process`, `fs`, `io-util` from either library | `scripts/check-tokio.sh` (with self-test), `check-independence.sh` | ✓ | ✓ (only `turul-rt-tokio` enables more) | **Verified** | The empty `default` feature is not in the criterion's text |
 | Driver 1c | tokio only through allowlisted crates, `sync` only | `cargo deny`, `check-tokio.sh`, `check-independence.sh` (dependency trees, source scan) | ✓ | ✓ | **Verified** | |
 | Unsafe | Safe Rust only; exception by ADR | `check-lints.sh`, `audit-unsafe.sh`, the compiler (`forbid`) | ✓ | ✓ | **Verified** | Dependencies contain unsafe code; they are inventoried, not judged |
-| HTTP contract | `Handler`, `HttpClient`, `Body` (http-body 1, demand-driven) | `body.rs`, conformance (`back_pressure_reaches_the_producer`, `streaming_echo_larger_than_the_channel`) | ✓ | ✓ | **Verified** | One host adapter exists |
+| HTTP contract | `Handler`, `HttpClient`, `Body` (http-body 1, demand-driven) | `body.rs`, conformance (`back_pressure_reaches_the_producer`, `streaming_echo_larger_than_the_channel`) | ✓ | ✓ | **Verified** | Conformance runs on the hyper adapter only |
 | HTTP rule 1 | Parsing, TLS, crypto from maintained crates | dependency list | – | – | **Partial** | TLS: **Deferred** (D6) |
 | HTTP rule 2 | Limits enforced in `turul-http`, the same on every host | `body_and_header_limits`, `head_field_limit_is_enforced_at_the_limit`, `head_size_limit_is_enforced_at_the_limit`; `format.rs` event limit | ✓ | ✓ | **Partial** | One host |
 | HTTP rule 3 | The decoder reads the chunks of any response body, POST included; no `EventSource` | `format.rs` (property: any split decodes alike); `stream::a_post_request_is_answered_with_an_event_stream` | ✓ | ✓ | **Verified** | The POST test was missing until this audit (D9) |
@@ -19,7 +19,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | HTTP rule 6 | Host stream-duration cap; end before it | none | – | – | **Deferred** | `HostCapabilities` (turul-rt ADR-004) |
 | HTTP rule 7 | CORS and browser credentials | none | – | – | **Deferred** | |
 | HTTP rule 8 | axum usable, never required | none | – | – | **Deferred** | |
-| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, TLS, other hosts: **Deferred** | ADR-001's table presents rustls and `HostCapabilities` without a staging mark |
+| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, TLS, Lambda, Workers: **Deferred**; `wasi` and `fetch`: below | ADR-001's table presents rustls and `HostCapabilities` without a staging mark |
 | Dependency criteria 1–5 | API report; runtime-free; restricted; feature isolation; behaviour | see Drivers 1a to 1c | | | 2, 3: **Verified**; 1: **Unverified**; 4: **Partial** (some combinations of `turul-http` and `turul-sse`); 5: **Deferred** | |
 | Cross: shutdown order | Stop accepting, close request scopes, flush SSE, cancel after grace | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `stream::shutdown_ends_a_stream_cleanly` | ✓ | ✓ | **Verified** | |
 | Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | One resolver thread per lookup; per-connection scratch buffer; executor queue unbounded; the pool's keys are removed only at a release |
@@ -71,7 +71,19 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D3 stopped runtime | A client of a server whose runtime has gone gets an error, not a wait | `a_client_of_a_server_whose_runtime_has_gone_is_told` | ✓ | ✓ | **Verified** | A server holding sockets of another stopped runtime cannot be built |
 | D8 direction | The dependency edges as drawn; turul-rt never depends on these crates | `check-independence.sh` (this side) | – | – | **Partial** | turul-rt's side is its own gate |
 
+## Host adapters (ADR-003)
+
+Run by hand with scratch programs on turul-rt's WebAssembly backend; no test in this repository runs them.
+
+| Ref | Expected behaviour | Run by hand | Status |
+| --- | --- | --- | --- |
+| D1 features | `fetch` and `wasi`, naming no backend | `check-independence.sh` | **Verified** |
+| D2, `fetch` | Response read as it arrives; deadline; a dropped body aborts; refused connection | headless Chrome | **Unverified** by a repository test; cancel and worker scope not run |
+| D2, D3, `wasi` | Serve and call, stream both ways, deadline | `wasmtime` | **Unverified** by a repository test; trailers not run |
+| D4, D5 | Request limits, timeout, a departed client | `wasmtime`: 413, 503, an endless stream ends | **Unverified** by a repository test |
+| D6, D7 | One `wstd`; `anyhow` only under it | `ci-gates.sh` (one wstd), `cargo deny` | **Verified** |
+
 ## Unverified or deferred
 
-Unverified: public-API independence by tool; the undetected-disconnect cases; a test on either wasm target beyond `cargo check`; from ADR-002, and a framework taking its sockets from an application.
+Unverified: public-API independence by tool; the undetected-disconnect cases; a repository test that runs either host adapter; a framework taking its sockets from an application (ADR-002).
 Deferred: HTTP/2, TLS, CORS, host stream-duration caps, hosts without sockets.

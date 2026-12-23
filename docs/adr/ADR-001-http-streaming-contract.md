@@ -21,8 +21,8 @@ This repository owns the transport foundation: how HTTP messages and streams are
 | Native | hyper 1 (HTTP/1.1), TLS through `futures-rustls` | hyper 1 client, connection pool | built, without TLS |
 | Lambda | `turul-lambda-runtime`, a turul-rt crate (buffered and response streaming) | native client | not built |
 | Cloudflare Workers | `fetch` event to `Handler` | Workers `fetch` | not built |
-| wasi:http | `incoming-handler` export to `Handler` | `outgoing-handler` import | not built |
-| Browser, Node | `MessagePort`, service worker or relay bridge to `Handler` | `fetch` via `web-sys` | not built |
+| wasi:http | `incoming-handler` export to `Handler` | `outgoing-handler` import | built (ADR-003) |
+| Browser, Node | `MessagePort`, service worker or relay bridge to `Handler` | `fetch` via `web-sys` | client built (ADR-003); no server bridge |
 
 Rules, numbered as "HTTP rule n" below:
 
@@ -68,9 +68,9 @@ Both frameworks call tokio directly for serving today and expose its types. The 
 
 ### D1. Crates, features and what each depends on
 
-- `turul-http`: no dependency on hyper, a socket or a backend. Modules: `body`, `handler`, `client`, `limits`, `context`, `error`, `io`. Feature `hyper` adds `turul_http::hyper` (the server and client adapters). It has no backend feature (ADR-002). Dependencies: `turul-rt-core`, `http`, `http-body`, `bytes`, `futures-io`, `thiserror`; `hyper` (features `http1`, `server`, `client`) only under `hyper`. There is no `hyper-util` and no `h2`. `forbid(unsafe_code)`.
+- `turul-http`: no dependency on hyper, a socket or a backend. Modules: `body`, `handler`, `client`, `limits`, `context`, `error`, `io`. Feature `hyper` adds `turul_http::hyper` (the server and client adapters). It has no backend feature (ADR-002). The features `wasi` and `fetch` add the host adapters of ADR-003 and their dependencies on those targets, and `conformance` the suite. Dependencies: `turul-rt-core`, `http`, `http-body`, `bytes`, `futures-io`, `thiserror`; `hyper` (features `http1`, `server`, `client`) only under `hyper`. There is no `hyper-util` and no `h2`. `forbid(unsafe_code)`.
 - `turul-sse`: the encoder and the io-free decoder depend on `bytes` and `thiserror` only. The glue that writes events into an HTTP body (`EventStream`) sits behind the feature `stream`, which depends on `turul-http`; the io-free part builds on wasm32. `forbid(unsafe_code)`.
-- `turul-rt-tokio` gains a `net` module: `TcpListener` and `TcpStream` that wrap tokio's and implement `futures_io::{AsyncRead, AsyncWrite}`. The tokio types stay private. `turul-rt-native` offers the same names on `async-io`.
+- `turul-rt-tokio` gains a `net` module: `TcpListener` and `TcpStream` that wrap tokio's and implement `futures_io::{AsyncRead, AsyncWrite}`. The tokio types stay private. `turul-rt-native` offers the same names on its own reactors.
 - `cargo deny` keeps tokio behind its wrapper list; `hyper` is already allowlisted and nothing is added. `scripts/check-tokio.sh` covers `turul-http` and `turul-sse`, which reach tokio only through hyper and with `sync` only. The `hyper` feature does not build on wasm32, where `Sleep` is not `Send`.
 
 ### D1a. HTTP/2 is future work
@@ -245,7 +245,7 @@ None. HTTP/2 is decided (D1a), and TLS is staged until a consumer needs direct T
 
 Good:
 
-- A handler is a plain async function of `(Request<Body>, RequestContext)` with no socket, tokio or hyper type; the same handler is served by the Lambda, Workers and wasi:http adapters that follow.
+- A handler is a plain async function of `(Request<Body>, RequestContext)` with no socket, tokio or hyper type; the same handler is served by the Lambda, Workers and wasi:http adapters.
 - Disconnect, deadline and shutdown all end in one mechanism: closing the request scope.
 - The native backend inherits the transport by implementing two socket types.
 
@@ -311,3 +311,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-23 | D4, D5: the hyper server makes the request scope and shutdown token when first asked for, with the same cancellation behaviour; D7: one runtime timer a connection serves the header timeout and the request deadline. |
 | 2026-12-23 | Reconciled with the code after review: D8 states what each limit bounds; D9 the retry and an already cancelled send; D10 the decoder's `Result`; stale gaps and confirmations removed. |
 | 2026-12-23 | The open question on TLS (D6) is closed: staged until a consumer needs direct TLS. |
+| 2026-12-24 | Proposed. Brought up to the code: ADR-003 built the `wasi:http` server and client and the browser `fetch` client, behind the features `wasi` and `fetch`. |

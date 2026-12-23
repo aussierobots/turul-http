@@ -2,7 +2,8 @@
 
 //! `turul-http`: the transport contract. [`Handler`] serves requests, [`HttpClient`] sends them, and [`Body`] carries
 //! bytes with back-pressure. Sockets reach it through [`Listener`] and [`Connector`], which [`TcpConnector`] provides over turul-rt's `Connect`; the `hyper` feature adds the
-//! HTTP/1.1 server and client built on them.
+//! HTTP/1.1 server and client built on them. On WebAssembly, `wasi` serves and calls over `wasi:http`, and `fetch`
+//! calls from a browser.
 
 mod body;
 mod client;
