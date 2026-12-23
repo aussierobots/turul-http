@@ -49,7 +49,7 @@ Proposed:
 - **D4. Request context.** Each request gets a `TaskScope` from the contract. A write that fails because the client has gone cancels it; so does the deadline, which covers the response head. `remote_addr` is `None`.
 - **D5. Failures after the head.** A body that fails leaves the outgoing body unfinished, which a host reports as an incomplete response, as the hyper server does.
 - **D6. One `wstd`.** The same version as the backend, checked by a gate here: two versions would be two reactors. The WASI adapter works only under a runtime that drives `wstd`'s reactor, without naming its crate.
-- **D7. `anyhow`.** `deny.toml` allows it only as `wstd`'s dependency (`wrappers = ["wstd"]`), which the maintainer approved on 2026-12-24. No first-party code uses it.
+- **D7. `anyhow`.** `deny.toml` allows it only as `wstd`'s dependency (`wrappers = ["wstd"]`), which the maintainer approved on 2026-12-24. No first-party code uses it. `wstd` and `wstd-macro` are licensed `Apache-2.0 WITH LLVM-exception` only, which `deny.toml` allows for those two crates alone, as turul-rt's does.
 
 ## Consequences
 

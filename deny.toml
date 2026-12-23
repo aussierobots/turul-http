@@ -6,6 +6,12 @@
 [licenses]
 allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.8
+# `wstd`, on which the WASI runtime and adapter are built, is offered only under this licence: Apache-2.0 with an added
+# permission.
+exceptions = [
+  { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "wstd" },
+  { allow = ["Apache-2.0 WITH LLVM-exception"], crate = "wstd-macro" },
+]
 
 [bans]
 multiple-versions = "warn"
