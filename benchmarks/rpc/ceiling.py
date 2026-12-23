@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """What limits request throughput on one machine, and what long computations do to short requests. macOS only.
 
-Usage: ceiling.py ceiling|fixed|mixed OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER]...
+Usage: ceiling.py ceiling|fixed|mixed OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
 A server named `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER (reactor-home).
+Each KEY=VALUE sets TURUL_RT_NATIVE_KEY for that server, over those two: `CANDIDATE=reference`,
+`TURN=adaptive:1000`.
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
 load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (6), CASES (a
 comma-separated subset).
@@ -21,7 +23,7 @@ request and the rate come from two reads of the server's own `/stats`, so both c
 
 `mixed` runs short requests, ticking streams, cancellations, long computing requests and a trickle of small control
 requests against one server at once. The short requests come from oha at a fixed rate, and their latency is reported
-for each second of the run.
+for each second of the run. The `yield` cases are the `long` ones with a handler that yields every 100 µs or so.
 
 Rows of both pair by run in `summary.py --base tokio`.
 
@@ -43,8 +45,11 @@ study, out, load_binary, *named = sys.argv[1:]
 servers = {}
 for item in named:
     name, _, path = item.partition("=")
+    path, *settings = path.split(",")
     path, _, driver = path.partition(":")
-    servers[name] = (path, driver or "reactor-home")
+    native = {"CANDIDATE": "worker-local-handoff", "DRIVER": driver or "reactor-home"}
+    native.update(setting.split("=", 1) for setting in settings)
+    servers[name] = (path, {f"TURUL_RT_NATIVE_{k}": v for k, v in native.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
 DURATION = int(os.environ.get("DURATION", "6"))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
@@ -59,11 +64,10 @@ ECHO = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "echo", "params": {
     separators=(",", ":"))
 
 
-def environment(backend, driver=None):
+def environment(backend, native=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("TURUL_", "METER"))}
     env["TURUL_BACKEND"] = backend
-    if driver:
-        env.update(TURUL_RT_NATIVE_CANDIDATE="worker-local-handoff", TURUL_RT_NATIVE_DRIVER=driver)
+    env.update(native or {})
     return env
 
 
@@ -76,8 +80,8 @@ def drain():
 
 
 def serve(name, scratch, index):
-    path, driver = servers[name]
-    env = environment("tokio") if name == "tokio" else environment("native", driver)
+    path, native = servers[name]
+    env = environment("tokio") if name == "tokio" else environment("native", native)
     command = [path, "serve", SERVER_WORKERS]
     if BIND:
         env["TURUL_RPC_BIND"] = BIND
@@ -267,9 +271,12 @@ def fixed(name, rate, scratch):
     }
 
 
-# Rounds of the `work` method's loop, at about a nanosecond each, and how many such requests arrive a second.
-MIXED = {"none": (0, 0), "long2ms": (2_000_000, 500), "long10ms": (10_000_000, 150),
-         "long40ms": (40_000_000, 40), "overload": (10_000_000, 600)}
+# Rounds of the `work` method's loop, at about a nanosecond each, how many such requests arrive a second, and the rounds
+# between two yields (0: none).
+MIXED = {"none": (0, 0, 0), "long2ms": (2_000_000, 500, 0), "long10ms": (10_000_000, 150, 0),
+         "long40ms": (40_000_000, 40, 0), "overload": (10_000_000, 600, 0)}
+MIXED.update({name.replace("long", "yield"): (rounds, rate, 100_000)
+              for name, (rounds, rate, _) in MIXED.items() if name.startswith("long")})
 SHORT_RATE, CONTROL_RATE = 30_000, 100
 LONG_AT, LONG_FOR, RUN_FOR = 2, 4, 10
 
@@ -294,7 +301,7 @@ def at(values, fraction):
 
 
 def mixed(name, spec, scratch):
-    rounds, rate = spec
+    rounds, rate, slice_rounds = spec
     drain()
     process, addr = serve(name, scratch, 0)
     # The streams and cancellations run around the whole of the measured traffic.
@@ -306,7 +313,7 @@ def mixed(name, spec, scratch):
     long = None
     if rounds:
         time.sleep(LONG_AT)
-        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "work", "params": {"rounds": rounds}})
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "work", "params": {"rounds": rounds, "slice": slice_rounds}})
         long = oha(addr, 64, rate, LONG_FOR, body=body, threads=2)
     time.sleep(3)
     idle, kernel = machine()

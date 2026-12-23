@@ -186,10 +186,44 @@ impl Drop for Waiting {
     }
 }
 
-fn compute(rounds: u64) -> u64 {
-    (0..rounds).fold(0xcbf2_9ce4_8422_2325, |hash, index| {
+const SEED: u64 = 0xcbf2_9ce4_8422_2325;
+
+fn mix(hash: u64, rounds: std::ops::Range<u64>) -> u64 {
+    rounds.fold(hash, |hash, index| {
         black_box((hash ^ (index & 0xff)).wrapping_mul(0x0100_0000_01b3))
     })
+}
+
+fn compute(rounds: u64) -> u64 {
+    mix(SEED, 0..rounds)
+}
+
+/// [`compute`], giving the worker back after every `slice` rounds; never, when `slice` is zero.
+async fn compute_in_slices(rounds: u64, slice: u64) -> u64 {
+    let slice = if slice == 0 { rounds } else { slice };
+    let (mut hash, mut done) = (SEED, 0);
+    while done < rounds {
+        let next = rounds.min(done.saturating_add(slice));
+        hash = mix(hash, done..next);
+        done = next;
+        if done < rounds {
+            yield_now().await;
+        }
+    }
+    hash
+}
+
+async fn yield_now() {
+    let mut yielded = false;
+    poll_fn(|cx| {
+        if yielded {
+            return Poll::Ready(());
+        }
+        yielded = true;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
 }
 
 struct Methods(Arc<Counters>);
@@ -207,10 +241,11 @@ impl JsonRpcHandler for Methods {
         match method {
             "echo" => Ok(serde_json::to_value(params).expect("parameters serialise")),
             "work" => {
-                let rounds = serde_json::to_value(params).expect("parameters serialise")["rounds"]
-                    .as_u64()
-                    .unwrap_or(0);
-                Ok(json!(compute(rounds)))
+                let params = serde_json::to_value(params).expect("parameters serialise");
+                let number = |name| params[name].as_u64().unwrap_or(0);
+                Ok(json!(
+                    compute_in_slices(number("rounds"), number("slice")).await
+                ))
             }
             "wait" => {
                 let key = serde_json::to_value(params).expect("parameters serialise")["op"]
@@ -1568,6 +1603,8 @@ pub fn percentile(sorted: &[u64], fraction: f64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::pin::pin;
+    use std::task::Waker;
     use turul_rt::Runtime;
 
     const ID: i64 = 3_000_000_120;
@@ -1793,5 +1830,21 @@ mod tests {
             ..good()
         };
         assert!(lost.verify(Workload::Notify).is_err());
+    }
+
+    #[test]
+    fn slicing_yields_between_slices_and_keeps_the_result() {
+        for (slice, expected) in [(0, 0), (3, 3), (10, 0)] {
+            let mut work = pin!(compute_in_slices(10, slice));
+            let mut context = Context::from_waker(Waker::noop());
+            let mut yields = 0;
+            let hash = loop {
+                match work.as_mut().poll(&mut context) {
+                    Poll::Ready(hash) => break hash,
+                    Poll::Pending => yields += 1,
+                }
+            };
+            assert_eq!((hash, yields), (compute(10), expected), "slice {slice}");
+        }
     }
 }
