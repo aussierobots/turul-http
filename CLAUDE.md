@@ -67,7 +67,7 @@ Design: [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md).
 ## Errors
 
 - Every library error type derives `Display` and `Error` with `thiserror`. No hand-written `Display` or `Error` impls.
-- `anyhow` is not used anywhere, and `deny.toml` bans it. A binary or harness returns a `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
+- `anyhow` is not used by first-party code, and `deny.toml` bans it except as `wstd`'s own dependency. A binary or harness returns a `thiserror` enum or `Result<(), Box<dyn std::error::Error>>`.
 
 ## Comments and names
 

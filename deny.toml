@@ -13,7 +13,8 @@ wildcards = "deny"
 deny = [
   { crate = "tokio", wrappers = ["hyper", "turul-rt-tokio"] },
   # Errors are thiserror enums in libraries and a thiserror enum or Box<dyn Error> in binaries and harnesses.
-  { crate = "anyhow" },
+  # wstd, which the WASI runtime is built on, needs it; no first-party code uses it.
+  { crate = "anyhow", wrappers = ["wstd"] },
 ]
 
 [sources]
