@@ -6,3 +6,4 @@ Files are `ADR-nnn-short-title.md`, numbered from ADR-001 in this repository. AD
 | --- | --- | --- | --- |
 | [001](./ADR-001-http-streaming-contract.md) | HTTP and streaming contract: `turul-http`, `turul-sse` and the hyper adapter | Proposed | 2026-12-20 |
 | [002](./ADR-002-public-surface-and-backend-selection.md) | Public surface: preludes, builders, sockets and backend selection | Accepted | 2026-12-22 |
+| [003](./ADR-003-browser-and-wasi-host-adapters.md) | Host adapters for the browser and WASI: `fetch` and `wasi:http` | Proposed | 2026-12-24 |
