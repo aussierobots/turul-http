@@ -211,7 +211,7 @@ Turul native on `worker-local-handoff` with `mio-few` and the default turn, as a
 - **`a2a` decides nothing.** Its p99s are bimodal (about 0.3 or 2 ms) on every server.
 - **`reference`** (`agent-validate.tsv`), the current default, was at parity with unstable tokio on `mcp-long` (control 0.79 [0.53, 1.19]) and far ahead of stable (0.13). It is not eligible as a final configuration (turul-rt ADR-009 D10).
 - **`mcp-heavy` is not stable between sessions.** At about 3.8 of 4 workers busy the same frozen servers had control p99 near 3 ms in one session and 40 to 90 ms in another, with the handler's own time unchanged (11.1 ms) and the machine 64 to 73% idle. The cause is not established; only ratios within a session are quoted.
-- **Errors.** One `mcp-heavy` run of native had 29 failed cancellations and 3 connection errors; its rerun had none. Stable tokio had connection errors in several runs of both loads. Nothing was leaked or stranded anywhere.
+- **Errors.** One `mcp-heavy` run of native had 29 failed cancellations and 3 connection errors; its rerun had none. Stable tokio had connection errors in several runs of both loads. Nothing was leaked or stranded anywhere. Repeating `mcp-heavy` 15 times each (`agent-errors.tsv`), native had no failure and tuned stable tokio had 27 in 3 runs, the cancelling clients' being connection resets: connections are reset under this overload on both backends. What the clients met in native's one run was not recorded.
 
 One machine over loopback. Absolute capacity is not measured here.
 
