@@ -8,22 +8,23 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
-| ADR-001 and ADR-002 agree with the runtime ADRs | PASS | rechecked against turul-rt ADR-013 as built; ADR-002 is Accepted, ADR-001 stays Proposed until the independent review | `6706ed0` |
+| ADR-001 and ADR-002 agree with the runtime ADRs | UNVERIFIED | last checked against turul-rt ADR-013 before the ADR-002 amendments and the later runtime changes | `6706ed0` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `6f36f09` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `6f36f09` |
 | No backend selection in examples or harnesses | PASS | `check-independence.sh` | `6f36f09` |
 | Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `6f36f09` |
-| Tests derived from the ADRs | PASS | clause by clause in `adr-traceability.md`, which lists what is partial or unverified | |
+| Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | |
 | HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
+| Agent-shaped load against tuned tokio, fixed rates | FAIL | met against stable tokio beside long handlers; not against its unstable eager hand-off, and undecided on the A2A mix (`performance.md`) | turul-rt `381e9e4` |
 | Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `1e88f36` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
-| 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05× | `d689020` |
-| Overload and recovery | PASS | no failure and no leaked handler in 18 phases; median p99 recovers; O1 | `84cb32a` |
+| 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05×. Not repeated on the current revision | `d689020` |
+| Overload and recovery | PASS for echo load, one server at a time | O1; under computing load see O2 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `ff4e4d0` | `b43e777` |
-| CI and pins | PASS | every gate from clean clones against turul-rt `ff4e4d0` at `b43e777`; hosted CI, Clippy, Safe Rust, Loom and Coverage green | `1e88f36` |
+| CI and pins | PASS at the revision given; the pin and later commits are gated by hosted CI | every gate from clean clones against turul-rt `ff4e4d0` at `b43e777`; hosted CI, Clippy, Safe Rust, Loom and Coverage green | `1e88f36` |
 
 ## Results
 
@@ -40,6 +41,7 @@ One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native means its
 | H5 | Peak memory | median 35 MB for native and 54 MB for Turul Tokio, with some runs at 120 to 150 MB resident (hyper at most 47). The extra is memory the server had freed and the macOS allocator kept (M2); live allocations are the same in low and high runs. Why only some runs keep it is unknown |
 | H6 | All 1,000 connect at once (`burst.tsv`) | one failure in 15 runs: 15 resets, `reference`. No reset in any run that connected first |
 | O1 | Overload: 75,000, 250,000, 75,000 a second, three rounds (`overload.tsv`) | about 105,000 served under overload, p99 6.6 to 6.8 s from queueing. No failure of any class, so nothing was shed (no request reached its 30 s timeout). p99 after against before: within 10% in five of six, native once 157 to 254 µs |
+| O2 | Overload by long computing requests, mixed load (`mixed.tsv`, turul-rt `260a6f3`) | every backend fell seconds behind and recovered; 541 cancelling clients failed with reset connections during overload (275 tokio, 264 `mio-few`, 2 `mio`, 7 runs); cause not examined |
 | S1 | SSE, 64 streams of 16 events, two runs, socket meter on (`sse.tsv`, at `d689020`) | coalescing on saturated streams: CPU an event 9.8 to 4.5 µs on tokio, writes a stream 17 to 3; gap p99 440 to 1,614 µs. Nothing gained on sparse streams. Stays opt-in |
 | R1 | Sharding the cancellation token's parent lock, A/B at turul-rt `69a1adb`, five interleaved rounds (`token-shards.tsv`), for turul-rt | throughput unchanged; context switches 243k to 181k on tokio at saturation, peak memory 34 to 43 MB on native at the offered rate, the rest within spread. Not adopted |
 | M1 | Bridge scratch buffer capped at 8 KiB against 64 KiB, A/B, five interleaved rounds (`bridge-buffer.tsv`) | no consistent effect: native peaked at 109 to 135 MB with the small cap. The buffer is not the cause of the peaks (H5); unchanged |

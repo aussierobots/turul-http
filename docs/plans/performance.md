@@ -188,6 +188,33 @@ The same load with long handlers that give the worker back every 100 µs or so, 
 - The long requests themselves took much the same time everywhere at 2 and 10 ms; at 40 ms their median p99 was 48 ms on tokio and 50 to 56 ms on native.
 - No server failed or left a request in any of the 72 runs. As above, tokio completed fewer streams (about 4,000 to 4,400 a second against 6,100 to 6,400), so CPU is not compared.
 
+## Agent-shaped load against tuned tokio (`agent-*.tsv`, `ceiling.py agent`)
+
+The development criteria: offered at fixed rates on 4 workers, against equally tuned tokio, CPU a request at most 1.03×, p99 at most 1.05× for short requests, control, cancellation and streaming, at least 5% better on one metric chosen beforehand (control-request p99 beside long handlers that do not yield) with a 95% interval, the same completed work, no error and nothing left behind, and one frozen configuration for each runtime. **They are not met.**
+
+The load is shaped like an MCP or A2A server's, every request offered at a fixed rate, so completed work is equal. `mcp-long` and `mcp-heavy` add 10 ms handlers that do not yield at 100 and 300 a second, which puts about 1 and 3 of the 4 workers to that computing. 24 configurations (12 a side) were screened once, 10 repeated three times, then frozen ones ran 10 paired times. Stable tokio settings and the unstable ones (`--cfg tokio_unstable`, eager driver hand-off) are reported apart.
+
+Turul native on `worker-local-handoff` with `mio-few` and the default turn, as a ratio to tokio (geometric mean of 10 pairs, 95% interval):
+
+| | tokio default | tokio tuned, stable | tokio tuned, unstable |
+|---|---|---|---|
+| `a2a`: control p99 | 0.79 [0.58, 1.08] | 1.11 [0.82, 1.51] | 0.80 [0.62, 1.04] |
+| `a2a`: CPU | 1.00 | 1.00 | 1.00 |
+| `mcp-long`: control p99 | 0.30 [0.22, 0.41] | 0.19 [0.16, 0.23] | **1.77 [1.34, 2.34]** |
+| `mcp-long`: other p99s | 0.19 to 0.20 | 0.19 to 0.27 | 1.31 to 1.59 |
+| `mcp-long`: CPU | 1.03 | 1.03 [1.02, 1.04] | 1.01 |
+| `mcp-heavy` (rerun): control p99 | 0.22 [0.08, 0.59] | 0.21 [0.08, 0.58] | 0.32 [0.12, 0.85] |
+| `mcp-heavy` (rerun): CPU | 1.00 | 1.00 | 1.00 |
+
+- **Against stable tokio, default or tuned, native is better beside long handlers**: with about one worker computing, tokio's median control p99 is 6 to 11 ms, up to the handler's own length, and native's about 2 ms.
+- **Against tokio's unstable eager hand-off it is not**: worse with one worker computing. With three it was ahead in one session and undecided in another.
+- **`a2a` decides nothing.** Its p99s are bimodal (about 0.3 or 2 ms) on every server.
+- **`reference`** (`agent-validate.tsv`), the current default, was at parity with unstable tokio on `mcp-long` (control 0.79 [0.53, 1.19]) and far ahead of stable (0.13). It is not eligible as a final configuration (turul-rt ADR-009 D10).
+- **`mcp-heavy` is not stable between sessions.** At about 3.8 of 4 workers busy the same frozen servers had control p99 near 3 ms in one session and 40 to 90 ms in another, with the handler's own time unchanged (11.1 ms) and the machine 64 to 73% idle. The cause is not established; only ratios within a session are quoted.
+- **Errors.** One `mcp-heavy` run of native had 29 failed cancellations and 3 connection errors; its rerun had none. Stable tokio had connection errors in several runs of both loads. Nothing was leaked or stranded anywhere.
+
+One machine over loopback. Absolute capacity is not measured here.
+
 ## Two machines
 
 Maximum server capacity is **unverified**: nothing on one machine can measure it. `ceiling.py fixed` runs the server on a second machine when `REMOTE` is a command prefix that reaches it and `BIND` is its address there; the load and the rows stay on the first. Build the server binaries on the second machine at the same revisions, then:

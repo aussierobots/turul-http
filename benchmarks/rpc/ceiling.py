@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What limits request throughput on one machine, and what long computations do to short requests. macOS only.
 
-Usage: ceiling.py ceiling|fixed|mixed OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
+Usage: ceiling.py ceiling|fixed|mixed|agent OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
 A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
 (reactor-home). Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server: `CANDIDATE=reference`,
@@ -25,7 +25,15 @@ request and the rate come from two reads of the server's own `/stats`, so both c
 requests against one server at once. The short requests come from oha at a fixed rate, and their latency is reported
 for each second of the run. The `yield` cases are the `long` ones with a handler that yields every 100 µs or so.
 
-Rows of both pair by run in `summary.py --base tokio`.
+`agent` offers traffic shaped like an A2A or MCP server's, every request load from oha at a fixed rate, so that every
+server does the same work and its CPU compares: `a2a` is message sends, streamed sends, task polls, short tool work and
+a control probe; `mcp` is tool calls, a large list reply, notifications, streamed progress and the probe; `mcp-busy`
+adds 10 ms tool calls that yield, and `mcp-long` and
+`mcp-heavy` ones that do not. Cancelling clients run beside each; `stranded` and `leaked` count what the server still
+holds after the load. `cores` is the server's CPU over one window of its own
+`/stats`; `rate_ratio` is the lowest of answered rate over offered among the loads.
+
+Rows of each pair by run in `summary.py --base tokio`.
 
 Two machines (`fixed` only): REMOTE is a command prefix that runs a server elsewhere, such as "ssh user@host", BIND
 the address it listens on there, and each SERVER_BINARY a path on that machine. The servers then accept connections
@@ -143,7 +151,7 @@ def harness_row(process):
 
 
 def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, threads=8, output="json",
-        wait=True):
+        wait=True, path="/rpc"):
     command = ["oha", "--no-tui", "-z", f"{seconds}s", "-c", str(connections), "-m", "POST", "-d", body,
                "-H", "content-type: application/json", "-t", "10s", "--worker-threads", str(threads),
                "--output-format", output]
@@ -153,11 +161,11 @@ def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, 
         command.append("--disable-keepalive")
     if wait:
         command.append("--wait-ongoing-requests-after-deadline")
-    return subprocess.Popen(command + [f"http://{addr}/rpc"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    return subprocess.Popen(command + [f"http://{addr}{path}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
 
 
-def oha_row(process):
+def oha_row(process, ok="200"):
     said, _ = process.communicate(timeout=180)
     report = json.loads(said)
     latency = report["latencyPercentiles"]
@@ -167,7 +175,7 @@ def oha_row(process):
     micros = lambda key: round(latency[key] * 1e6) if latency.get(key) is not None else 0
     return {"per_s": report["summary"]["requestsPerSec"], "p50_us": micros("p50"), "p99_us": micros("p99"),
             "p999_us": micros("p99.9"), "answered": sum(statuses.values()),
-            "failures": sum(errors.values()) + sum(v for k, v in statuses.items() if k != "200"),
+            "failures": sum(errors.values()) + sum(v for k, v in statuses.items() if k != ok),
             "errors": ";".join(f"{k}:{v}" for k, v in errors.items()) or "-", "aborted": aborted}
 
 
@@ -243,11 +251,14 @@ def ceiling(name, spec, scratch):
     }
 
 
+def counters(addr):
+    with urllib.request.urlopen(f"http://{addr}/stats", timeout=10) as answer:
+        return [int(n) for n in answer.read().split()]
+
+
 def stats(addr):
     """(monotonic µs, CPU µs, requests served) of the server, as it counts them."""
-    with urllib.request.urlopen(f"http://{addr}/stats", timeout=10) as answer:
-        numbers = answer.read().split()
-    return tuple(int(n) for n in numbers[4:7])
+    return tuple(counters(addr)[4:7])
 
 
 def fixed(name, rate, scratch):
@@ -352,8 +363,73 @@ def mixed(name, spec, scratch):
     return row
 
 
+def message(method, params):
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, separators=(",", ":"))
+
+
+def work(rounds, slice_rounds=100_000):
+    return message("work", {"rounds": rounds, "slice": slice_rounds})
+
+
+def load(rate, connections, body, path="/rpc", ok="200"):
+    return dict(rate=rate, connections=connections, body=body, path=path, ok=ok)
+
+
+LIST = message("echo", {"tools": [{"name": f"tool-{n}", "description": "Look up one record by its identifier.",
+                                   "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
+                                                   "required": ["id"]}} for n in range(24)]})
+NOTIFY = json.dumps({"jsonrpc": "2.0", "method": "notify", "params": {"progressToken": "p-1", "progress": 1}})
+CONTROL = load(100, 4, message("echo", {}))
+MCP = {"call": load(4000, 128, work(50_000)), "list": load(4000, 64, LIST),
+       "notify": load(5000, 64, NOTIFY, ok="202"), "progress": load(1000, 64, ECHO, path="/rpc/stream"),
+       "control": CONTROL}
+AGENT = {
+    "a2a": {"send": load(20_000, 128, ECHO), "stream": load(2000, 64, ECHO, path="/rpc/stream"),
+            "poll": load(10_000, 64, message("echo", {"id": "task-0001", "historyLength": 0})),
+            "tool": load(500, 32, work(2_000_000)), "control": CONTROL},
+    "mcp": MCP,
+    "mcp-busy": {**MCP, "tool": load(120, 64, work(10_000_000))},
+    # Handlers that compute without yielding, taking about one and three of the four workers.
+    "mcp-long": {**MCP, "tool": load(100, 64, work(10_000_000, 0))},
+    "mcp-heavy": {**MCP, "tool": load(300, 64, work(10_000_000, 0))},
+}
+
+
+def agent(name, loads, scratch):
+    drain()
+    process, addr = serve(name, scratch, 0)
+    cancel = harness(addr, "cancel", 100, 2, seconds=DURATION + 1)
+    running = {label: oha(addr, spec["connections"], spec["rate"], DURATION, body=spec["body"], path=spec["path"],
+                          threads=2)
+               for label, spec in loads.items()}
+    time.sleep(1.5)
+    before = stats(addr)
+    began = time.monotonic()
+    idle, _ = machine()
+    time.sleep(max(0.0, DURATION - 2.5 - (time.monotonic() - began)))
+    after = stats(addr)
+    seen = {label: oha_row(running[label], loads[label]["ok"]) for label in loads}
+    cancelled = harness_row(cancel)
+    # Nothing is offered now: what is still running or was never released has been left behind.
+    time.sleep(0.5)
+    live, entered, released = counters(addr)[:3]
+    stop(process)
+    elapsed, cpu, _ = (b - a for a, b in zip(before, after))
+    row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()), "active": "-",
+           "server_cores": round(cpu / elapsed, 3), "idle_pct": idle,
+           "rate_ratio": round(min(seen[k]["per_s"] / loads[k]["rate"] for k in loads), 3)}
+    for label, got in seen.items():
+        row.update({f"{label}_p50_us": got["p50_us"], f"{label}_p99_us": got["p99_us"],
+                    f"{label}_failures": got["failures"]})
+    row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
+               errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
+    row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
+    row.update(stranded=live, leaked=entered - released)
+    return row
+
+
 cases, one = {"ceiling": (CEILING, ceiling), "fixed": ({str(r): r for r in RATES}, fixed),
-              "mixed": (MIXED, mixed)}[study]
+              "mixed": (MIXED, mixed), "agent": (AGENT, agent)}[study]
 order = [(c, s) for c in cases if not ONLY or c in ONLY for s in servers]
 with tempfile.TemporaryDirectory() as scratch, open(out, "a", encoding="utf-8") as rows:
     for run in range(1, RUNS + 1):
@@ -365,7 +441,7 @@ with tempfile.TemporaryDirectory() as scratch, open(out, "a", encoding="utf-8") 
                 result = one(server, cases[name], scratch)
             except Exception as error:  # A case that cannot run is evidence, not the end of the study.
                 result = {"error": repr(error)[:300]}
-            if study == "mixed" and "error" not in result:
+            if study in ("mixed", "agent") and "error" not in result:
                 result["workload"] = name  # What summary.py groups by.
             line = "\t".join(f"{k}={v}" for k, v in {"case": name, "server": server, "run": run, **result}.items())
             print(line, file=rows, flush=True)

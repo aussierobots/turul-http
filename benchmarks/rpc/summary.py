@@ -18,7 +18,9 @@ COLUMNS = [("per_s", "per_s"), ("cpu_us_per_op", "cpu_us"), ("p99_us", "p99_us")
            ("p50_us", "p50_us"), ("p999_us", "p999_us"), ("short_during_p50_us", "short_p50"),
            ("short_during_p99_us", "short_p99"), ("short_during_p999_us", "short_p999"),
            ("control_p99_us", "control_p99"), ("tick_delivery_p99_us", "tick_p99"), ("release_p99_us", "release_p99"),
-           ("server_cores", "cores")]
+           ("server_cores", "cores"), ("rate_ratio", "rate")] + [
+    (f"{load}_p99_us", f"{load}_p99") for load in ("send", "stream", "poll", "tool", "call", "list", "notify",
+                                                   "progress")]
 
 
 def instructions_per_operation(row):
