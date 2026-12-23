@@ -92,7 +92,7 @@ One document owns each subject and the others link to it. A finished or supersed
 
 ## Running tests
 
-Use a haiku agent to run tests, gates and scripted runs where it can do the job. It runs what it is given, edits and commits nothing, and reports each exit code with the failing output verbatim. What a failure means, and any figure that lands in git, is checked by the session that asked. A measured run still needs the machine to itself: no agent builds or tests during one.
+Use a Haiku agent for tests, gates and scripted runs where it can. It edits and commits nothing and reports exit codes and failing output verbatim; the caller judges failures and checks any figure that lands in git. Nothing else builds or tests during a measured run.
 
 ## ADRs
 
