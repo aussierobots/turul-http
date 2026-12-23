@@ -65,6 +65,9 @@ concurrent-queue = { workspace = true, features = ["loom"] }
 [target.'cfg(not(loom))'.dev-dependencies]
 turul-rt = { workspace = true, features = ["tokio"] }
 
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+wasm-bindgen-test = { workspace = true }
+
 [[test]]
 name = "conformance"
 required-features = ["hyper", "conformance"]

@@ -8,6 +8,7 @@ members = [
   "examples/sse-ticker",
   "examples/http-client",
   "examples/http-graceful-shutdown",
+  "examples/wasi-http-server",
   "benchmarks/concurrency",
   "benchmarks/rpc",
   "benchmarks/soak",
@@ -38,6 +39,7 @@ wasm-bindgen = { version = "0.2", default-features = false }
 wasm-bindgen-futures = { version = "0.4", default-features = false, features = ["std"] }
 js-sys = { version = "0.3", default-features = false, features = ["std"] }
 web-sys = { version = "0.3", default-features = false, features = ["std"] }
+wasm-bindgen-test = { version = "0.3", default-features = false, features = ["std"] }
 turul-http = { path = "crates/turul-http", version = "0.0.1" }
 turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 

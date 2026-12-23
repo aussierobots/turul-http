@@ -73,17 +73,17 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 
 ## Host adapters (ADR-003)
 
-Run by hand with scratch programs on turul-rt's WebAssembly backend; no test in this repository runs them.
+`scripts/check-wasm.sh` runs these: `examples/wasi-http-server` under `wasmtime serve`, and `tests/fetch.rs` in a headless browser.
 
-| Ref | Expected behaviour | Run by hand | Status |
+| Ref | Expected behaviour | Checked by | Status |
 | --- | --- | --- | --- |
 | D1 features | `fetch` and `wasi`, naming no backend | `check-independence.sh` | **Verified** |
-| D2, `fetch` | Response read as it arrives; deadline; a dropped body aborts; refused connection | headless Chrome | **Unverified** by a repository test; cancel and worker scope not run |
-| D2, D3, `wasi` | Serve and call, stream both ways, deadline | `wasmtime` | **Unverified** by a repository test; trailers not run |
-| D4, D5 | Request limits, timeout, a departed client | `wasmtime`: 413, 503, an endless stream ends | **Unverified** by a repository test |
+| D2, `fetch` | Response read as it arrives; deadline; a dropped body aborts; refused connection | `tests/fetch.rs` | **Partial**: cancel, a body limit and a worker scope not run |
+| D2, D3, `wasi` | Serve and call, stream both ways, call deadline | `check-wasm.sh` | **Partial**: trailers not run |
+| D4, D5 | Request limits, timeout, a departed client | `check-wasm.sh`: 413, 503, an endless stream ends | **Partial**: a departed client on a silent stream, and a failure after the head, not run |
 | D6, D7 | One `wstd`; `anyhow` only under it | `ci-gates.sh` (one wstd), `cargo deny` | **Verified** |
 
 ## Unverified or deferred
 
-Unverified: public-API independence by tool; the undetected-disconnect cases; a repository test that runs either host adapter; a framework taking its sockets from an application (ADR-002).
+Unverified: public-API independence by tool; the undetected-disconnect cases; a framework taking its sockets from an application (ADR-002).
 Deferred: HTTP/2, TLS, CORS, host stream-duration caps, hosts without sockets.

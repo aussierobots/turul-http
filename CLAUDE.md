@@ -113,6 +113,8 @@ scripts/ci-gates.sh            # every gate: fmt, build, clippy, tests on both b
 scripts/check-independence.sh  # HTTP backend-independent, SSE runtime-independent, from the resolved trees
 scripts/check-tokio.sh         # tokio features only through turul-rt-tokio
 scripts/check-loom.sh          # loom models of the concurrent protocols
+scripts/check-wasm.sh          # the host adapters under wasmtime and in a headless browser; needs wasmtime, the
+                               # wasm-bindgen test runner and a matching ChromeDriver, named by CHROMEDRIVER
 scripts/check-package.sh       # the crates as a consumer gets them, packaged against turul-rt's packages
 scripts/audit-unsafe.sh        # unsafe code by package (docs/plans/unsafe-audit.tsv)
 scripts/coverage.sh            # coverage per file (docs/plans/coverage.tsv); needs cargo-llvm-cov

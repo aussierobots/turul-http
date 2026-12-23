@@ -17,7 +17,8 @@ exceptions = [
 multiple-versions = "warn"
 wildcards = "deny"
 deny = [
-  { crate = "tokio", wrappers = ["hyper", "turul-rt-tokio"] },
+  # `wasm-bindgen-futures` declares tokio only for an Emscripten build with an unstable `cfg`, which nothing here makes.
+  { crate = "tokio", wrappers = ["hyper", "turul-rt-tokio", "wasm-bindgen-futures"] },
   # Errors are thiserror enums in libraries and a thiserror enum or Box<dyn Error> in binaries and harnesses.
   # wstd, which the WASI runtime is built on, needs it; no first-party code uses it.
   { crate = "anyhow", wrappers = ["wstd"] },

@@ -66,10 +66,11 @@ TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/t
 | [`http-client`](examples/http-client) | Reuse a connection, set a deadline, cancel a request |
 | [`http-graceful-shutdown`](examples/http-graceful-shutdown) | Shut down with work in flight |
 | [`sse-ticker`](examples/sse-ticker) | Stream events and read them back |
+| [`wasi-http-server`](examples/wasi-http-server) | Serve and call over `wasi:http`, built for `wasm32-wasip2` |
 
 ## Status
 
-The server and client here are HTTP/1.1 only; TLS and HTTP/2 are not built. On WebAssembly the host speaks the protocol: the `wasi` feature serves and calls over `wasi:http`, and `fetch` calls from a browser. Neither is yet run by a test in this repository. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
+The server and client here are HTTP/1.1 only; TLS and HTTP/2 are not built. On WebAssembly the host speaks the protocol: the `wasi` feature serves and calls over `wasi:http`, and `fetch` calls from a browser. `scripts/check-wasm.sh` runs both, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Learn more
 
