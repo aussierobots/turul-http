@@ -4,7 +4,8 @@ use wasip2::http::types::{
     IncomingRequest, Method as WasiMethod, OutgoingResponse, ResponseOutparam, Scheme,
 };
 
-use super::{body, from_fields, to_fields, unless};
+use super::{body, from_fields, to_fields};
+use crate::race::unless;
 use crate::{Body, Handler, Limits, RequestContext, RequestId};
 
 /// What [`serve`] enforces itself. Everything else about the connection is the host's.

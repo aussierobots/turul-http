@@ -33,6 +33,11 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
 # The WASI host bindings, and the reactor the WASI runtime drives. One `wstd` version, since two would be two event loops.
 wasip2 = { version = "1.0", default-features = false }
 wstd = { version = "=0.6.8", default-features = false }
+# The browser bindings.
+wasm-bindgen = { version = "0.2", default-features = false }
+wasm-bindgen-futures = { version = "0.4", default-features = false, features = ["std"] }
+js-sys = { version = "0.3", default-features = false, features = ["std"] }
+web-sys = { version = "0.3", default-features = false, features = ["std"] }
 turul-http = { path = "crates/turul-http", version = "0.0.1" }
 turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 

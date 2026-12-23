@@ -6,7 +6,8 @@ use wasip2::http::outgoing_handler;
 use wasip2::http::types::{Method as WasiMethod, OutgoingBody, OutgoingRequest, Scheme};
 use wstd::runtime::AsyncPollable;
 
-use super::{body, from_fields, to_fields, unless};
+use super::{body, from_fields, to_fields};
+use crate::race::unless;
 use crate::{Body, HttpClient, HttpError, Limits, SendOptions};
 
 /// Sends requests through the host's `wasi:http` handler.

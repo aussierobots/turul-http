@@ -11,24 +11,8 @@ pub use client::WasiClient;
 pub use server::{ServeConfig, serve};
 pub use wasip2;
 
-use std::future::{Future, poll_fn};
-use std::pin::pin;
-use std::task::Poll;
-
 use http::HeaderMap;
 use wasip2::http::types::Fields;
-
-/// `future`'s output, or `None` once `stop` completes first.
-async fn unless<F: Future>(stop: impl Future, future: F) -> Option<F::Output> {
-    let (mut stop, mut future) = (pin!(stop), pin!(future));
-    poll_fn(|cx| {
-        if let Poll::Ready(output) = future.as_mut().poll(cx) {
-            return Poll::Ready(Some(output));
-        }
-        stop.as_mut().poll(cx).map(|_| None)
-    })
-    .await
-}
 
 /// `headers` as the host takes them, without those that belong to a connection, which the host owns.
 fn to_fields(headers: &HeaderMap) -> Option<Fields> {

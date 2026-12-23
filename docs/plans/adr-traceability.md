@@ -23,7 +23,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | Dependency criteria 1–5 | API report; runtime-free; restricted; feature isolation; behaviour | see Drivers 1a to 1c | | | 2, 3: **Verified**; 1: **Unverified**; 4: **Partial** (some combinations of `turul-http` and `turul-sse`); 5: **Deferred** | |
 | Cross: shutdown order | Stop accepting, close request scopes, flush SSE, cancel after grace | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `stream::shutdown_ends_a_stream_cleanly` | ✓ | ✓ | **Verified** | |
 | Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | One resolver thread per lookup; per-connection scratch buffer; executor queue unbounded; the pool's keys are removed only at a release |
-| Cross: DNS | Never blocks a worker | `a_host_name_resolves_and_connects` | ✓ | no | **Partial** | tokio resolves through its own blocking pool, untested here |
+| Cross: DNS | Never blocks a worker | `a_host_name_resolves_and_connects` (turul-rt, native); `client.rs` `a_host_name_is_resolved` | ✓ | ✓ | **Partial** | That resolution is off the workers is not observed |
 | Confirmation: cross-host streaming | Chunk splitting, slow consumer, disconnect, mid-stream cancel, event size, duration cap | `format.rs`, `stream.rs`, HTTP conformance | ✓ | ✓ | **Partial** | One adapter; no duration-cap test |
 | Confirmation: backend conformance | All backends pass | conformance on both | ✓ | ✓ | **Verified** | |
 
@@ -34,7 +34,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D1 | `turul-http` has no hyper or socket by default; `hyper` adds the adapters; no `hyper-util`, no `h2`; safe Rust | `check-independence.sh` (no hyper without the feature), `check-tokio.sh`, `cargo deny`, wasm32 gates for the io-free parts | ✓ | ✓ | **Verified** | |
 | D1a | HTTP/2 is future work | none | – | – | **Deferred** (decided) | |
 | D2 | `http` types, re-exported | compile | – | – | **Verified** by build | |
-| D3 | `Body`: three constructors; capacity counts frames; back-pressure; `closed()`; `collect(limit)`, `limited`; trailers; `BodyError`; a failure is never read as the end; `coalesce` opt-in | `body.rs` (24); loom `body::model` (3); `back_pressure_reaches_the_producer`; `disconnect_*` | ✓ | ✓ | **Verified** | Trailers are tested on the body, not across an HTTP/1.1 connection |
+| D3 | `Body`: three constructors; capacity counts frames; back-pressure; `closed()`; `collect(limit)`, `limited`; trailers; `BodyError`; a failure is never read as the end; `coalesce` opt-in | `body.rs` (24); loom `body::model` (3); `back_pressure_reaches_the_producer`; `disconnect_*`; `client.rs` `trailers_cross_a_connection` | ✓ | ✓ | **Verified** |  |
 | D4 | `RequestContext`: request id, spawn on the request scope, `cancelled()`, `shutdown()`, deadline, remote address | `a_request_context_spawns_on_its_scope_and_sees_cancellation`, `stream_producer_outlives_the_handler`, `disconnect_cancels_the_request`, `deadline_answers_503`, `shutdown_ends_watching_streams`, `a_handler_cannot_cancel_the_servers_shutdown`, the `peer` route of the conformance handler; ids: `a_server_answers_each_request_with_a_distinct_id`; a context kept past its request: `a_context_kept_past_its_request_is_cancelled`, loom `lazy::model` | ✓ | ✓ (ids: tokio only) | **Verified** | |
 | D5 | The request scope is cancelled when the handler future and the body are both dropped, at the deadline, or when the grace expires; the half-close rule; what is not detected; panics; a body already failed is answered `500` | the checks below, `a_body_already_failed_is_answered_500` | ✓ | ✓ | see rows below | |
 | D5 before dispatch | No handler starts for a client that sends nothing or part of a head | `disconnect_before_dispatch` (asserts `started == 0`) | ✓ | ✓ | **Verified** | |
@@ -73,5 +73,5 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 
 ## Unverified or deferred
 
-Unverified: public-API independence by tool; the undetected-disconnect cases; trailers across a connection; a test on either wasm target beyond `cargo check`; from ADR-002, and a framework taking its sockets from an application.
+Unverified: public-API independence by tool; the undetected-disconnect cases; a test on either wasm target beyond `cargo check`; from ADR-002, and a framework taking its sockets from an application.
 Deferred: HTTP/2, TLS, CORS, host stream-duration caps, hosts without sockets.

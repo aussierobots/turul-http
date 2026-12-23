@@ -1,5 +1,6 @@
 //! The pooled client and the server's own limits, over loopback on each backend.
 
+use std::future::poll_fn;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -8,10 +9,11 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures_io::{AsyncRead, AsyncWrite};
+use http_body::Body as _;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
-    Body, Connector, HttpClient, HttpError, Listener, Request, RequestContext, Response,
-    SendOptions, TcpConnector, Uri,
+    Body, Bytes, Connector, HeaderMap, HttpClient, HttpError, Listener, Request, RequestContext,
+    Response, SendOptions, TcpConnector, Uri,
 };
 use turul_rt::net::{Net, TcpListener};
 use turul_rt::{BoxFuture, CancellationToken, Runtime, RuntimeHandle};
@@ -606,4 +608,68 @@ fn a_request_a_dead_pooled_connection_hands_back_is_sent_once() {
             server.shutdown(Duration::from_secs(1)).await;
         });
     }
+}
+
+/// HTTP/1.1 carries trailers only to a client that asked for them, for fields the head declares.
+#[test]
+fn trailers_cross_a_connection() {
+    run(|_| async move {
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let server = Server::builder()
+            .listener(listener)
+            .handler(|_: Request<Body>, cx: RequestContext| async move {
+                let (sender, body) = Body::channel(2, 64);
+                cx.spawn(async move {
+                    sender.send(Bytes::from_static(b"data")).await.unwrap();
+                    let mut trailers = HeaderMap::new();
+                    trailers.insert("x-done", "yes".parse().unwrap());
+                    sender.send_trailers(trailers).await.unwrap();
+                });
+                let mut response = Response::new(body);
+                response
+                    .headers_mut()
+                    .insert("trailer", "x-done".parse().unwrap());
+                response
+            })
+            .build()
+            .unwrap();
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
+        let mut request = get(&server);
+        request
+            .headers_mut()
+            .insert("te", "trailers".parse().unwrap());
+        let response = client.send(request, SendOptions::default()).await.unwrap();
+        let mut body = response.into_body();
+        let (mut data, mut trailers) = (Vec::new(), None);
+        while let Some(frame) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
+            match frame.unwrap().into_data() {
+                Ok(bytes) => data.extend_from_slice(&bytes),
+                Err(frame) => trailers = frame.into_trailers().ok(),
+            }
+        }
+        assert_eq!(data, b"data");
+        assert_eq!(trailers.expect("trailers arrived")["x-done"], "yes");
+        server.shutdown(Duration::from_millis(100)).await;
+    });
+}
+
+#[test]
+fn a_host_name_is_resolved() {
+    run(|_| async move {
+        let server = start(Config::default()).await;
+        let uri: Uri = format!("http://localhost:{}/", server.local_addr().port())
+            .parse()
+            .unwrap();
+        let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        let client = Client::builder()
+            .connector(connector())
+            .build()
+            .expect("the runtime is named");
+        let response = client.send(request, SendOptions::default()).await.unwrap();
+        assert_eq!(&response.into_body().collect(16).await.unwrap()[..], b"hi");
+        server.shutdown(Duration::from_millis(100)).await;
+    });
 }

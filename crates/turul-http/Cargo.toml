@@ -20,6 +20,8 @@ hyper = ["dep:hyper", "dep:event-listener"]
 conformance = ["hyper"]
 # The server and client over `wasi:http`, on WASI preview 2.
 wasi = ["dep:wasip2", "dep:wstd"]
+# The client over `fetch`, in a browser.
+fetch = ["dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
 
 [dependencies]
 turul-rt-core = { workspace = true }
@@ -36,6 +38,23 @@ hyper = { workspace = true, optional = true }
 [target.'cfg(all(target_arch = "wasm32", target_env = "p2"))'.dependencies]
 wasip2 = { workspace = true, optional = true }
 wstd = { workspace = true, optional = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
+wasm-bindgen-futures = { workspace = true, optional = true }
+web-sys = { workspace = true, optional = true, features = [
+  "AbortController",
+  "AbortSignal",
+  "Headers",
+  "ReadableStream",
+  "ReadableStreamDefaultReader",
+  "Request",
+  "RequestInit",
+  "Response",
+  "Window",
+  "WorkerGlobalScope",
+] }
 
 # Built only with `--cfg loom`, for the models: tokio and the backends do not build with it.
 [target.'cfg(loom)'.dependencies]

@@ -40,6 +40,7 @@ run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --
 run "wasm32-unknown-unknown" cargo check -p turul-sse -p turul-http --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-sse -p turul-http --target wasm32-wasip2
 run "clippy, the wasi:http adapter" cargo clippy -p turul-http --features wasi --target wasm32-wasip2 -- -D warnings
+run "clippy, the fetch adapter" cargo clippy -p turul-http --features fetch --target wasm32-unknown-unknown -- -D warnings
 # Two versions of wstd would be two event loops.
 one_wstd() { [[ $(grep -c '^name = "wstd"$' Cargo.lock) == 1 ]]; }
 run "one wstd" one_wstd

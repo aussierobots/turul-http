@@ -17,10 +17,20 @@ mod lazy;
 mod limits;
 #[cfg(any(feature = "hyper", loom))]
 mod pool;
+#[cfg(all(
+    target_arch = "wasm32",
+    any(
+        all(feature = "wasi", target_env = "p2"),
+        all(feature = "fetch", target_os = "unknown")
+    )
+))]
+mod race;
 mod sync;
 
 #[cfg(feature = "conformance")]
 pub mod conformance;
+#[cfg(all(feature = "fetch", target_arch = "wasm32", target_os = "unknown"))]
+pub mod fetch;
 #[cfg(feature = "hyper")]
 pub mod hyper;
 #[cfg(all(feature = "wasi", target_arch = "wasm32", target_env = "p2"))]

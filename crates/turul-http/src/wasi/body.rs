@@ -8,7 +8,8 @@ use wasip2::http::types::{IncomingBody, OutgoingBody};
 use wstd::io::{AsyncInputStream, AsyncOutputStream};
 use wstd::runtime::AsyncPollable;
 
-use super::{from_fields, to_fields, unless};
+use super::{from_fields, to_fields};
+use crate::race::unless;
 use crate::{Body, BodyError, BodySender};
 
 fn source(error: impl std::error::Error + Send + Sync + 'static) -> BodyError {
