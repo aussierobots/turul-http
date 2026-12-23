@@ -171,6 +171,8 @@ One server with 4 workers at once serves: short echo requests offered at 30,000 
 - One mio-few run at 40 ms had a short p99 of 244 ms. The machine was 30% idle during it against about 75% in the others, so other work is the likely cause; it is in the rows and in the median.
 - mio and mio-few p99 is bimodal across runs (about 1 ms or 3 to 7 ms) at 2 and 10 ms; the cause was not found.
 
+**Not covered: handlers that compute and yield.** The long requests above compute without yielding. turul-rt reports, from its own runtime-only measurements, that with a task that computes for 100 µs and yields, every first-party native scheduler it tried (worker-local-handoff with mio-few among them) had a short-request p99 of 10 to 30 ms against 0.1 ms on tokio; the cause is being investigated there. Not reproduced here, and not measured over HTTP. The table above must not be read as covering that case.
+
 ## Two machines
 
 Maximum server capacity is **unverified**: nothing on one machine can measure it. `ceiling.py fixed` runs the server on a second machine when `REMOTE` is a command prefix that reaches it and `BIND` is its address there; the load and the rows stay on the first. Build the server binaries on the second machine at the same revisions, then:
