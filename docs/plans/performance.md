@@ -116,11 +116,32 @@ The named future is the whole of the native growth: 16 KB more code, which page 
 
 - **The number of active workers decides the cost, on both runtimes.** The same request costs two to three times as much CPU on four workers as on one. A native single-worker figure near 9 µs is therefore no advantage over tokio, whose single worker costs 7.1.
 - **Instructions a request stay near 104,000 while cycles go from 35,000 to 94,000** (saturated, 1 to 4 workers). Four independent processes pay it too, so it is not a shared scheduler's doing. The cause is not established.
-- **Throughput is flat from two workers up**, at about 190,000 a second. In a single-run screen, 4, 8 or 12 load generator threads did not raise it, up to 12 server workers. What limits it is not established; the loopback path is the suspect.
+- **Throughput is flat from two workers up**, at about 190,000 a second. In a single-run screen, 4, 8 or 12 load generator threads did not raise it, up to 12 server workers. The limit is the loopback path (next section).
 - At 75,000 a second a shared runtime runs most requests on another thread than the one before, tokio and native alike (`scaling-meter.tsv`, `connection_moves`); independent servers move none.
+
+## What caps throughput (`ceiling.tsv`, `ceiling-loopback.tsv`, `benchmarks/rpc/ceiling.py`)
+
+Four server workers, medians of 3 runs, turul-rt `e8610b8` (mio-few). `kernel` is `kernel_task`, in percent of one core; `idle` is the whole machine's.
+
+| Case | tokio req/s | mio-few req/s | kernel | idle |
+|---|---|---|---|---|
+| 1,000 connections, one load process | 181,800 | 176,500 | 105 | 36% |
+| 64 connections | 179,800 | 176,100 | 98–101 | 47% |
+| 4,000 connections | 171,800 | 172,700 | 106 | 42% |
+| 4 load processes | 185,300 | 181,800 | 107 | 41% |
+| load from `oha`, which shares no code | 180,600 | 181,100 | 106 | 45% |
+| 3 server and load pairs, rerun alone | 170,800 | 170,800 | 105 | 38% |
+| with two processes that only compute | 174,800 | 171,700 | 105 | 27% |
+| with two processes that only send loopback datagrams | 78,800 | 78,500 | 107 | 55% |
+
+- **The ceiling is the macOS loopback path, not a server.** Loopback datagrams with no HTTP in them more than halved throughput and left more of the machine idle; the same number of processes that only compute cost 2–5%. Independent servers do not add up. That the path is a single kernel thread is inferred from `kernel_task` holding at one core; per-thread figures need root and were not taken.
+- **Saturated requests a second on one machine cannot rank servers**, here or for a socket echo, and no server's capacity was measured. That needs the load on a second machine.
+- At a fixed offered rate (`oha`, 1,000 connections), server CPU a request in µs, tokio and mio-few: 22.9 and 26.6 at 50,000 a second, 20.2 and 20.1 at 100,000, 21.1 and 20.2 at 150,000; p99 1.4 and 1.4 ms, 2.3 and 2.1, 10.3 and 2.9. At 200,000 offered neither kept up.
+- At 1,000 connections saturated, mio-few's p99 was twice tokio's with this repository's load (12.2 and 6.4 ms) and level with `oha` (6.4 and 6.2).
+- **Keep-alive off was not measurable here**: both reached about 30,000 connections a second in a first four-second burst, then the machine ran out of local ports (`EADDRNOTAVAIL`). The `pairs` rows of `ceiling.tsv` ran after it and carry its failures; quote `ceiling-loopback.tsv` for pairs.
 
 ## Where it stands
 
-On the stock reactor Turul native is at 0.95 to 0.96 of Turul tokio's throughput saturated, with 3.6% more CPU a request, and at parity or better in CPU at 75,000 a second. With edge-read and the three changes it is at tokio: throughput 0.998, CPU 1.005 saturated, 0.944 at 75,000 a second. Those saturated figures are under a load that two workers can absorb; the larger lever is how many workers are active. It does not exceed tokio's throughput, and p99 at a fixed rate is not settled.
+On the stock reactor Turul native is at 0.95 to 0.96 of Turul tokio's throughput saturated, with 3.6% more CPU a request, and at parity or better in CPU at 75,000 a second. With edge-read and the three changes it is at tokio: throughput 0.998, CPU 1.005 saturated, 0.944 at 75,000 a second. Those saturated figures are taken at the loopback ceiling, under a load that two workers can absorb: they compare the servers there, not their capacity, and the larger lever is how many workers are active. Whether either backend can serve more than the other is not known, and p99 at a fixed rate is not settled.
 
 No reactor experiment is a default: edge-read changes a dependency, so shipping it means maintaining a fork of `async-io` or a reactor of turul-rt's own, which is turul-rt's to decide. The patch relies on kqueue behaviour and is not shown to work on Linux.
