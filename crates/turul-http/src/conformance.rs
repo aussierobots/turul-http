@@ -763,15 +763,18 @@ pub async fn body_and_header_limits(transport: &dyn Transport) {
     .await;
     assert_eq!(declared.status(), StatusCode::PAYLOAD_TOO_LARGE);
 
-    // No declared length: the cut happens as the body is read.
+    // No declared length: the cut happens as the body is read. The third part passes the limit and the body is then left
+    // open: a client still writing when the server answers and closes can meet a broken pipe before it reads the answer.
     let (sender, body) = Body::channel(2, 512);
-    transport.runtime().spawn(async move {
-        for _ in 0..8 {
+    let writer = transport.runtime().spawn(async move {
+        for _ in 0..3 {
             let _ = sender.send(Bytes::from(vec![0u8; 512])).await;
         }
+        sender
     });
     let streamed = send(&*client, post(uri(&server, "/collect"), body)).await;
     assert_eq!(streamed.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    drop(writer);
 
     let mut io = transport
         .connect(server.local_addr())
