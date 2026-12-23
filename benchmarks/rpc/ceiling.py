@@ -3,9 +3,9 @@
 
 Usage: ceiling.py ceiling|fixed|mixed OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
-A server named `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER (reactor-home).
-Each KEY=VALUE sets TURUL_RT_NATIVE_KEY for that server, over those two: `CANDIDATE=reference`,
-`TURN=adaptive:1000`.
+A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
+(reactor-home). Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server: `CANDIDATE=reference`,
+`TURN=adaptive:1000`, `EVENT_INTERVAL=7` (which needs a tokio binary built with turul-rt-tokio's `tuning`).
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
 load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (6), CASES (a
 comma-separated subset).
@@ -47,9 +47,10 @@ for item in named:
     name, _, path = item.partition("=")
     path, *settings = path.split(",")
     path, _, driver = path.partition(":")
-    native = {"CANDIDATE": "worker-local-handoff", "DRIVER": driver or "reactor-home"}
-    native.update(setting.split("=", 1) for setting in settings)
-    servers[name] = (path, {f"TURUL_RT_NATIVE_{k}": v for k, v in native.items()})
+    backend = "tokio" if name.startswith("tokio") else "native"
+    chosen = {} if backend == "tokio" else {"CANDIDATE": "worker-local-handoff", "DRIVER": driver or "reactor-home"}
+    chosen.update(setting.split("=", 1) for setting in settings)
+    servers[name] = (path, backend, {f"TURUL_RT_{backend.upper()}_{k}": v for k, v in chosen.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
 DURATION = int(os.environ.get("DURATION", "6"))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
@@ -64,10 +65,10 @@ ECHO = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "echo", "params": {
     separators=(",", ":"))
 
 
-def environment(backend, native=None):
+def environment(backend, settings=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("TURUL_", "METER"))}
     env["TURUL_BACKEND"] = backend
-    env.update(native or {})
+    env.update(settings or {})
     return env
 
 
@@ -80,8 +81,8 @@ def drain():
 
 
 def serve(name, scratch, index):
-    path, native = servers[name]
-    env = environment("tokio") if name == "tokio" else environment("native", native)
+    path, backend, settings = servers[name]
+    env = environment(backend, settings)
     command = [path, "serve", SERVER_WORKERS]
     if BIND:
         env["TURUL_RPC_BIND"] = BIND

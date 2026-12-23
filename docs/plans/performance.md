@@ -171,7 +171,22 @@ One server with 4 workers at once serves: short echo requests offered at 30,000 
 - One mio-few run at 40 ms had a short p99 of 244 ms. The machine was 30% idle during it against about 75% in the others, so other work is the likely cause; it is in the rows and in the median.
 - mio and mio-few p99 is bimodal across runs (about 1 ms or 3 to 7 ms) at 2 and 10 ms; the cause was not found.
 
-**Not covered: handlers that compute and yield.** The long requests above compute without yielding. turul-rt reports, from its own runtime-only measurements, that with a task that computes for 100 µs and yields, every first-party native scheduler it tried (worker-local-handoff with mio-few among them) had a short-request p99 of 10 to 30 ms against 0.1 ms on tokio; the cause is being investigated there. Not reproduced here, and not measured over HTTP. The table above must not be read as covering that case.
+### Handlers that compute and yield (`mixed-yield.tsv`)
+
+The same load with long handlers that give the worker back every 100 µs or so, on turul-rt `0f65aa0`, with the 10 ms handler that does not yield as a control. 3 runs, medians, p99 in ms of the short requests while the long ones run. `reference` and `handoff` are on async-io; "turns" is `TURN=adaptive:1000` with `YIELDED=admit-shared`; "tokio 7" is tokio with `event_interval` 7.
+
+| Long requests | tokio | tokio 7 | `reference` | handoff | handoff, turns | handoff on mio-few, turns |
+|---|---|---|---|---|---|---|
+| 2 ms, 500/s, yielding | 1.1 | 1.0 | 0.9 | 0.9 | 0.9 | 1.0 |
+| 10 ms, 150/s, yielding | 1.3 | 1.1 | 1.0 | 1.0 | 1.0 | 1.1 |
+| 40 ms, 40/s, yielding | 2.8 | 1.4 | 0.9 | 1.0 | 1.0 | 1.0 |
+| 10 ms, 150/s, not yielding | 5.7 | 5.8 | 1.0 | 4.4 | 4.2 | 1.0 |
+
+- **The delay turul-rt saw beside yielding tasks did not appear here**, on the default turn or the longer one: every native server was at 0.9 to 1.1 ms. This load does not repeat turul-rt's: its long requests ask for about 1 to 1.6 of the 4 workers, so workers are often free. It says nothing about yielding work that fills every worker.
+- Yielding helps every server that was slow without it. tokio's p99 ranges over 3 runs are wide (0.9 to 3.0 ms at 40 ms), so 3 runs do not rank tokio against tokio 7.
+- Without yielding, `handoff` on async-io is at 4.2 to 4.4 ms where `reference` and mio-few are at 1.0.
+- The long requests themselves took much the same time everywhere at 2 and 10 ms; at 40 ms their median p99 was 48 ms on tokio and 50 to 56 ms on native.
+- No server failed or left a request in any of the 72 runs. As above, tokio completed fewer streams (about 4,000 to 4,400 a second against 6,100 to 6,400), so CPU is not compared.
 
 ## Two machines
 
