@@ -27,7 +27,7 @@ The throughput items were measured on `reference`, then the default; the agent-s
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
-| CI and pins | PASS at the revision given | pin turul-rt `06e82e8`; hosted CI, Clippy, Safe Rust, Loom and Coverage green at `01853fa`, adapter tests included. The full local gates ran at `1a0453f` and failed only on the `wstd` licence, fixed since; they have not been run again in one piece, as parking requires on the final revision | `01853fa` |
+| CI and pins | PASS at the revision given | pin turul-rt `06e82e8`; every gate in one run from clean clones (29 of 29, macOS), and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `a2a123b` |
 
 ## Results
 
