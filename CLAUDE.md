@@ -75,6 +75,20 @@ Design: [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md).
 - A comment that restates the code adds nothing. Delete it.
 - A name says what a thing is or does, not when or why it was made. No milestone, phase or step labels in crate, module, file, directory, type, function or test names.
 - Documents under `docs/` and `README.md` files may cite ADRs by number: they are the record.
+- Comments, documents, reviews and commit messages never name the external thread-per-core runtime that some turul-rt studies compare ideas with. Use generic terms: thread-per-core, worker-owned placement, connection affinity.
+
+## Documentation
+
+A document changes in the same commit as what it describes, not in a later tidy-up.
+
+| What changed | What changes with it |
+| --- | --- |
+| Something a user does or sees: a feature, command, example or requirement | `README.md`, and `CHANGELOG.md` |
+| A contract or a decision | its ADR and the ADR's revision log |
+| A measurement | [`performance.md`](docs/plans/performance.md), with its rows and revisions |
+| The status of the repository or of a parking item | Status above, and [`park-review.md`](docs/plans/park-review.md) |
+
+One document owns each subject and the others link to it. A finished or superseded document is deleted, not marked. Before parking, every document is read against the code.
 
 ## ADRs
 

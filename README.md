@@ -9,18 +9,22 @@
 [![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#license)
 [![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
 
-The badges read `main`: each workflow badge links to its runs, **Safe Rust** is `scripts/check-lints.sh`, the coverage figures are in the summary of each Coverage run, and the last three are read from `Cargo.toml`.
+An HTTP/1.1 server and client, streaming bodies and server-sent events for Rust, on [turul-rt](https://github.com/aussierobots/turul-rt). The same program runs on Turul Native or on Tokio.
 
-HTTP and server-sent events for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): a request handler and client contract, a server and client, streaming bodies and SSE, on [turul-rt](https://github.com/aussierobots/turul-rt).
+> **Pre-release.** Version 0.0.1, not on crates.io, and the API will change.
 
-| Crate | Owns | Independence |
-| --- | --- | --- |
-| [`turul-http`](crates/turul-http) | `Handler`, `HttpClient`, `Body`, the hyper 1 server and client, conformance checks | No backend feature; names no backend |
-| [`turul-sse`](crates/turul-sse) | SSE encoder and decoder; `EventStream` behind `stream` | Without `stream`, no runtime |
+## Quick start
 
-The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), with [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md) for what an application imports and how it meets a backend.
+You need Rust 1.94 or later, and turul-rt cloned beside this repository:
 
-## Using it
+```bash
+git clone https://github.com/aussierobots/turul-rt
+git clone https://github.com/aussierobots/turul-http
+cd turul-http
+cargo run -p example-http-hello-server
+```
+
+A server is an async function and a listener:
 
 ```rust
 use turul_http::hyper::Server;
@@ -40,23 +44,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-It runs on Turul Native. Built with `--features turul-rt/tokio` and started with `TURUL_BACKEND=tokio`, the same program runs on tokio.
+It runs on Turul Native. To run it on Tokio, build in that backend and choose it when the program starts:
+
+```bash
+TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/tokio
+```
+
+## Crates
+
+| Crate | Contains |
+| --- | --- |
+| [`turul-http`](crates/turul-http) | Handlers, bodies, server and client. Names no backend |
+| [`turul-sse`](crates/turul-sse) | Server-sent event encoder and decoder. Needs no runtime unless you enable `stream` |
+
+## Examples
+
+| Example | Shows |
+| --- | --- |
+| [`http-hello-server`](examples/http-hello-server) | Serve requests and call the server with the client |
+| [`http-json-echo`](examples/http-json-echo) | Read and answer JSON |
+| [`http-client`](examples/http-client) | Reuse a connection, set a deadline, cancel a request |
+| [`http-graceful-shutdown`](examples/http-graceful-shutdown) | Shut down with work in flight |
+| [`sse-ticker`](examples/sse-ticker) | Stream events and read them back |
 
 ## Status
 
-Pre-release, in development and research. ADR-002 is Accepted and ADR-001 Proposed; the crates are at 0.0.1 and nothing is published. HTTP/1.1 only; TLS is not built. The crates moved here from turul-rt on 2026-12-21.
+HTTP/1.1 only; TLS and HTTP/2 are not built. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
-## Building
+## Learn more
 
-The runtime crates are path dependencies on a sibling checkout: clone turul-rt at `../turul-rt`. `scripts/ci-gates.sh` runs every gate against whatever that checkout holds. Hosted CI checks turul-rt out at the revision in [`ci/turul-rt.rev`](ci/turul-rt.rev), which has to be on its remote, and `scripts/check-pinned.sh` does the same locally from clones.
+- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Proposed) and [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted)
+- [Performance](docs/plans/performance.md), measured on one machine
+- [Load harnesses](benchmarks/rpc/README.md) and [connection bursts](docs/plans/connection-burst-investigation.md)
 
-## Contents
-
-- `examples/`: five HTTP and SSE examples, each an ordinary application of the two libraries and turul-rt.
-- `benchmarks/soak`, `benchmarks/concurrency`, `benchmarks/listen-control`: load harnesses and the connection-burst control.
-- [`benchmarks/rpc`](benchmarks/rpc/README.md): JSON-RPC over HTTP and SSE, and the same load with no transport.
-- `benchmarks/hyper-control`, `benchmarks/http-cost`: plain hyper servers as controls, and what each part of the HTTP path costs a request.
-- `docs/plans/`: [traceability](docs/plans/adr-traceability.md) and the [connection-burst investigation](docs/plans/connection-burst-investigation.md) and [HTTP performance](docs/plans/performance.md).
+To contribute, read [CLAUDE.md](CLAUDE.md) and run `scripts/check-changed.sh` before you push. CI builds against the turul-rt revision in [`ci/turul-rt.rev`](ci/turul-rt.rev).
 
 ## License
 

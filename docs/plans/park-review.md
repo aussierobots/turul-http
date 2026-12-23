@@ -8,22 +8,22 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
-| ADR-001 and ADR-002 agree with the runtime ADRs | PASS | rechecked against turul-rt ADR-013 as built; ADRs stay Proposed until the independent review | `6706ed0` |
+| ADR-001 and ADR-002 agree with the runtime ADRs | PASS | rechecked against turul-rt ADR-013 as built; ADR-002 is Accepted, ADR-001 stays Proposed until the independent review | `6706ed0` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `6f36f09` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `6f36f09` |
 | No backend selection in examples or harnesses | PASS | `check-independence.sh` | `6f36f09` |
 | Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `6f36f09` |
 | Tests derived from the ADRs | PASS | clause by clause in `adr-traceability.md`, which lists what is partial or unverified | |
 | HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
-| Loom models of the three concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `6f36f09` |
+| Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `1e88f36` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05× | `d689020` |
 | Overload and recovery | PASS | no failure and no leaked handler in 18 phases; median p99 recovers; O1 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
-| Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `d451e1e` | `6f36f09` |
-| CI and pins | PASS | 24 gates from clean clones; hosted CI, Clippy, Safe Rust, Loom and Coverage green; turul-rt `d451e1e` | `6f36f09` |
+| Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `ff4e4d0` | `b43e777` |
+| CI and pins | PASS | every gate from clean clones against turul-rt `ff4e4d0` at `b43e777`; hosted CI, Clippy, Safe Rust, Loom and Coverage green | `1e88f36` |
 
 ## Results
 
@@ -51,6 +51,8 @@ One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native means its
 | Y1 | System calls a socket write, 1,000 clients, `concurrent`, a one-second trace (`syscalls-1000.tsv`) | both: one receive, one send. tokio adds few kernel events (0.03) and lock calls (0.16 mutex, 0.18 ulock); native re-arms its poller once a write (1.0 `kevent`), with 0.15 mutex and 0.24 ulock |
 | C1 | Clean build of a consumer, debug / release, seconds (crates), three runs (`compile-times.tsv`) | on tokio 2.0 / 2.6 (37), on native 2.1 / 2.3 (51); before the facade 2.0 / 2.5 (35) and 1.9 / 2.1 (49) |
 | K1 | 2-minute soaks, native and tokio (`soak-*.txt`, at `d689020`) | no error, no leaked handler, memory 1.02× and 1.05× |
+
+Later studies, on newer turul-rt revisions and its experimental drivers, are in [`performance.md`](performance.md): the loopback ceiling, fixed rates and mixed load. The targets above have not been judged again on them.
 
 ## Limits of this evidence
 

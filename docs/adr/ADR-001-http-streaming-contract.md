@@ -239,9 +239,7 @@ Known gaps:
 
 ## Open questions for the maintainer
 
-These are not decided here. (HTTP/2 is decided: D1a.)
-
-1. TLS (D6): turul-rt ADR-001 lists rustls on the native server; it is staged until a consumer needs direct TLS. Is that acceptable?
+None. HTTP/2 is decided (D1a), and TLS is staged until a consumer needs direct TLS (D6).
 
 ## Consequences
 
@@ -312,3 +310,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-23 | D10: an event is one frame, bounded by `max_sse_event_bytes`, so a keep-alive or another sender's event cannot land inside it. |
 | 2026-12-23 | D4, D5: the hyper server makes the request scope and shutdown token when first asked for, with the same cancellation behaviour; D7: one runtime timer a connection serves the header timeout and the request deadline. |
 | 2026-12-23 | Reconciled with the code after review: D8 states what each limit bounds; D9 the retry and an already cancelled send; D10 the decoder's `Result`; stale gaps and confirmations removed. |
+| 2026-12-23 | The open question on TLS (D6) is closed: staged until a consumer needs direct TLS. |

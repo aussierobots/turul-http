@@ -7,7 +7,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | Ref | Expected behaviour | Tests | Native | Tokio | Status | Gap |
 | --- | --- | --- | --- | --- | --- | --- |
 | Driver 1a | No turul public interface exposes a tokio type | none by tool; read by hand | – | – | **Unverified** | No public-API report (`cargo public-api`, rustdoc JSON) is run, though the Confirmation table lists one |
-| Driver 1b | No tokio `rt`, `time`, `net`, `process`, `fs`, `io-util` from either library | `scripts/check-tokio.sh` (with self-test), `check-independence.sh` | ✓ | ✓ (only `turul-rt-tokio` enables more) | **Verified** | The empty `default` feature is not in the criterion's text (P1) |
+| Driver 1b | No tokio `rt`, `time`, `net`, `process`, `fs`, `io-util` from either library | `scripts/check-tokio.sh` (with self-test), `check-independence.sh` | ✓ | ✓ (only `turul-rt-tokio` enables more) | **Verified** | The empty `default` feature is not in the criterion's text |
 | Driver 1c | tokio only through allowlisted crates, `sync` only | `cargo deny`, `check-tokio.sh`, `check-independence.sh` (dependency trees, source scan) | ✓ | ✓ | **Verified** | |
 | Unsafe | Safe Rust only; exception by ADR | `check-lints.sh`, `audit-unsafe.sh`, the compiler (`forbid`) | ✓ | ✓ | **Verified** | Dependencies contain unsafe code; they are inventoried, not judged |
 | HTTP contract | `Handler`, `HttpClient`, `Body` (http-body 1, demand-driven) | `body.rs`, conformance (`back_pressure_reaches_the_producer`, `streaming_echo_larger_than_the_channel`) | ✓ | ✓ | **Verified** | One host adapter exists |
@@ -19,7 +19,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | HTTP rule 6 | Host stream-duration cap; end before it | none | – | – | **Deferred** | `HostCapabilities` (turul-rt ADR-004) |
 | HTTP rule 7 | CORS and browser credentials | none | – | – | **Deferred** | |
 | HTTP rule 8 | axum usable, never required | none | – | – | **Deferred** | |
-| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, TLS, other hosts: **Deferred** | ADR-001's table presents rustls and `HostCapabilities` without a staging mark (P4) |
+| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, TLS, other hosts: **Deferred** | ADR-001's table presents rustls and `HostCapabilities` without a staging mark |
 | Dependency criteria 1–5 | API report; runtime-free; restricted; feature isolation; behaviour | see Drivers 1a to 1c | | | 2, 3: **Verified**; 1: **Unverified**; 4: **Partial** (some combinations of `turul-http` and `turul-sse`); 5: **Deferred** | |
 | Cross: shutdown order | Stop accepting, close request scopes, flush SSE, cancel after grace | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `stream::shutdown_ends_a_stream_cleanly` | ✓ | ✓ | **Verified** | |
 | Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | One resolver thread per lookup; per-connection scratch buffer; executor queue unbounded; the pool's keys are removed only at a release |
