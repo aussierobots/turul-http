@@ -140,16 +140,36 @@ Four server workers, medians of 3 runs, turul-rt `e8610b8` (mio-few). `kernel` i
 - At 1,000 connections saturated, mio-few's p99 was twice tokio's with this repository's load (12.2 and 6.4 ms) and level with `oha` (6.4 and 6.2).
 - **Keep-alive off was not measurable here**: both reached about 30,000 connections a second in a first four-second burst, then the machine ran out of local ports (`EADDRNOTAVAIL`). The `pairs` rows of `ceiling.tsv` ran after it and carry its failures; quote `ceiling-loopback.tsv` for pairs.
 
-## Low fixed rates (`fixed-low.tsv`)
+## Fixed rates (`fixed-rates.tsv`)
 
-10 runs each, 1,000 connections, turul-rt `e8610b8`, CPU time and requests served read from the server over one window. mio-few to tokio, paired by run, with 95% intervals:
+10 runs each, 1,000 connections, turul-rt `260a6f3`, CPU time and requests served read from the server over one window, no request cut off at the deadline. mio-few to tokio, paired by run, with 95% intervals:
 
 | Offered | CPU a request | p50 | p99 |
 |---|---|---|---|
-| 50,000/s | 0.938 [0.894, 0.985] | 0.964 [0.937, 0.992] | 1.009 [0.764, 1.333] |
-| 75,000/s | 0.944 [0.888, 1.004] | 1.000 [0.977, 1.024] | 1.066 [0.828, 1.372] |
+| 50,000/s | 0.947 [0.883, 1.015] | 0.938 [0.852, 1.032] | 0.887 [0.712, 1.104] |
+| 75,000/s | 0.967 [0.902, 1.037] | 1.018 [0.972, 1.065] | 0.908 [0.836, 0.986] |
+| 100,000/s | 0.963 [0.941, 0.987] | 0.992 [0.980, 1.004] | 0.902 [0.801, 1.016] |
+| 150,000/s | 0.927 [0.908, 0.947] | 1.085 [1.005, 1.171] | 0.904 [0.443, 1.844] |
 
-The 16% native CPU disadvantage at 50,000 a second (26.6 against 22.9 µs) did not reproduce: it came from 3 unpaired runs whose CPU and request windows differed. CPU a request at these rates also moves with the machine's state (tokio at 50,000: 17 µs in one session, 28 in another, cause not established), so only ratios of runs taken side by side mean anything.
+mio-few uses no more CPU a request than tokio at any of these rates, and less at 100,000 and 150,000; its p50 at 150,000 is 8.5% higher. A 16% native disadvantage seen earlier at 50,000 (26.6 against 22.9 µs) did not reproduce, here or on the previous revision (`fixed-low.tsv`, 0.938): it came from 3 unpaired runs whose CPU and request windows differed. CPU a request also moves with the machine's state (tokio at 50,000: 17 to 28 µs between sessions, cause not established), so only ratios of runs taken side by side mean anything.
+
+## Mixed load (`mixed.tsv`)
+
+One server with 4 workers at once serves: short echo requests offered at 30,000 a second on 256 connections; 200 clients reading streams of 16 events 2 ms apart; 100 clients cancelling requests; 4 connections sending 100 control requests a second; and, from second 2 to 6, long computing requests on connections of their own. 7 runs, medians, p99 in ms of the short requests while the long ones run:
+
+| Long requests | tokio | mio | mio-few | control requests, tokio / mio / mio-few |
+|---|---|---|---|---|
+| none | 3.1 | 1.2 | 0.9 | 3.4 / 1.0 / 0.8 |
+| 2 ms, 500/s | 3.7 | 2.4 | 1.0 | 3.7 / 1.1 / 1.1 |
+| 10 ms, 150/s | 6.2 | 2.0 | 1.2 | 5.1 / 1.6 / 1.0 |
+| 40 ms, 40/s | 20.5 | 1.1 | 1.1 | 19.1 / 0.8 / 0.9 |
+| 10 ms, 600/s (more than 4 workers can do) | 3,700 | 3,800 | 3,900 | 3,000 / 3,100 / 3,100 |
+
+- With long handlers that the workers can absorb, mio-few's short and control p99 is 0.06 to 0.4 of tokio's in every case. It is lower with no long handlers too, so long handlers are not the whole cause, and the cause is not established.
+- **No backend protects short requests from CPU overload.** All three fell seconds behind and were back to their usual p99 about 2 s after the long requests stopped. Some cancelling clients had connections reset during overload only: 275 on tokio, 264 on mio-few, 2 on mio, over 7 runs; the cause was not examined. Nothing else failed.
+- **Streams are not equal work across backends.** tokio completed about 4,000 to 4,400 streams a second against about 6,300 on mio and mio-few: its events arrive further apart than the 2 ms asked for, probably its 1 ms timer (not checked). So CPU is not compared here.
+- One mio-few run at 40 ms had a short p99 of 244 ms. The machine was 30% idle during it against about 75% in the others, so other work is the likely cause; it is in the rows and in the median.
+- mio and mio-few p99 is bimodal across runs (about 1 ms or 3 to 7 ms) at 2 and 10 ms; the cause was not found.
 
 ## Two machines
 

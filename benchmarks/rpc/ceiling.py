@@ -357,6 +357,8 @@ with tempfile.TemporaryDirectory() as scratch, open(out, "a", encoding="utf-8") 
                 result = one(server, cases[name], scratch)
             except Exception as error:  # A case that cannot run is evidence, not the end of the study.
                 result = {"error": repr(error)[:300]}
+            if study == "mixed" and "error" not in result:
+                result["workload"] = name  # What summary.py groups by.
             line = "\t".join(f"{k}={v}" for k, v in {"case": name, "server": server, "run": run, **result}.items())
             print(line, file=rows, flush=True)
             print(line, flush=True)
