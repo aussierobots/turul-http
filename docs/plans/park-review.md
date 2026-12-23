@@ -4,7 +4,7 @@ Not being parked: a performance phase comes first (HTTP throughput, CPU per requ
 
 Status of each item is PASS, PARTIAL, FAIL, DEFERRED, PENDING or UNVERIFIED, with the evidence and the revision it was taken at. Parking is not complete until the maintainer's independent review. The runtime side, and the causes of runtime costs (reactor, wake-ups), are in turul-rt's `docs/plans/park-review.md`.
 
-The throughput items were measured on `reference`, then the default; the agent-shaped load on `worker-local-handoff` with `mio-few` and turns of 200 tasks. The current default differs from the latter in its turns (a millisecond) and in admission from the shared queue. Those settings have been measured here only under mixed load, 3 runs at turul-rt `0f65aa0` (`mixed-yield.tsv`), not at `06e82e8` or against the targets.
+The throughput items were measured on `reference`, then the default; the agent-shaped load on `worker-local-handoff` with `mio-few` and turns of 200 tasks. The current default differs from the latter in its turns (a millisecond) and in admission from the shared queue. Those settings have been measured here only under mixed load, 3 runs at turul-rt `0f65aa0` (`mixed-yield.tsv`), not at `06e82e8` or against the targets. CPU figures for `mio-few` taken before turul-rt's wake-up fix (`dacaf3b`) do not carry over to the current default without measuring again.
 
 ## Items
 
