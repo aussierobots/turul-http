@@ -15,7 +15,7 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 | Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `6f36f09` |
 | Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | |
 | HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
-| Agent-shaped load against tuned tokio, fixed rates | FAIL | met against stable tokio beside long handlers; not against its unstable eager hand-off, and undecided on the A2A mix (`performance.md`) | turul-rt `381e9e4` |
+| Agent-shaped load against tuned tokio, fixed rates | FAIL | better control p99 than stable tokio beside long handlers that compute inline; criteria not met. With computation on separate workers no lead over stable tokio shows (`performance.md`) | turul-rt `381e9e4` |
 | Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `1e88f36` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05×. Not repeated on the current revision | `d689020` |

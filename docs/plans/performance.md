@@ -192,7 +192,7 @@ The same load with long handlers that give the worker back every 100 µs or so, 
 
 The development criteria: offered at fixed rates on 4 workers, against equally tuned tokio, CPU a request at most 1.03×, p99 at most 1.05× for short requests, control, cancellation and streaming, at least 5% better on one metric chosen beforehand (control-request p99 beside long handlers that do not yield) with a 95% interval, the same completed work, no error and nothing left behind, and one frozen configuration for each runtime. **They are not met.**
 
-The load is shaped like an MCP or A2A server's, every request offered at a fixed rate, so completed work is equal. `mcp-long` and `mcp-heavy` add 10 ms handlers that do not yield at 100 and 300 a second, which puts about 1 and 3 of the 4 workers to that computing. 24 configurations (12 a side) were screened once, 10 repeated three times, then frozen ones ran 10 paired times. Stable tokio settings and the unstable ones (`--cfg tokio_unstable`, eager driver hand-off) are reported apart.
+The load is shaped like an MCP or A2A server's, every request offered at a fixed rate, so completed work is equal where the rate is kept (`a2a` and `mcp-long`; see `mcp-heavy` below). `mcp-long` and `mcp-heavy` add 10 ms handlers that do not yield at 100 and 300 a second, which puts about 1 and 3 of the 4 workers to that computing. 24 configurations (12 a side) were screened once, 10 repeated three times, then frozen ones ran 10 paired times. Stable tokio settings and the unstable ones (`--cfg tokio_unstable`, eager driver hand-off) are reported apart.
 
 Turul native on `worker-local-handoff` with `mio-few` and the default turn, as a ratio to tokio (geometric mean of 10 pairs, 95% interval):
 
@@ -201,19 +201,44 @@ Turul native on `worker-local-handoff` with `mio-few` and the default turn, as a
 | `a2a`: control p99 | 0.79 [0.58, 1.08] | 1.11 [0.82, 1.51] | 0.80 [0.62, 1.04] |
 | `a2a`: CPU | 1.00 | 1.00 | 1.00 |
 | `mcp-long`: control p99 | 0.30 [0.22, 0.41] | 0.19 [0.16, 0.23] | **1.77 [1.34, 2.34]** |
-| `mcp-long`: other p99s | 0.19 to 0.20 | 0.19 to 0.27 | 1.31 to 1.59 |
+| `mcp-long`: short request p99s | 0.19 to 0.20 | 0.19 to 0.20 | 1.52 to 1.59 |
+| `mcp-long`: cancellation release p99 | 0.20 [0.09, 0.47] | 0.27 [0.08, 0.88] | 1.31 [0.50, 3.47] |
+| `mcp-long`: long call p99 | 1.04 | 1.04 | 1.07 [1.01, 1.13] |
 | `mcp-long`: CPU | 1.03 | 1.03 [1.02, 1.04] | 1.01 |
+| `mcp-heavy` (first session): control p99 | 0.33 [0.14, 0.79] | 0.33 [0.14, 0.78] | 0.66 [0.21, 2.04] |
 | `mcp-heavy` (rerun): control p99 | 0.22 [0.08, 0.59] | 0.21 [0.08, 0.58] | 0.32 [0.12, 0.85] |
 | `mcp-heavy` (rerun): CPU | 1.00 | 1.00 | 1.00 |
 
 - **Against stable tokio, default or tuned, native is better beside long handlers**: with about one worker computing, tokio's median control p99 is 6 to 11 ms, up to the handler's own length, and native's about 2 ms.
-- **Against tokio's unstable eager hand-off it is not**: worse with one worker computing. With three it was ahead in one session and undecided in another.
-- **`a2a` decides nothing.** Its p99s are bimodal (about 0.3 or 2 ms) on every server.
-- **`reference`** (`agent-validate.tsv`), the current default, was at parity with unstable tokio on `mcp-long` (control 0.79 [0.53, 1.19]) and far ahead of stable (0.13). It is not eligible as a final configuration (turul-rt ADR-009 D10).
-- **`mcp-heavy` is not stable between sessions.** At about 3.8 of 4 workers busy the same frozen servers had control p99 near 3 ms in one session and 40 to 90 ms in another, with the handler's own time unchanged (11.1 ms) and the machine 64 to 73% idle. The cause is not established; only ratios within a session are quoted.
-- **Errors.** One `mcp-heavy` run of native had 29 failed cancellations and 3 connection errors; its rerun had none. Stable tokio had connection errors in several runs of both loads. Nothing was leaked or stranded anywhere. Repeating `mcp-heavy` 15 times each (`agent-errors.tsv`), native had no failure and tuned stable tokio had 27 in 3 runs, the cancelling clients' being connection resets: connections are reset under this overload on both backends. What the clients met in native's one run was not recorded.
+- **Against tokio's unstable eager hand-off it is not**: worse with one worker computing. With three it was ahead in one session and undecided in the other.
+- **`a2a` decides nothing about control or the other short requests**, whose p99s vary between about 0.3 and 2 ms across runs and sessions. Its tool-call p99 favoured native against tokio default (0.82 [0.74, 0.91]) and unstable (0.83 [0.75, 0.93]).
+- **`reference`** (`agent-validate.tsv`), the current default, was not distinguishable from unstable tokio on `mcp-long` (control 0.79 [0.53, 1.19]) and far ahead of stable (0.13). It is not eligible as a final configuration (turul-rt ADR-009 D10).
+- **`mcp-heavy` is not stable between sessions.** At about 3.8 of 4 workers busy, the tokio servers had median control p99 of 3.4 to 4.8 ms in the first validation and 40 to 90 ms in the two with `h-few`, the handler's own median time nearly the same (11.0 to 11.3 ms). The cause is not established; only ratios within a session are quoted. In the rerun native fell below 0.99 of the offered rate in 4 of 10 runs (lowest 0.953), so completed work was not quite equal there.
+- **Errors.** One `mcp-heavy` run of native had 29 failed cancellations and 3 connection errors, of kinds not recorded beyond that; its rerun had none. Stable tokio had connection errors in several runs of both loads. Nothing was leaked or stranded anywhere. Repeating `mcp-heavy` 15 times each (`agent-errors.tsv`), native had no failure and tuned stable tokio had 27 in 3 runs, 15 of them connection resets.
 
 One machine over loopback. Absolute capacity is not measured here.
+
+## Computation on separate workers (`agent-isolation.tsv`)
+
+The same agent-shaped loads, with the computing calls run on a second runtime of the same backend (4 or 2 workers of its own) in place of the 4 that serve. Only the benchmark application does this, the same for every server; a dropped call aborts its computation, which takes effect where the computation yields or before it starts. A screen of 3 runs each, no interval. **With computation isolated, no lead of native over tuned stable tokio shows**, so no paired validation followed.
+
+Median of control-request p99, ms, inline and then with 4 computing workers:
+
+| | native (`worker-local-handoff`, `mio-few`) | tokio tuned, stable | tokio tuned, unstable |
+|---|---|---|---|
+| `a2a` | 1.84, 1.87 | 2.16, 2.04 | 1.94, 2.02 |
+| `mcp-long` | 2.36, 1.31 | 3.42, 1.39 | 1.25, 0.57 |
+| `mcp-heavy` | 74, 2.1 | 1277 (overloaded), 2.2 | 4.1, 1.7 |
+
+- **Control and cancellation gain on every server** under the loads with long handlers. Under `mcp-heavy` all three isolated servers kept at least 0.995 of the offered rate with no failure and control p99 near 2 ms.
+- **The computing calls can lose.** The 50 µs `call`s share the computing pool with the 10 ms ones. Under `mcp-heavy` with 4 computing workers their p99 was 34 to 37 ms on all three; on unstable tokio it had been 3.3 ms inline, and the long call's p99 rose from 14 to 43 ms.
+- **Unstable tokio's lower medians are not settled**: the isolated runs of the three servers overlap, and on `a2a` its median is above native's.
+- **The stable tokio inline rows of this session look worse than before** (`a2a` 1.82 cores against 1.68 in validation, tool calls slower), for a reason not established, so its inline to isolated change may be overstated.
+- **It costs CPU**, about 0.1 to 0.35 of a core for native and unstable tokio across the three loads.
+- **The computing pool must hold the load.** With 2 workers for `mcp-heavy`, which needs about 3, at least one load fell to about a tenth of its rate on every server and calls waited seconds, while control p99 stayed at 1 to 2 ms.
+- Not covered: blocking work (no load blocks a thread), memory (not recorded), and cancellation of computation under load.
+
+**For a framework that migrates:** nothing in `turul-http` or a handler has to change. A framework that knows a call computes can spawn it on another runtime's handle and abort it when the request is dropped. turul-rt's facade offers no execution-class or blocking call, so that second runtime is the application's to size and own.
 
 ## Two machines
 
