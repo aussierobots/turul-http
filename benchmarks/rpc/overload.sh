@@ -29,7 +29,7 @@ for server in ${SERVERS:-tokio reference}; do
   address=$(sed -n 's/^listening //p' "$scratch/serve")
   for phase in before:${BASE:-75000} overload:${PEAK:-250000} after:${BASE:-75000}; do
     status=0
-    row=$(env -u TURUL_RT_NATIVE_CANDIDATE TURUL_BACKEND=native "$scratch/server" load "$address" concurrent \
+    row=$(env TURUL_RT_NATIVE_CANDIDATE=reference TURUL_BACKEND=native "$scratch/server" load "$address" concurrent \
       "${DURATION:-6}" "${ACTIVE:-1000}" 8 "${phase#*:}") || status=$?
     printf 'server=%s\tphase=%s\tverified=%s\t%s\n' "$server" "${phase%:*}" "$([ $status = 0 ] && echo yes || echo no)" "$row" >> "$out"
   done

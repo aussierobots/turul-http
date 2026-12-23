@@ -406,6 +406,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "gloo-timers"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4460540da666acdb5722b2a62ac47d18f627fcfc0c728d04dc7226b3f6d40a7"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1089,6 +1101,7 @@ dependencies = [
  "turul-rt-macros",
  "turul-rt-native",
  "turul-rt-tokio",
+ "turul-rt-wasm",
 ]
 
 [[package]]
@@ -1152,6 +1165,16 @@ dependencies = [
  "futures-io",
  "tokio",
  "turul-rt-core",
+]
+
+[[package]]
+name = "turul-rt-wasm"
+version = "0.0.1"
+dependencies = [
+ "gloo-timers",
+ "js-sys",
+ "turul-rt-core",
+ "wstd",
 ]
 
 [[package]]

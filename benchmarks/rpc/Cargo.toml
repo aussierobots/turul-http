@@ -14,7 +14,7 @@ counters = ["turul-rt/counters"]
 
 [dependencies]
 # The harness runs on whichever native scheduler TURUL_RT_NATIVE_CANDIDATE names.
-turul-rt = { workspace = true, features = ["candidates"] }
+turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 turul-rpc = { workspace = true }

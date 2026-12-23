@@ -10,7 +10,7 @@ json="$(mktemp)"
 features=turul-http/hyper,turul-http/conformance,turul-sse/stream
 cargo llvm-cov --no-report -p turul-http -p turul-sse --features "$features" >&2
 # A native scheduler candidate runs its code only when it is selected, so each runs the suites that start a native runtime.
-for candidate in borrowed worker-local borrowed-slots worker-local-slots; do
+for candidate in reference borrowed worker-local borrowed-slots worker-local-slots; do
   TURUL_RT_NATIVE_CANDIDATE="$candidate" cargo llvm-cov --no-report -p turul-http -p turul-sse --features "$features" >&2
 done
 cargo llvm-cov report --json --output-path "$json" >&2

@@ -63,7 +63,7 @@ event-listener = { workspace = true, features = ["loom"] }
 concurrent-queue = { workspace = true, features = ["loom"] }
 
 [target.'cfg(not(loom))'.dev-dependencies]
-turul-rt = { workspace = true, features = ["tokio", "candidates"] }
+turul-rt = { workspace = true, features = ["tokio"] }
 
 [[test]]
 name = "conformance"

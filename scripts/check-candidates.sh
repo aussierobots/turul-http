@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the suites that exercise the native backend once for each of its scheduler candidates, chosen through
-# TURUL_RT_NATIVE_CANDIDATE. A candidate is correct only if every suite passes on it; the default build runs the reference only.
+# TURUL_RT_NATIVE_CANDIDATE. A candidate is correct only if every suite passes on it; a run with the variable unset runs the default.
 # The harness packages run on the native backend unless asked otherwise, each in its own invocation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +16,7 @@ for candidate in $CANDIDATES; do
         sleep 1
     done
     cargo test --release \
-        -p turul-http --features turul-http/hyper,turul-http/conformance,turul-rt/candidates \
+        -p turul-http --features turul-http/hyper,turul-http/conformance \
         -p turul-sse --features turul-sse/stream
     cargo test --release -p turul-http-concurrency
     cargo test --release -p turul-http-soak

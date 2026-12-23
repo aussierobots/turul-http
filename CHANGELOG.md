@@ -6,6 +6,10 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Built against turul-rt `06e82e8`, whose experimental native default is `worker-local-handoff` on `mio-few`; the `candidates` feature is gone. `TURUL_RT_NATIVE_CANDIDATE=reference` selects the earlier default.
+
 ### Fixed
 
 - A client send that was already cancelled or past its deadline could still reach the server over a pooled connection. It now sends nothing.

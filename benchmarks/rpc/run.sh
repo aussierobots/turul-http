@@ -110,7 +110,7 @@ one() { # server transport workload run [rate]
     if [ -z "$rate" ]; then
       row=$(TURUL_BACKEND=tokio "$scratch/tokio" load "$address" "$workload" "$duration" "$active" "$load_workers") || unverified "server=$label run=$run $row"
     else
-      row=$(env -u TURUL_RT_NATIVE_CANDIDATE -u TURUL_RT_NATIVE_DRIVER TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" "$load_workers" "$rate") ||
+      row=$(env -u TURUL_RT_NATIVE_DRIVER TURUL_RT_NATIVE_CANDIDATE=reference TURUL_BACKEND=native "$scratch/native" load "$address" "$workload" "$duration" "$active" "$load_workers" "$rate") ||
         unverified "server=$label run=$run $row"
     fi
     exec 3>&-

@@ -30,7 +30,7 @@ Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and
 
 Targets for Turul Native against Turul Tokio at 1,000 clients: throughput at least 1.00×, CPU a request at most 1.00×, p99 within 5%, no failed request and no leaked handler. A missed target is a FAIL with its figure. These are short runs on one machine over loopback: they compare servers here and are not deployment capacity.
 
-One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native means its default scheduler, `reference`. Medians of five runs unless said; 1,000 clients, 4 server workers, socket meter off.
+One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native in these rows means `reference`, the default when they were measured. turul-rt `06e82e8` changed the experimental default to `worker-local-handoff` on `mio-few`, turns of a millisecond and admission from the shared queue; no row here measures it. Medians of five runs unless said; 1,000 clients, 4 server workers, socket meter off.
 
 | | Experiment | Result |
 | --- | --- | --- |

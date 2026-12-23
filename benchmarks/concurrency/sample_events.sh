@@ -12,7 +12,7 @@ mkdir -p "$out"
 : > "$out/tops.tsv"
 for entry in ${BACKENDS:-native tokio}; do
   backend=${entry%%@*}
-  if [ "$entry" != "$backend" ]; then export TURUL_RT_NATIVE_CANDIDATE=${entry#*@}; backend=$backend-${entry#*@}; else unset TURUL_RT_NATIVE_CANDIDATE; fi
+  if [ "$entry" != "$backend" ]; then export TURUL_RT_NATIVE_CANDIDATE=${entry#*@}; backend=$backend-${entry#*@}; else export TURUL_RT_NATIVE_CANDIDATE=reference; fi
   binary=${entry%%@*}
   rm -f "$out/$backend.stop"; mkfifo "$out/$backend.stop"
   # The server ends when its input has a line or ends, so it reads a pipe this shell holds open.
