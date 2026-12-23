@@ -24,7 +24,7 @@ The maintainer requires, before parking, a WebAssembly runtime with outgoing HTT
 
 ## What was read in `wstd` 0.6.8
 
-Read from its source; none of it has been run here.
+Read from its source before the adapter was built.
 
 - `wstd::http::Body::from_http_body` requires `Send`, and `turul_http::Body` is not `Send` on `wasm32`. Its client and `Responder` therefore cannot carry our bodies without copying them whole.
 - `AsyncInputStream`, `AsyncOutputStream` and `AsyncPollable` are public and wrap `wasip2` streams and pollables on its reactor.
@@ -61,7 +61,7 @@ Proposed:
 
 ## Open
 
-- Trailers from the `wasi:http` adapter, and a client that leaves while a stream is silent, have not been run.
+- Trailers from the `wasi:http` adapter, `SendOptions::cancel` on its client, a body that fails after the head, and a client that leaves while a stream is silent, have not been run.
 - The `fetch` client has not been run in a worker scope, with `SendOptions::cancel` or against a body limit.
 
 ## Confirmation

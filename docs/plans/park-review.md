@@ -2,29 +2,32 @@
 
 Not being parked: a performance phase comes first (HTTP throughput, CPU per request and p99 against plain hyper and Turul Tokio). Parking and the final soaks wait until it is complete.
 
-Status of each item is PASS, FAIL, DEFERRED or UNVERIFIED, with the evidence and the revision it was taken at. Parking is not complete until the maintainer's independent review. The runtime side, and the causes of runtime costs (reactor, wake-ups), are in turul-rt's `docs/plans/park-review.md`.
+Status of each item is PASS, PARTIAL, FAIL, DEFERRED, PENDING or UNVERIFIED, with the evidence and the revision it was taken at. Parking is not complete until the maintainer's independent review. The runtime side, and the causes of runtime costs (reactor, wake-ups), are in turul-rt's `docs/plans/park-review.md`.
+
+The throughput items were measured on `reference`, then the default; the agent-shaped load on `worker-local-handoff` with `mio-few` and turns of 200 tasks. The current default differs from the latter in its turns (a millisecond) and in admission from the shared queue. Those settings have been measured here only under mixed load, 3 runs at turul-rt `0f65aa0` (`mixed-yield.tsv`), not at `06e82e8` or against the targets.
 
 ## Items
 
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
-| ADR-001 and ADR-002 agree with the runtime ADRs | UNVERIFIED | last checked against turul-rt ADR-013 before the ADR-002 amendments and the later runtime changes | `6706ed0` |
-| Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `6f36f09` |
-| Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `6f36f09` |
-| No backend selection in examples or harnesses | PASS | `check-independence.sh` | `6f36f09` |
-| Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `6f36f09` |
-| Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | |
+| ADR-001, ADR-002 and ADR-003 agree with the runtime ADRs | PASS | read against turul-rt `06e82e8` by a separate review pass; what it found stale was corrected. ADR-003's later edits (licence, `check-wasm.sh`) were not re-read | `6d41d6e` |
+| Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `01853fa` |
+| Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `1a0453f` |
+| No backend selection in examples or harnesses | PASS | `check-independence.sh` | `01853fa` |
+| Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `01853fa` |
+| Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | `01853fa` |
+| Browser and WASI adapters | PASS for what is run | `check-wasm.sh`: the `wasi:http` example under `wasmtime`, `fetch` in headless Chrome. Not run: trailers, cancel on either client, a body limit on `fetch`, a worker scope, a client leaving a silent stream, a body failing after the head | `01853fa` |
 | HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
 | Agent-shaped load against tuned tokio, fixed rates | FAIL | better control p99 than stable tokio beside long handlers that compute inline; criteria not met. With computation on separate workers no lead over stable tokio shows (`performance.md`) | turul-rt `381e9e4` |
-| Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol | `1e88f36` |
+| Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol, at `1e88f36` | `1a0453f` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
-| 2-minute soaks | PASS | native and tokio: no error, no leaked handler, memory 1.02× and 1.05×. Not repeated on the current revision | `d689020` |
+| 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.01× and 1.02× | `4cb76d9` |
 | Overload and recovery | PASS for echo load, one server at a time | O1; under computing load see O2 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
-| Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `ff4e4d0` | `b43e777` |
-| CI and pins | PASS at the revision given; the pin and later commits are gated by hosted CI | every gate from clean clones against turul-rt `ff4e4d0` at `b43e777`; hosted CI, Clippy, Safe Rust, Loom and Coverage green | `1e88f36` |
+| Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
+| CI and pins | PENDING | pin turul-rt `06e82e8`; the full local gates ran at `1a0453f` and failed only on the `wstd` licence, fixed since; the later affected gates passed on the tree committed as `01853fa`, `cargo deny` and packaging on a rerun; hosted CI not yet confirmed | `01853fa` |
 
 ## Results
 

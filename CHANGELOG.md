@@ -23,7 +23,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `examples/wasi-http-server`, and `scripts/check-wasm.sh`, which runs it under `wasmtime` and the `fetch` client in a headless browser.
 - `turul_http::fetch` (feature `fetch`, `wasm32-unknown-unknown`): `FetchClient` sends requests from a browser page or worker, reading the response as it arrives (ADR-003).
 
-- `turul_http::wasi` (feature `wasi`, WASI preview 2): `serve` drives a `Handler` for one `wasi:http` request and `WasiClient` sends requests through the host, both streaming bodies. It needs a runtime that drives `wstd`'s reactor, and has no check in this repository that runs it yet (ADR-003).
+- `turul_http::wasi` (feature `wasi`, WASI preview 2): `serve` drives a `Handler` for one `wasi:http` request and `WasiClient` sends requests through the host, both streaming bodies. It needs a runtime that drives `wstd`'s reactor (ADR-003).
 
 - `turul_http::prelude`, the same under every feature set, and `TcpConnector`, plain TCP over any of turul-rt's `Connect`.
 - `scripts/check-changed.sh`, the checks for what a change touches. `scripts/check-pinned.sh` does not gate the same sources, turul-rt commit and compiler twice, and each gate prints its seconds.
