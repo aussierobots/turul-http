@@ -422,6 +422,7 @@ def agent(name, loads, scratch):
         row.update({f"{label}_p50_us": got["p50_us"], f"{label}_p99_us": got["p99_us"],
                     f"{label}_failures": got["failures"]})
     row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
+               cancel_errors=cancelled.get("failure_classes", "-"),
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
     row.update(stranded=live, leaked=entered - released)
