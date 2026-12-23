@@ -90,6 +90,10 @@ A document changes in the same commit as what it describes, not in a later tidy-
 
 One document owns each subject and the others link to it. A finished or superseded document is deleted, not marked. Before parking, every document is read against the code.
 
+## Running tests
+
+Use a haiku agent to run tests, gates and scripted runs where it can do the job. It runs what it is given, edits and commits nothing, and reports each exit code with the failing output verbatim. What a failure means, and any figure that lands in git, is checked by the session that asked. A measured run still needs the machine to itself: no agent builds or tests during one.
+
 ## ADRs
 
 `docs/adr/ADR-nnn-short-title.md`, MADR structure, indexed in `docs/adr/README.md`. Accepted ADRs are not rewritten; a new ADR supersedes them. A contract change updates the ADR's revision log in the same change. Reference another repository's ADR with its name, as in "RT ADR-009", "A2A ADR-029" or "MCP ADR-041".
