@@ -1070,6 +1070,8 @@ dependencies = [
  "async-io",
  "atomic-waker",
  "futures-io",
+ "loom",
+ "mio",
  "turul-rt-core",
  "turul-rt-executor",
 ]
