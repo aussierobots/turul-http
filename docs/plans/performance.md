@@ -119,6 +119,27 @@ The named future is the whole of the native growth: 16 KB more code, which page 
 - **Throughput is flat from two workers up**, at about 190,000 a second. In a single-run screen, 4, 8 or 12 load generator threads did not raise it, up to 12 server workers. The limit is the loopback path (next section).
 - At 75,000 a second a shared runtime runs most requests on another thread than the one before, tokio and native alike (`scaling-meter.tsv`, `connection_moves`); independent servers move none.
 
+### Four one-worker servers against one of four, paired (`shapes.tsv`)
+
+The 75,000 a second column above suggested native gained more than tokio from running as four one-worker processes. This run compares them with four load processes for every shape, 10 paired runs, unpatched `async-io`, and tokio default, tuned and unstable; `mio-few` ran turns of 200 tasks. Rule, written before the run: the lead stands only if native 4 × 1 costs at most 0.95 of the best tokio shape in CPU a request, the 95% interval below 1, at p99 at most 1.05×. **It is closed**, for want of evidence: parity is not shown either.
+
+**It is not a repeat of the earlier figure.** The offered load was driven by the tokio binary, where the study above used the native one for its finer timers. Median p50 is 0.7 to 1.1 ms here against 60 to 70 µs there, probably arrivals released in bursts by a 1 ms timer (not isolated by a run). The earlier native to tokio ratio of 0.80 was therefore not reproduced under a different load and without edge-read, and at 75,000 these intervals do not exclude it.
+
+Median CPU a request, µs, 4 × 1 / 1 × 4:
+
+| Server | 75,000 a second | 100,000 a second |
+|---|---|---|
+| native, `mio-few` | 10.1 / 17.5 | 10.2 / 17.7 |
+| native, `reactor-home` on `async-io` | 9.8 / 19.8 | 10.2 / 17.9 |
+| tokio default | 9.9 / 20.4 | 10.6 / 16.5 |
+| tokio tuned, stable | 10.9 / 21.7 | 9.3 / 18.8 |
+| tokio tuned, unstable | 11.1 / 20.6 | 10.6 / 16.7 |
+
+- **Against the best tokio shape** (4 × 1 at both rates) native 4 × 1 was 1.05 [0.80, 1.38] and 0.97 [0.76, 1.24] at 75,000, and 1.14 [0.92, 1.41] and 1.16 [0.93, 1.46] at 100,000 (`mio-few`, `reactor-home`).
+- **p99 decides nothing**: the same ratios were 0.93 to 1.10, with intervals from 0.46 to 2.59. It is the worst of the four loads', not a pooled percentile.
+- **Under this load one server of four workers cost 1.6 to 2.1 times the CPU a request of four servers of one** (ratio of medians), on every backend. The study above found no such gap for tokio, and the difference is unexplained.
+- **The runs spread widely** (up to 8.9 to 23.5 µs within one series), and server CPU a request moved with the load process's, so the machine accounts for some of it. The order of cells was rotated, not shuffled, so each followed the same neighbour. No failure, and at least 0.998 of the offered rate in every run.
+
 ## What caps throughput (`ceiling.tsv`, `ceiling-loopback.tsv`, `benchmarks/rpc/ceiling.py`)
 
 Four server workers, medians of 3 runs, turul-rt `e8610b8` (mio-few). `kernel` is `kernel_task`, in percent of one core; `idle` is the whole machine's.

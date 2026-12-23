@@ -2,14 +2,18 @@
 """Server scaling: each server with 1 to 4 workers, and as several single-worker processes sharing the load, at a
 constant number of connections and a constant offered load. macOS only (`ps -M`, `/usr/bin/time -l`).
 
-Usage: scaling.py OUT.tsv TOKIO_BINARY NAME=NATIVE_BINARY...
+Usage: scaling.py OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
-The tokio binary is also the load for saturated runs and the first native binary for offered ones, as in run.sh. A
-native server is worker-local-handoff, with the reactor-home driver unless its NAME=BINARY:DRIVER says otherwise. METER=1 counts socket calls and connection moves,
-and its rows are not for comparing CPU. RUNS (3), DURATION (5), ACTIVE (1000), CONFIGS, LOADS ("0 75000").
+A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
+(reactor-home). Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server. LOAD_BINARY is this
+package built for tokio: it drives every load, so a load is the same for every server. At an offered rate tokio's timer
+probably releases arrivals in bursts, and latency is then mostly the load's. METER=1 counts socket calls and
+connection moves, and its rows are not for comparing CPU. RUNS (3), DURATION (5), ACTIVE (1000), CONFIGS, LOADS
+("0 75000"), LOAD_PROCESSES (one for each server process).
 
 A config "NxW" is N server processes of W workers, sharing connections and load. LOAD_THREADS (8) is divided among
-the load processes, one a server; load_cores is the CPU they used, to show when the load is the limit.
+the load processes; load_cores is the CPU they used, to show when the load is the limit. rate_ratio is the requests
+finished for each one offered.
 
 Per-thread CPU is what each thread used between two samples inside the measured window, as system+user seconds, the
 busiest first. per_worker counts the requests each serving thread answered over the server's life.
@@ -21,11 +25,16 @@ import sys
 import tempfile
 import time
 
-out, tokio, *natives = sys.argv[1:]
-natives = dict(n.split("=", 1) for n in natives)
-# NAME=BINARY:DRIVER names a native driver other than reactor-home.
-drivers = {name: path.partition(":")[2] or "reactor-home" for name, path in natives.items()}
-natives = {name: path.partition(":")[0] for name, path in natives.items()}
+out, load_binary, *named = sys.argv[1:]
+servers = {}
+for item in named:
+    name, _, path = item.partition("=")
+    path, *settings = path.split(",")
+    path, _, driver = path.partition(":")
+    backend = "tokio" if name.startswith("tokio") else "native"
+    chosen = {} if backend == "tokio" else {"CANDIDATE": "worker-local-handoff", "DRIVER": driver or "reactor-home"}
+    chosen.update(setting.split("=", 1) for setting in settings)
+    servers[name] = (path, backend, {f"TURUL_RT_{backend.upper()}_{k}": v for k, v in chosen.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
 DURATION = int(os.environ.get("DURATION", "5"))
 ACTIVE = int(os.environ.get("ACTIVE", "1000"))
@@ -34,18 +43,14 @@ LOADS = [int(x) for x in os.environ.get("LOADS", "0 75000").split()]
 CONNECT_MS = 2000
 LOAD_THREADS = int(os.environ.get("LOAD_THREADS", "8"))
 METER = bool(os.environ.get("METER"))
+LOAD_PROCESSES = int(os.environ.get("LOAD_PROCESSES", "0"))
 
 
-def environment(server):
+def environment(backend, settings):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("TURUL_", "METER"))}
-    env["TURUL_RPC_CONNECT_MS"] = str(CONNECT_MS)
+    env.update(TURUL_RPC_CONNECT_MS=str(CONNECT_MS), TURUL_BACKEND=backend, **settings)
     if METER:
         env["TURUL_RPC_METER_SOCKETS"] = "1"
-    if server == "tokio":
-        env["TURUL_BACKEND"] = "tokio"
-    else:
-        env.update(TURUL_BACKEND="native", TURUL_RT_NATIVE_CANDIDATE="worker-local-handoff",
-                   TURUL_RT_NATIVE_DRIVER=drivers.get(server, "reactor-home"))
     return env
 
 
@@ -83,39 +88,39 @@ def counted(text, what):
 
 def one(server, config, rate, run, scratch):
     count, workers = map(int, config.split("x")) if "x" in config else (1, int(config))
-    binary = tokio if server == "tokio" else natives[server]
+    binary, backend, settings = servers[server]
     drain()
-    servers = []
+    started = []
     for i in range(count):
         report = os.path.join(scratch, f"time{i}")
         process = subprocess.Popen(["/usr/bin/time", "-l", "-o", report, binary, "serve", str(workers)],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=environment(server))
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=environment(backend, settings))
         address = process.stdout.readline().split()[1]
         pid = int(subprocess.run(["pgrep", "-P", str(process.pid)], capture_output=True, text=True).stdout.split()[0])
-        servers.append((process, address, pid, report))
-    driver = "tokio" if rate == 0 else next(iter(natives))
-    load_env = environment(driver)
+        started.append((process, address, pid, report))
+    load_env = environment("tokio", {})
     load_env.pop("TURUL_RPC_METER_SOCKETS", None)
-    load_env.pop("TURUL_RT_NATIVE_DRIVER", None)
-    if rate:
-        load_env.pop("TURUL_RT_NATIVE_CANDIDATE", None)
-    load_binary = tokio if rate == 0 else natives[driver]
+    processes = LOAD_PROCESSES or count
+    if processes % count:
+        sys.exit(f"{processes} load processes cannot be shared among {count} servers")
     loads = []
-    for _, address, _, _ in servers:
-        command = [load_binary, "load", address, "concurrent", str(DURATION), str(ACTIVE // count), str(max(1, LOAD_THREADS // count))]
+    for index in range(processes):
+        address = started[index % count][1]
+        command = [load_binary, "load", address, "concurrent", str(DURATION), str(ACTIVE // processes),
+                   str(max(1, LOAD_THREADS // processes))]
         if rate:
-            command.append(str(rate // count))
+            command.append(str(rate // processes))
         loads.append(subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=load_env))
     time.sleep(CONNECT_MS / 1000 + 1.5)
-    before = [threads(pid) for _, _, pid, _ in servers]
+    before = [threads(pid) for _, _, pid, _ in started]
     loading = [threads(load.pid) for load in loads]
     time.sleep(DURATION - 2)
-    after = [threads(pid) for _, _, pid, _ in servers]
+    after = [threads(pid) for _, _, pid, _ in started]
     load_cores = sum(sum(a) - sum(b) for was, load in zip(loading, loads) for b, a in zip(was, threads(load.pid))) / (
         DURATION - 2)
     rows = [fields(load.communicate(timeout=120)[0].strip().splitlines()[-1]) for load in loads]
     stopped, reports = [], []
-    for process, _, _, report in servers:
+    for process, _, _, report in started:
         said, _ = process.communicate("\n", timeout=60)
         stopped.append(fields(said.strip().splitlines()[-1]))
         with open(report, encoding="utf-8") as text:
@@ -130,10 +135,14 @@ def one(server, config, rate, run, scratch):
         "server": server, "config": config, "offered_per_s": rate, "run": run, "meter": int(METER),
         "per_s": round(sum(number("per_s"))),
         "cpu_us_per_op": round(cpu / operations * 1e6, 3),
-        "cores": round(sum(c / w for c, w in zip(number("window_cpu_s"), number("window_s"))), 3),
+        # Each load reads its whole server, so a server shared by several loads is counted that many times.
+        "cores": round(sum(c / w for c, w in zip(number("window_cpu_s"), number("window_s"))) / (processes // count), 3),
+        "rate_ratio": round(sum(number("per_s")) / rate, 4) if rate else "-",
         "p50_us": round(max(number("p50_us"))),
         "p99_us": round(max(number("p99_us"))),
         "failures": int(sum(number("failures"))),
+        "errors": ",".join(sorted({row.get("failure_classes", "-") for row in rows} - {"-", ""})) or "-",
+        "load_processes": processes,
         "load_threads": LOAD_THREADS,
         "load_cores": round(load_cores, 2),
     }
@@ -155,7 +164,6 @@ def one(server, config, rate, run, scratch):
 
 
 with tempfile.TemporaryDirectory() as scratch, open(out, "w", encoding="utf-8") as rows:
-    servers = ["tokio", *natives]
     order = [(s, c, r) for r in LOADS for c in CONFIGS for s in servers]
     for run in range(1, RUNS + 1):
         for server, config, rate in order:
