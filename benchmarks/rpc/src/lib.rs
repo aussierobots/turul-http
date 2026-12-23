@@ -516,7 +516,12 @@ pub async fn start(
     count_sockets: bool,
     timeouts: bool,
 ) -> std::io::Result<(Server, Arc<Meter>)> {
-    let listener = net.bind(([127, 0, 0, 1], 0).into()).await?;
+    // Loopback unless a study runs the load on another machine.
+    let ip = std::env::var("TURUL_RPC_BIND")
+        .ok()
+        .and_then(|ip| ip.parse().ok())
+        .unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
+    let listener = net.bind((ip, 0).into()).await?;
     let service = Service::new(coalesce);
     let meter = Arc::clone(&service.counters.meter);
     let listener = Listening {

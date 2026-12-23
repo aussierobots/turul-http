@@ -14,7 +14,11 @@ import sys
 # Two-sided 95% points of the t distribution, by degrees of freedom.
 T95 = [12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.20, 2.18, 2.16, 2.14, 2.13, 2.12, 2.11, 2.10,
        2.09, 2.09]
-COLUMNS = [("per_s", "per_s"), ("cpu_us_per_op", "cpu_us"), ("p99_us", "p99_us"), ("service_p99_us", "svc_p99"), ("kinstr_per_op", "kinstr")]
+COLUMNS = [("per_s", "per_s"), ("cpu_us_per_op", "cpu_us"), ("p99_us", "p99_us"), ("service_p99_us", "svc_p99"), ("kinstr_per_op", "kinstr"),
+           ("p50_us", "p50_us"), ("p999_us", "p999_us"), ("short_during_p50_us", "short_p50"),
+           ("short_during_p99_us", "short_p99"), ("short_during_p999_us", "short_p999"),
+           ("control_p99_us", "control_p99"), ("tick_delivery_p99_us", "tick_p99"), ("release_p99_us", "release_p99"),
+           ("server_cores", "cores")]
 
 
 def instructions_per_operation(row):

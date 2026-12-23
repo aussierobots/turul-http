@@ -136,9 +136,32 @@ Four server workers, medians of 3 runs, turul-rt `e8610b8` (mio-few). `kernel` i
 
 - **The ceiling is the macOS loopback path, not a server.** Loopback datagrams with no HTTP in them more than halved throughput and left more of the machine idle; the same number of processes that only compute cost 2–5%. Independent servers do not add up. That the path is a single kernel thread is inferred from `kernel_task` holding at one core; per-thread figures need root and were not taken.
 - **Saturated requests a second on one machine cannot rank servers**, here or for a socket echo, and no server's capacity was measured. That needs the load on a second machine.
-- At a fixed offered rate (`oha`, 1,000 connections), server CPU a request in µs, tokio and mio-few: 22.9 and 26.6 at 50,000 a second, 20.2 and 20.1 at 100,000, 21.1 and 20.2 at 150,000; p99 1.4 and 1.4 ms, 2.3 and 2.1, 10.3 and 2.9. At 200,000 offered neither kept up.
+- At a fixed offered rate (`oha`, 1,000 connections; 3 runs, CPU sampled over a window not aligned with the count, superseded at low rates by the section below), server CPU a request in µs, tokio and mio-few: 22.9 and 26.6 at 50,000 a second, 20.2 and 20.1 at 100,000, 21.1 and 20.2 at 150,000; p99 1.4 and 1.4 ms, 2.3 and 2.1, 10.3 and 2.9. At 200,000 offered neither kept up.
 - At 1,000 connections saturated, mio-few's p99 was twice tokio's with this repository's load (12.2 and 6.4 ms) and level with `oha` (6.4 and 6.2).
 - **Keep-alive off was not measurable here**: both reached about 30,000 connections a second in a first four-second burst, then the machine ran out of local ports (`EADDRNOTAVAIL`). The `pairs` rows of `ceiling.tsv` ran after it and carry its failures; quote `ceiling-loopback.tsv` for pairs.
+
+## Low fixed rates (`fixed-low.tsv`)
+
+10 runs each, 1,000 connections, turul-rt `e8610b8`, CPU time and requests served read from the server over one window. mio-few to tokio, paired by run, with 95% intervals:
+
+| Offered | CPU a request | p50 | p99 |
+|---|---|---|---|
+| 50,000/s | 0.938 [0.894, 0.985] | 0.964 [0.937, 0.992] | 1.009 [0.764, 1.333] |
+| 75,000/s | 0.944 [0.888, 1.004] | 1.000 [0.977, 1.024] | 1.066 [0.828, 1.372] |
+
+The 16% native CPU disadvantage at 50,000 a second (26.6 against 22.9 µs) did not reproduce: it came from 3 unpaired runs whose CPU and request windows differed. CPU a request at these rates also moves with the machine's state (tokio at 50,000: 17 µs in one session, 28 in another, cause not established), so only ratios of runs taken side by side mean anything.
+
+## Two machines
+
+Maximum server capacity is **unverified**: nothing on one machine can measure it. `ceiling.py fixed` runs the server on a second machine when `REMOTE` is a command prefix that reaches it and `BIND` is its address there; the load and the rows stay on the first. Build the server binaries on the second machine at the same revisions, then:
+
+```bash
+REMOTE="ssh USER@HOST" BIND=ADDRESS RATES="0 50000 150000" RUNS=10 \
+  benchmarks/rpc/ceiling.py fixed two.tsv x tokio=/path/there/tokio mio-few=/path/there/native:mio-few
+benchmarks/rpc/summary.py --base tokio two.tsv
+```
+
+CPU a request and requests a second come from the server's own counts, so they hold across machines. The server listens on the network while a run lasts: use a private one. Not yet run across two machines; only the command path has been exercised, on one.
 
 ## Where it stands
 
