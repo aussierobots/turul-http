@@ -12,7 +12,7 @@
 
 ## Ownership and rules
 
-This repository owns the transport foundation: how HTTP messages and streams are exchanged, in `turul-http` and `turul-sse`. `turul-rt` owns how futures run in one process, including the socket types of each backend. Protocol flows belong to the frameworks. HTTP stays independent of any backend: without a backend feature it names neither tokio nor a backend crate. SSE stays independent of any runtime: without `stream` it names neither `turul-rt` nor tokio. No crate of `turul-rt` depends on a crate here.
+This repository owns the transport foundation: how HTTP messages and streams are exchanged, in `turul-http` and `turul-sse`. `turul-rt` owns how futures run in one process, including the socket types of each backend. Protocol flows belong to the frameworks. HTTP stays independent of any backend: `turul-http` has no backend feature and names no backend crate, and tokio reaches it only through hyper. SSE stays independent of any runtime: without `stream` it names neither `turul-rt` nor tokio. No crate of `turul-rt` depends on a crate here.
 
 `turul-http` defines messages and streams, not sockets. Both frameworks implement one server contract and use one client contract; each host supplies an adapter.
 
@@ -39,11 +39,11 @@ Rules, numbered as "HTTP rule n" below:
 
 turul-rt ADR-001 gives the shape of the transport: `Handler`, `HttpClient` and an http-body-1-compatible `Body` in `turul-http`; the SSE encoder and decoder in `turul-sse`; a native adapter on hyper 1 "on `turul-rt` I/O"; limits enforced in `turul-http`; bounded SSE send buffers with a disconnect-after-grace rule; a `RequestContext` whose scope closes when the client disconnects. It leaves open what the I/O seam is, what each type carries, how disconnect, deadline and shutdown reach a handler, and how a backend proves itself on HTTP.
 
-Both frameworks call tokio directly for serving today and expose its types. The transport has to run on the tokio backend now, on the native backend next, and on hosts with no sockets (Lambda, Workers, wasi:http) through other adapters later. Facts that bound the design (from `docs/plans/adr-001-evidence.md` and the crate sources at the locked versions):
+Both frameworks call tokio directly for serving today and expose its types. The transport has to run on the tokio and native backends, and on hosts with no sockets through other adapters: `wasi:http` and the browser's `fetch` (ADR-003), and later Lambda and Workers. Facts that bound the design (from `docs/plans/adr-001-evidence.md` and the crate sources at the locked versions):
 
 - hyper 1 with `http1`, `server` and `client` resolves tokio with the `sync` feature only (checked with `cargo tree -e normal -f '{p} [{f}]' -i tokio` on a scratch crate at hyper 1.13.1); its I/O (`hyper::rt::{Read, Write}`), executor (`hyper::rt::Executor`) and timer (`hyper::rt::{Timer, Sleep}`) are traits that an outside crate implements.
 - Three things in the same family do not stay within that rule. hyper's `http2` feature pulls `h2`, which enables tokio's `io-util` and `bytes` features and `tokio-util` (codec, io). `hyper-util`'s `server-graceful`, `client-legacy` and `client-pool` features are written `tokio/sync`, which Cargo also reads as turning on `hyper-util`'s own `tokio` feature, so tokio resolves with `rt`, `time` and `net`. `hyper-util`'s `server-auto` includes `http2`. turul-rt ADR-001's criterion 2 ("`sync` only") and its wrapper list (`hyper`, not `h2`, `hyper-util` or `tokio-util`) therefore hold for hyper's HTTP/1 API and not for these.
-- `futures-rustls`, which turul-rt ADR-001 names for TLS, and `async-io`'s `Async<T>`, which the native backend will use for sockets, both speak `futures_io::{AsyncRead, AsyncWrite}`.
+- `futures-rustls`, which turul-rt ADR-001 names for TLS, and the native backend's sockets (on its own `mio` reactor by default, on `async-io`'s `Async<T>` under some drivers) both speak `futures_io::{AsyncRead, AsyncWrite}`.
 
 ## Decision drivers
 

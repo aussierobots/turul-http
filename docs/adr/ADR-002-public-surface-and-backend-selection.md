@@ -190,3 +190,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-23 | Accepted by the maintainer. |
 | 2026-12-23 | Amended, approved by the maintainer: the dependency on the still Proposed turul-rt ADR-013 is recorded; D3's shutdown promise is narrowed to binding, connecting, accepting, reading and writing; D1 no longer lists `Listener` and `Connector` in the prelude. |
 | 2026-12-24 | Noted, no decision changed: ADR-003 adds the public modules `wasi` and `fetch` to D1's surface. On wasm32 the facade's only and default backend is `wasm`, with no feature to ask for (turul-rt ADR-014), so what is said here about native and its features is about other targets. |
+| 2026-12-24 | Noted, no decision changed: of the facade's sockets, only the tokio backend runs a bind or connect as a task of its runtime; native makes the socket in place. |
