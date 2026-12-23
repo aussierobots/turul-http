@@ -4,7 +4,8 @@
 Usage: ceiling.py ceiling|fixed|mixed|agent OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
 A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
-(reactor-home). Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server: `CANDIDATE=reference`,
+(reactor-home). Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server (a KEY starting TURUL_ is
+set as written, as TURUL_RPC_COMPUTE_WORKERS): `CANDIDATE=reference`,
 `TURN=adaptive:1000`, `EVENT_INTERVAL=7` (which needs a tokio binary built with turul-rt-tokio's `tuning`).
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
 load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (6), CASES (a
@@ -58,7 +59,8 @@ for item in named:
     backend = "tokio" if name.startswith("tokio") else "native"
     chosen = {} if backend == "tokio" else {"CANDIDATE": "worker-local-handoff", "DRIVER": driver or "reactor-home"}
     chosen.update(setting.split("=", 1) for setting in settings)
-    servers[name] = (path, backend, {f"TURUL_RT_{backend.upper()}_{k}": v for k, v in chosen.items()})
+    servers[name] = (path, backend, {k if k.startswith("TURUL_") else f"TURUL_RT_{backend.upper()}_{k}": v
+                                     for k, v in chosen.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
 DURATION = int(os.environ.get("DURATION", "6"))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]

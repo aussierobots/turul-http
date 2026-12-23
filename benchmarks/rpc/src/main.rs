@@ -28,12 +28,18 @@ const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECOND
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let runtime = Runtime::builder().worker_threads(workers).build()?;
     let net = runtime.net();
+    // A second runtime like the first, for computation, when its number of workers is given.
+    let compute = match std::env::var("TURUL_RPC_COMPUTE_WORKERS") {
+        Ok(count) => Some(Runtime::builder().worker_threads(count.parse()?).build()?),
+        Err(_) => None,
+    };
     runtime.block_on(async {
         let (server, meter) = start(
             &net,
             coalesce,
             std::env::var_os("TURUL_RPC_METER_SOCKETS").is_some(),
             std::env::var_os("TURUL_RPC_NO_TIMEOUTS").is_none(),
+            compute.as_ref().map(Runtime::handle),
         )
         .await?;
         println!("listening {}", server.local_addr());

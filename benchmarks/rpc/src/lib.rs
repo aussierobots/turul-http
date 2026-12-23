@@ -42,7 +42,7 @@ use turul_rpc::{
     SessionContext, StreamingJsonRpcDispatcher, StreamingJsonRpcHandler,
 };
 use turul_rt::net::{Connect, Net};
-use turul_rt::{Instant, RuntimeHandle};
+use turul_rt::{Instant, JoinHandle, RuntimeHandle};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 pub mod meter;
@@ -226,7 +226,35 @@ async fn yield_now() {
     .await;
 }
 
-struct Methods(Arc<Counters>);
+/// A task that stops when its awaiter is dropped, so work sent to other workers ends with its request.
+struct Aborting<T>(JoinHandle<T>);
+
+impl<T> Drop for Aborting<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Runs `work` where the handler is, or on the workers of `compute` when there are some.
+async fn computed<F>(compute: Option<&RuntimeHandle>, work: F) -> F::Output
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    match compute {
+        None => work.await,
+        Some(handle) => {
+            let mut task = Aborting(handle.spawn(work));
+            (&mut task.0).await.expect("a computing task finishes")
+        }
+    }
+}
+
+struct Methods {
+    counters: Arc<Counters>,
+    /// Where known computation runs, when it is kept off the workers that serve.
+    compute: Option<RuntimeHandle>,
+}
 
 #[async_trait]
 impl JsonRpcHandler for Methods {
@@ -243,15 +271,14 @@ impl JsonRpcHandler for Methods {
             "work" => {
                 let params = serde_json::to_value(params).expect("parameters serialise");
                 let number = |name| params[name].as_u64().unwrap_or(0);
-                Ok(json!(
-                    compute_in_slices(number("rounds"), number("slice")).await
-                ))
+                let work = compute_in_slices(number("rounds"), number("slice"));
+                Ok(json!(computed(self.compute.as_ref(), work).await))
             }
             "wait" => {
                 let key = serde_json::to_value(params).expect("parameters serialise")["op"]
                     .as_i64()
                     .unwrap_or(0);
-                let _waiting = Waiting::new(&self.0, key);
+                let _waiting = Waiting::new(&self.counters, key);
                 Ok(pending().await)
             }
             other => Err(RpcError(other.to_owned())),
@@ -265,7 +292,7 @@ impl JsonRpcHandler for Methods {
         _session: Option<SessionContext>,
     ) -> Result<(), RpcError> {
         black_box(params);
-        self.0.notified.fetch_add(1, Ordering::SeqCst);
+        self.counters.notified.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -344,13 +371,19 @@ impl StreamingJsonRpcHandler for Streamer {
     }
 }
 
-fn dispatcher(counters: &Arc<Counters>) -> JsonRpcDispatcher<RpcError> {
+fn dispatcher(
+    counters: &Arc<Counters>,
+    compute: Option<RuntimeHandle>,
+) -> JsonRpcDispatcher<RpcError> {
     let mut methods = JsonRpcDispatcher::new();
     methods.register_methods(
         ["echo", "work", "wait", "notify"]
             .map(str::to_owned)
             .to_vec(),
-        Methods(Arc::clone(counters)),
+        Methods {
+            counters: Arc::clone(counters),
+            compute,
+        },
     );
     methods
 }
@@ -375,14 +408,14 @@ struct Service {
 }
 
 impl Service {
-    fn new(coalesce: Option<usize>) -> Arc<Self> {
+    fn new(coalesce: Option<usize>, compute: Option<RuntimeHandle>) -> Arc<Self> {
         let counters = Arc::<Counters>::default();
         let mut streams = StreamingJsonRpcDispatcher::new();
         for method in ["stream", "stall"] {
             streams.register_streaming_method(method.to_owned(), Streamer(Arc::clone(&counters)));
         }
         Arc::new(Self {
-            methods: dispatcher(&counters),
+            methods: dispatcher(&counters, compute),
             streams,
             counters,
             coalesce,
@@ -420,7 +453,7 @@ pub struct Control(Arc<Service>);
 
 impl Default for Control {
     fn default() -> Self {
-        Self(Service::new(None))
+        Self(Service::new(None, None))
     }
 }
 
@@ -550,6 +583,7 @@ pub async fn start(
     coalesce: Option<usize>,
     count_sockets: bool,
     timeouts: bool,
+    compute: Option<RuntimeHandle>,
 ) -> std::io::Result<(Server, Arc<Meter>)> {
     // Loopback unless a study runs the load on another machine.
     let ip = std::env::var("TURUL_RPC_BIND")
@@ -557,7 +591,7 @@ pub async fn start(
         .and_then(|ip| ip.parse().ok())
         .unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
     let listener = net.bind((ip, 0).into()).await?;
-    let service = Service::new(coalesce);
+    let service = Service::new(coalesce, compute);
     let meter = Arc::clone(&service.counters.meter);
     let listener = Listening {
         inner: listener,
@@ -719,7 +753,7 @@ fn frame(id: i64, number: u32) -> Value {
 
 /// An exchange over `/rpc`. What the dispatcher answers `body` with must be `expected`.
 async fn exchange(body: String, ids: usize, expected: Option<Value>) -> Exchange {
-    let reply = dispatcher(&Arc::default()).handle_batch(&body).await;
+    let reply = dispatcher(&Arc::default(), None).handle_batch(&body).await;
     let message = reply
         .as_deref()
         .map(|reply| serde_json::from_str::<Value>(reply).expect("a reply is JSON"));
@@ -1477,7 +1511,7 @@ pub async fn drive(
     let script = Arc::new(script(workload).await);
     let way = match target {
         Target::Http(addr) => Way::Http(addr),
-        Target::Direct => Way::Direct(Service::new(None)),
+        Target::Direct => Way::Direct(Service::new(None, None)),
     };
     let before = stats_of(&runtime, &net, &way).await.map(|(stats, _)| stats);
     // A moment ahead, so that every client is waiting when the first arrival is due.
@@ -1603,6 +1637,39 @@ pub fn percentile(sorted: &[u64], fraction: f64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn computation_sent_elsewhere_stops_with_its_request() {
+        let serving = Runtime::builder()
+            .worker_threads(1)
+            .build()
+            .expect("a runtime");
+        let other = Runtime::builder()
+            .worker_threads(1)
+            .build()
+            .expect("a runtime");
+        let (compute, timer) = (other.handle(), serving.handle());
+        serving.block_on(async {
+            let held = Arc::new(());
+            let kept = Arc::clone(&held);
+            let work = async move {
+                let _kept = kept;
+                pending::<()>().await;
+            };
+            let mut waiting = Box::pin(computed(Some(&compute), work));
+            poll_fn(|cx| {
+                assert!(waiting.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+            drop(waiting);
+            let limit = timer.now() + Duration::from_secs(5);
+            while Arc::strong_count(&held) > 1 {
+                assert!(timer.now() < limit, "the computation is still there");
+                yield_now().await;
+            }
+        });
+    }
     use std::pin::pin;
     use std::task::Waker;
     use turul_rt::Runtime;
