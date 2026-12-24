@@ -69,6 +69,9 @@ concurrent-queue = { workspace = true, features = ["loom"] }
 
 [target.'cfg(not(loom))'.dev-dependencies]
 turul-rt = { workspace = true, features = ["tokio"] }
+
+# Native only: the crypto provider is C, which is not built for WebAssembly.
+[target.'cfg(all(not(loom), not(target_arch = "wasm32")))'.dev-dependencies]
 rcgen = { workspace = true }
 futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 

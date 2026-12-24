@@ -20,7 +20,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
-| TLS on the native server and client, with client certificates | PASS on macOS and hosted Linux CI, pending the latter at this change | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | this change |
+| TLS on the native server and client, with client certificates | PASS on macOS; hosted Linux CI PENDING | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | this change |
 | Full gates on Linux | PENDING | to be run on a Linux box at the final revision; hosted CI is Linux x86_64 | |
 | ADR-001, ADR-002 and ADR-003 agree with the runtime ADRs | PASS | read against turul-rt `06e82e8` by a separate review pass; what it found stale was corrected. ADR-003's later edits (licence, `check-wasm.sh`) were not re-read | `6d41d6e` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `01853fa` |

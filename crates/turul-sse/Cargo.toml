@@ -26,12 +26,15 @@ turul-rt-core = { workspace = true, optional = true }
 [dev-dependencies]
 proptest = { workspace = true }
 turul-http = { workspace = true, features = ["hyper", "conformance", "tls"] }
-rcgen = { workspace = true }
-futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 turul-rt = { workspace = true, features = ["tokio"] }
 bytes = { workspace = true }
 futures-io = { workspace = true }
 http-body = { workspace = true }
+
+# Native only: the crypto provider is C, which is not built for WebAssembly.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+rcgen = { workspace = true }
+futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 
 [[test]]
 name = "stream"
