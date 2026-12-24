@@ -20,7 +20,7 @@ The maintainer's decision of 2026-12-25; turul-rt's ADR amendments for it (RT AD
 
 Both are measured with server threads pinned one to a core and unpinned, and the A2A load includes streams held open for the whole run. Each is judged separately. Neither runtime pins its threads, so only an unpinned pass qualifies a profile to be recommended.
 
-No result below was judged by these criteria. The Linux echo figures are of `worker-local` with `TURN=tasks:200` and the agent-shaped ones of the native default.
+The default and profile rows below are judged by these criteria; the echo and agent-shaped rows were judged before them.
 
 Saturation throughput is not a criterion: the loopback path limits it on one machine, so maximum server capacity is unverified ([`performance.md`](performance.md), Two machines).
 
@@ -39,6 +39,9 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Browser and WASI adapters | PASS for what is run | `check-wasm.sh`, 16 checks under `wasmtime` and 7 in headless Chrome, with trailers and cancellation; the abort checks fail when `fetch` does not abort. Not run: a body limit on `fetch`, a worker scope, a body failing after the head, a long streamed body sent or read by `WasiClient` | this change |
 | Echo at fixed rates against tuned tokio | FAIL | 3 runs, against `event_interval` 7: at 50,000/s CPU 1.08× and p99 1.07× (both intervals include 1); at 100,000/s CPU 0.96× (includes 1) and p99 0.76× (below 1). Linux, 10 runs, `worker-local` with `TURN=tasks:200` against stable tokio: CPU 1.02× at 50,000 to 150,000/s; p50 1.04× to 1.20× and p99 1.02× to 1.07×, no rate inside both limits | turul-rt `06e82e8`; Linux `7a86038` |
 | Agent-shaped load against tuned tokio | FAIL | `mcp-long` at 50,000/s, 10 runs: short-request p99 under half of `event_interval` 7's at 0.96× CPU, but the chosen metric is 0.73× [0.45, 1.19] and unstable tokio is ahead on the short requests and CPU. `a2a`, 10 runs at turul-rt `7a86038`: CPU level at both rates; at 100,000/s poll p99 1.10× [1.01, 1.18], control 1.02× [0.88, 1.19], but control p50 is 3.16× [2.88, 3.46], all against `event_interval` 7. 4 workers cannot sustain `mcp-long` at 100,000/s. Linux, 10 runs, the native default against stable tokio: on `mcp-long` at 50,000/s every p50 and p99 at or under 0.99× and control p99 0.16×, at 1.00× CPU; on `a2a` p99 up to 1.44× at 50,000/s, and at 100,000/s control p99 1.60×, release p99 2.16× and stream p50 1.87× | turul-rt `06e82e8`; `a2a` and Linux `7a86038` |
+| General-purpose default against Tokio's default | FAIL | Linux, 10 runs, combined load: 15 ratios over unpinned and 14 pinned (p50 of short requests and streams to 1.48×, control p50 1.86×, held-stream delivery p99 to 4.8×), request p99s far lower than Tokio's; on A2A alone 16 and 10 over; MCP alone passes | turul-rt `be68808` |
+| A2A workload profile | FAIL | Linux, 10 runs, `worker-local-slots` with `adaptive:50`: 15 ratios over unpinned, 4 pinned; stream p99 at 100,000/s 2.35× and 1.18× of stable tokio's | turul-rt `be68808` |
+| MCP workload profile | PASS | Linux, 10 runs, the same setting against stable tokio: nothing over, pinned or unpinned; control p99 at 60,000/s 0.092× [0.084, 0.100] unpinned, CPU 1.01×. Unstable tokio's eager hand-off had lower p99 than the profile unpinned, in a 3-run screen | turul-rt `be68808` |
 | Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol, at `1e88f36` | `1a0453f` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.01× and 1.02× | `4cb76d9` |

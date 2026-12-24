@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- RPC benchmark: streams held open for a whole run (`live`, `POST /rpc/live`), the `a2a-live` and `combined` cases, and the Linux evaluation of a default and workload profiles (`benchmarks/rpc/results/linux-eval-*`).
 - Linux benchmark results with pinned cores (`benchmarks/rpc/results/linux-*`). `ceiling.py` takes `WORKER_CPUS`, one worker a core, and `CONTROL_RATE`, names an unexpected status in `errors` and allows 30,000 connections in `TIME_WAIT` on Linux.
 - TLS for the native server and client: `turul_http::tls`, behind the `tls` feature, over `futures-rustls`. The application supplies the `rustls` configuration and crypto provider.
 - `Connector::supports` says which schemes a connector connects for, `http` alone by default.

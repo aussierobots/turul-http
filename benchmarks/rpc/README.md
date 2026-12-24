@@ -20,6 +20,10 @@ There is one definition for both transports (`src/lib.rs`): the same bodies, req
 
 A direct operation yields to the runtime once and then calls the dispatcher, and for a stream serialises each frame. It has no SSE encoding, channel, socket or HTTP.
 
+`live ADDR SECONDS STREAMS` is not a workload of `load`: it holds STREAMS streams open, each sent a stamped event every 500 ms, and reports how long the events of all but the first 2 s took to arrive; a stream that ends, skips an event or falls silent is a failure.
+
+`ceiling.py agent` offers shapes of agent traffic. `a2a-NNk` and `mcp-long-NNk` are a shape at NN thousand requests a second in all (NN from `RATES`); `a2a-live-NNk` is `a2a-NNk` beside 1,000 live streams; `combined-NNk` is both shapes offered to one server together at NN thousand requests a second in all, the traffic that grows with the rate split half to each, their computing calls at half their own rates, with the live streams.
+
 turul-rt's `rpc/` figures are a different measurement and are not this harness's direct series: they run bursts of a thousand tasks in one process, and their `mixed` is an open-loop load. Compare HTTP with `transport=direct` here.
 
 ## Kinds of load
