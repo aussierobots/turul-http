@@ -83,7 +83,7 @@ ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/
 | Path | Holds | Feature |
 | --- | --- | --- |
 | crate root | the contract, `Listener`, `Connector`, `TcpConnector` | none |
-| `prelude` | the names of D2, `TcpConnector` among them and neither `Listener` nor `Connector` | none |
+| `prelude` | the names of D2, `TcpConnector` among them and none of `Listener`, `Connector` or `Acceptor` | none |
 | `hyper` | the server and client and their builders | `hyper` |
 | `conformance` | the checks a transport must pass | `conformance` |
 
@@ -191,4 +191,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-24 | Noted, no decision changed: ADR-003 adds the public modules `wasi` and `fetch` to D1's surface. On wasm32 the facade's only and default backend is `wasm`, with no feature to ask for (turul-rt ADR-014), so what is said here about native and its features is about other targets. |
 | 2026-12-24 | Noted, no decision changed: of the facade's sockets, only the tokio backend runs a bind or connect as a task of its runtime; native makes the socket in place. |
 | 2026-12-24 | Noted, no decision changed: `turul_rt::prelude` also exports `TcpListener` and `TcpStream` (turul-rt `7a86038`), so D5's example and the examples no longer import them. The server and client are still imported from `turul_http::hyper`, which exists only with that feature. |
-| 2026-12-24 | `ServerBuilder::listener` takes an `Acceptor` (ADR-001 D6), which every `Listener` is: no caller changes. It is a blanket implementation where `Connector` has a named adapter, because a listener that has more to tell implements `Acceptor` in place of `Listener` and so loses nothing. `TlsListener` is not a `Listener`. |
+| 2026-12-24 | Approved by the maintainer: `ServerBuilder::listener` takes an `Acceptor` (ADR-001 D6). Every `Listener` is one, so calls that pass a listener to the builder are unchanged. `TlsListener` is an `Acceptor` and not a `Listener`, so it does not satisfy a `Listener` bound in code of another's. The blanket `impl<L: Listener> Acceptor for L` differs from `Connector`'s named adapter: a listener with more to tell implements `Acceptor` in place of `Listener` and loses nothing. `Acceptor` shares method names with `Listener` and is not in the prelude. |

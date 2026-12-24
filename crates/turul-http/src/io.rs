@@ -29,19 +29,30 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 
 /// What is known about a connection beyond its bytes and its peer's address. A clone shares it, so that an [`Acceptor`]
 /// can hand it over at once and its stream can fill it in later.
+///
+/// What it says is trusted as authentication, so only this crate fills it in: `tls::TlsListener` does, from a handshake
+/// that the application's `rustls` verifier accepted, and that verifier decides what "verified" means. Another
+/// [`Acceptor`] gives [`ConnectionInfo::default`], or passes on the one an acceptor it wraps gave for the same
+/// connection.
+///
+/// ```compile_fail
+/// turul_http::ConnectionInfo::default().set_peer_certificates(Vec::new());
+/// ```
 #[derive(Clone, Default, Debug)]
 pub struct ConnectionInfo(Option<Arc<OnceLock<Vec<Bytes>>>>);
 
 impl ConnectionInfo {
     /// For a connection that may have something to tell. [`ConnectionInfo::default`] is for one that never will, and
     /// costs nothing.
-    pub fn new() -> Self {
+    #[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
+    pub(crate) fn new() -> Self {
         Self(Some(Arc::default()))
     }
 
     /// Records the certificates the peer proved it holds, in DER, its own first. They are set once, and only by what
     /// has verified them.
-    pub fn set_peer_certificates(&self, certificates: Vec<Bytes>) {
+    #[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
+    pub(crate) fn set_peer_certificates(&self, certificates: Vec<Bytes>) {
         if let Some(held) = &self.0 {
             let _ = held.set(certificates);
         }
@@ -58,6 +69,8 @@ impl ConnectionInfo {
 
 /// Accepts connections for a server, with what is known about each. Every [`Listener`] is one that knows nothing more
 /// than the peer's address; a listener with more to tell, such as a TLS one, implements this itself.
+///
+/// It shares method names with [`Listener`], so it is left out of the prelude: only an implementer imports it.
 pub trait Acceptor: MaybeSend + MaybeSync + 'static {
     type Io: AsyncRead + AsyncWrite + Unpin + MaybeSend + 'static;
 
