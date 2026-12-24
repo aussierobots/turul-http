@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Linux benchmark results with pinned cores (`benchmarks/rpc/results/linux-*`). `ceiling.py` takes `WORKER_CPUS`, one worker a core, and `CONTROL_RATE`, names an unexpected status in `errors` and allows 30,000 connections in `TIME_WAIT` on Linux.
 - TLS for the native server and client: `turul_http::tls`, behind the `tls` feature, over `futures-rustls`. The application supplies the `rustls` configuration and crypto provider.
 - `Connector::supports` says which schemes a connector connects for, `http` alone by default.
 - Client certificates: `RequestContext::peer_certificates`, filled by `TlsListener` through the new `Acceptor` and `ConnectionInfo`. `ServerBuilder::listener` takes an `Acceptor`, which every `Listener` is, so passing a listener is unchanged; `TlsListener` is not a `Listener`. A TLS configuration offering an ALPN protocol other than `http/1.1` is refused.

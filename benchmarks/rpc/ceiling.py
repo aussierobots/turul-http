@@ -42,6 +42,7 @@ Rows of each pair by run in `summary.py --base tokio`.
 
 Cores. On Linux, SERVER_CPUS and LOAD_CPUS (`taskset` lists) pin the server and everything that loads it, and each
 row of `fixed` or `agent` records them and the server's context switches a second; WORKERS (4) is its worker count.
+SERVER_CPUS is a mask its threads may move within: WORKER_CPUS also gives each worker thread one processor of its own.
 macOS cannot pin, so on a machine with two levels of core such a row says what share of the server's CPU time was on the
 faster one, `server_fast_core_pct`.
 
@@ -81,6 +82,7 @@ SERVER_WORKERS = os.environ.get("WORKERS", "4")
 LINUX = sys.platform == "linux"
 SERVER_CPUS = os.environ.get("SERVER_CPUS", "")
 LOAD_CPUS = os.environ.get("LOAD_CPUS", "")
+WORKER_CPUS = [int(cpu) for cpu in os.environ.get("WORKER_CPUS", "").split(",") if cpu]
 REMOTE = shlex.split(os.environ.get("REMOTE", ""))
 BIND = os.environ.get("BIND", "")
 RATES = [int(r) for r in os.environ.get("RATES", "50000 75000 100000 150000").split()]
@@ -114,8 +116,9 @@ def time_wait():
     return int(closing.stdout.strip() or 0)
 
 
-# Linux keeps a closed connection for a minute, and has ports to spare: waiting for few would add a minute a run.
-TIME_WAIT_LIMIT = 10_000 if LINUX else 500
+# Linux keeps a closed connection for a minute. Each run's server has a port of its own, so an earlier run's
+# connections take no port from it, and runs back to back level off at about 20,000: a lower limit only adds a wait.
+TIME_WAIT_LIMIT = 30_000 if LINUX else 500
 
 
 def drain():
@@ -155,11 +158,29 @@ def scheduling_row(before, after):
     row = {"workers": SERVER_WORKERS}
     if SERVER_CPUS and not REMOTE:
         row.update(server_cpus=SERVER_CPUS, load_cpus=LOAD_CPUS or "-")
+    if WORKER_CPUS:
+        row["worker_cpus"] = ",".join(map(str, WORKER_CPUS))
     if before and after and LINUX:
         row["server_switches_per_s"] = round((after["switches"] - before["switches"]) / (after["at"] - before["at"]))
     elif before and after and after["cpu"] > before["cpu"]:
         row["server_fast_core_pct"] = round(100 * (after["fast"] - before["fast"]) / (after["cpu"] - before["cpu"]))
     return row
+
+
+def pin_workers(pid):
+    """Gives each of the server's worker threads a processor of its own from WORKER_CPUS."""
+    time.sleep(0.2)  # A thread names itself once it runs.
+    named = []
+    for tid in sorted(map(int, os.listdir(f"/proc/{pid}/task"))):
+        with open(f"/proc/{pid}/task/{tid}/comm", encoding="ascii") as comm:
+            if comm.read().strip() in ("tokio-rt-worker", "turul-rt-native"):
+                named.append(tid)
+    # The kernel keeps 15 bytes of a name, which native's watcher shares with its workers; the watcher starts first.
+    workers = int(SERVER_WORKERS)
+    if len(WORKER_CPUS) != workers or len(named) not in (workers, workers + 1):
+        raise RuntimeError(f"{len(named)} threads named as workers, {len(WORKER_CPUS)} processors, {workers} workers")
+    for tid, cpu in zip(named[-workers:], WORKER_CPUS):
+        os.sched_setaffinity(tid, {cpu})
 
 
 def serve(name, scratch, index):
@@ -174,7 +195,14 @@ def serve(name, scratch, index):
     if not REMOTE:
         command = pinned(SERVER_CPUS, command)
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
-    return process, process.stdout.readline().split()[1]
+    addr = process.stdout.readline().split()[1]
+    if WORKER_CPUS:
+        try:
+            pin_workers(process.pid)
+        except Exception:
+            process.kill()
+            raise
+    return process, addr
 
 
 def stop(process):
@@ -267,10 +295,11 @@ def oha_row(process, ok="200"):
     aborted = sum(v for k, v in report["errorDistribution"].items() if "deadline" in k)
     errors = {k: v for k, v in report["errorDistribution"].items() if "deadline" not in k}
     micros = lambda key: round(latency[key] * 1e6) if latency.get(key) is not None else 0
+    refused = {f"status {k}": v for k, v in statuses.items() if k != ok}
     return {"per_s": report["summary"]["requestsPerSec"], "p50_us": micros("p50"), "p99_us": micros("p99"),
             "p999_us": micros("p99.9"), "answered": sum(statuses.values()),
-            "failures": sum(errors.values()) + sum(v for k, v in statuses.items() if k != ok),
-            "errors": ";".join(f"{k}:{v}" for k, v in errors.items()) or "-", "aborted": aborted}
+            "failures": sum(errors.values()) + sum(refused.values()),
+            "errors": ";".join(f"{k}:{v}" for k, v in {**errors, **refused}.items()) or "-", "aborted": aborted}
 
 
 def steady(record):
@@ -486,7 +515,8 @@ LIST = message("echo", {"tools": [{"name": f"tool-{n}", "description": "Look up 
                                    "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
                                                    "required": ["id"]}} for n in range(24)]})
 NOTIFY = json.dumps({"jsonrpc": "2.0", "method": "notify", "params": {"progressToken": "p-1", "progress": 1}})
-CONTROL = load(100, 4, message("echo", {}))
+# A run's p99 rests on a hundredth of its control requests: CONTROL_RATE offers more of them where that decides.
+CONTROL = load(int(os.environ.get("CONTROL_RATE", "100")), 4, message("echo", {}))
 MCP = {"call": load(4000, 128, work(50_000)), "list": load(4000, 64, LIST),
        "notify": load(5000, 64, NOTIFY, ok="202"), "progress": load(1000, 64, ECHO, path="/rpc/stream"),
        "control": CONTROL}

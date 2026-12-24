@@ -1,5 +1,150 @@
 # HTTP performance
 
+## Linux, pinned cores (`linux-*.tsv`, turul-rt `7a86038`)
+
+AMD Ryzen 9 9900X (two dies of six cores), Linux 7.0, Rust 1.100.1, `oha` 1.17.0, governor `performance`, turbo left on. The server has four physical cores of one die (CPUs 0-3, their sibling threads idle) and the load has the other die (CPUs 6-11 and 18-23). Server threads are held to that set of four CPUs, not one each, except in the `mio` and turn studies. Binaries are built from turul-http `356b3d1`; host in `linux-host.txt`, commands in `linux.env`. 1,000 connections except in the mixed and agent-shaped runs, one machine over loopback. Loads, from `capacity`: `a2a` at 165,000 and 250,000 requests a second, `mcp-long` at 30,000 and 60,000; `a2a` at 165,000 and 250,000 are about a third and a half of the echo rate (two thirds, 330,000, was too noisy); `a2a` at 10,000 to 100,000 and `mcp-long` at 50,000 are further loads. Echo as fast as it goes was 501,000/s on native and 508,000/s on tokio, at 8.0 and 7.9 µs of CPU a request.
+
+No run below had a failed request, and no agent-shaped run, which records them, a stranded or a leaked task. All ratios are the first server over the second, geometric means of paired runs, brackets 95% intervals.
+
+**Which rule.** The criteria changed during these runs (RT ADR-001, Confirmation, 2026-12-24): p50 joined p99, ratios are judged as measured with their intervals, and Tokio's unstable settings left the gate. The noise check, both screens, the ten-run comparison, the `mio` study and the turn study were taken and first judged under the earlier rule (p99 only, unstable Tokio counted). The later screen of settings and everything after it fall under the new one.
+
+**Control p99 is coarse at 100 a second.** The first 2 s of an 8 s run are not counted, so at 100 control requests a second a run's p99 rests on about 6 samples, and at 500 on about 30. It is offered at 500 a second in the screen of settings, the ten runs after it and the `SUMMON` runs (`CONTROL_RATE`), and at 100 in the mixed and agent-shaped runs.
+
+### Noise (`linux-aa*.tsv`)
+
+The default native server against itself, 10 paired runs. CPU a request agrees within 0.3% in every case. At 165,000/s `a2a` p99 agrees within about 1% (control 5%); at 250,000/s within 16%. At 330,000/s it is off by up to 57%, so that load is not used. On `mcp-long` the short requests' p99 agrees within about 3%, control p99 does not (0.57× at 30,000/s, 1.17× at 60,000/s).
+
+### Screens (`linux-screen.tsv`, `linux-screen2.tsv`)
+
+Single settings and a few known combinations, then the combinations of those that helped, 3 runs each. A setting's score here is the geometric mean, over the four cases, of its ratios to untuned tokio of CPU and of the p99 of each operation, release left out; lower is better. The table is selected rows of the second screen. The rule for freezing one setting a runtime (lowest score) was written before the second screen's rows.
+
+| | score | `a2a` 165k | `a2a` 250k | `mcp-long` 30k | `mcp-long` 60k |
+|---|---|---|---|---|---|
+| tokio, unstable eager driver hand-off | 0.36 | 1.04 | 0.97 | 0.11 | 0.15 |
+| native `worker-local`, `TURN=tasks:200` (frozen) | 0.42 | 1.18 | 1.09 | 0.13 | 0.19 |
+| native default | 0.58 | 1.14 | 1.21 | 0.32 | 0.26 |
+| native `DRIVER=mio` | 0.86 | 2.46 | 1.88 | 0.33 | 0.36 |
+| tokio untuned (frozen stable) | 1.00 | 1 | 1 | 1 | 1 |
+| tokio `event_interval` 31, `global_queue_interval` 31 | 1.01 | 1.01 | 1.01 | 1.01 | 1.00 |
+
+In the second screen no stable tokio setting beat untuned tokio over the four cases. `event_interval` 31 with `global_queue_interval` 31 tied it and was ahead at `a2a` 100,000/s (0.81), so the comparison below carries it too.
+
+### The frozen settings, ten paired runs (`linux-compare.tsv`)
+
+Native `worker-local` with `TURN=tasks:200` over stable tokio (`event_interval` 31, `global_queue_interval` 31):
+
+| `a2a` | CPU | send p99 | stream p99 | poll p99 | tool p99 | control p99 | release p99 | stream p50 | poll p50 |
+|---|---|---|---|---|---|---|---|---|---|
+| 100,000/s | 1.01 | 1.14 | 1.35 | 1.34 | 1.05 | 1.69 | 3.19 | 1.94 | 1.72 |
+| 165,000/s | 1.01 | 1.07 | 1.18 | 1.24 | 1.07 | 1.67 | 1.29 | 2.69 | 1.97 |
+| 250,000/s | 1.00 | 0.99 | 1.11 | 1.18 | 1.07 | 1.41 | 1.37 | 1.99 | 2.37 |
+
+| `mcp-long` | CPU | call p99 | list p99 | notify p99 | progress p99 | tool p99 | control p99 | release p99 |
+|---|---|---|---|---|---|---|---|---|
+| 30,000/s | 1.01 | 0.06 | 0.06 | 0.05 | 0.05 | 0.99 | 0.04 [0.03, 0.04] | 0.06 |
+| 60,000/s | 1.01 | 0.11 | 0.11 | 0.11 | 0.08 | 0.70 | 0.10 [0.09, 0.11] | 0.10 |
+
+Against untuned tokio the figures are much the same. Against unstable tokio with eager hand-off, `mcp-long` is level or worse (call 1.07 and 1.17, notify 1.27 and 1.32, control 1.19 [1.00, 1.40] and 1.24 [0.99, 1.56]) and `a2a` worse (up to 1.65× on p99, 2.76× on release, 1.7 to 2.6× on stream and poll p50; send p99 at 250,000/s is the exception at 0.97). The native default over stable tokio shows the same pattern.
+
+Median times show the size of it. On `mcp-long` at 30,000/s call p50/p99 is 146/437 µs on the frozen native setting, 411/7,959 µs on untuned tokio and 127/451 µs with eager hand-off. On `a2a` at 100,000/s stream p50 is 83 µs on native and 45 to 48 µs on every tokio.
+
+- **The metric chosen beforehand passes against stable tokio**: control p99 beside non-yielding handlers, 0.04× and 0.10×.
+- **Parity does not**: `a2a` p99 is over 1.05× on stream, poll and control at every load; p50, under the new rule, is too on stream and poll at every load and on control at 165,000 and 250,000/s. CPU is within 1.03×.
+
+### `DRIVER=mio` (`linux-mio.tsv`)
+
+10 paired runs, one worker a core, control at 100/s; metric fixed beforehand: `a2a` 100,000/s stream p99 against `event_interval` 7. It passes at 0.87 [0.80, 0.94]. The same case has poll p99 1.17 [1.09, 1.26], control p99 1.64 [1.43, 1.88] and poll p50 1.32. Against the native default it is better at that load (stream p50 0.41, p99 0.73) and on `mcp-long` at 50,000/s (short p99 0.35 to 0.44). At the same load and control rate the driver is 2.7 to 3.1× the default's p99 with server threads held to the set of CPUs (the second screen, 3 runs) and 0.73 to 0.98× with one worker a core (10 runs), so how threads are placed decides it.
+
+### 250 µs turns (`linux-turn250.tsv`)
+
+10 paired runs, one worker a core; rules fixed beforehand. `TURN=adaptive:250` does not pass: on `mcp-long` at 50,000/s call p99 is 0.17× of `event_interval` 7, but at `a2a` 100,000/s control p99 is 1.64× [1.34, 2.00], poll 1.29× and stream 1.15×.
+
+### Screen of the settings set aside (`linux-screen3.tsv`)
+
+The settings macOS set aside, 5 runs each, server threads held to the set of CPUs, control at 500/s, `a2a` at 50,000 and 100,000/s and `mcp-long` at 50,000/s. Rule fixed beforehand: the two native settings with the lowest geometric mean of CPU, p50 and p99 ratios to the native default go on to ten runs. Scores: tokio with eager hand-off 0.70, `CANDIDATE=worker-local-slots` 0.86 (release p99 is in this screen's score), `worker-local` with `TURN=elapsed:250` 0.87, the default again 0.96, the default 1, tokio `event_interval` 7 1.17 (2.65 on `mcp-long`), `worker-local-watched` 1.26, `DRIVER=mio` with 250 µs turns 1.41, `DRIVER=mio` 1.46, `DRIVER=reactor` 1.68, `worker-local-selective` 1.75. The default run against itself scoring 0.96 is the size of the noise here.
+
+### Ten paired runs of the two that screened best (`linux-paired3.tsv`)
+
+Over stable tokio (`event_interval` 31, `global_queue_interval` 31).
+
+| `a2a` 50,000/s | CPU | send p50 | send p99 | stream p50 | stream p99 | poll p50 | poll p99 | control p50 | control p99 | release p99 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| native default | 1.01 | 1.06 | 1.31 | 1.04 | 1.39 | 1.03 | 1.37 | 1.03 | 1.44 | 1.22 [0.84, 1.77] |
+| `worker-local-slots` | 1.01 | 1.02 | 1.42 | 0.96 | 1.54 | 1.02 | 1.33 | 1.04 | 1.44 | 1.72 [1.00, 2.95] |
+| `worker-local`, 250 µs | 1.02 | 1.02 | 1.69 | 0.96 | 2.08 | 1.02 | 1.68 | 1.04 | 1.98 | 2.25 [1.19, 4.27] |
+| tokio, eager hand-off | 1.00 | 0.96 | 0.95 | 0.95 | 0.86 | 0.99 | 0.95 | 1.04 | 0.79 | 1.06 [0.90, 1.26] |
+
+| `a2a` 100,000/s | CPU | send p50 | send p99 | stream p50 | stream p99 | poll p50 | poll p99 | control p50 | control p99 | release p99 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| native default | 1.01 | 1.06 | 1.06 [0.99, 1.14] | 1.87 | 1.19 | 1.66 | 1.28 | 1.00 | 1.60 | 2.16 [1.32, 3.55] |
+| `worker-local-slots` | 1.01 | 1.05 | 1.09 | 2.01 | 1.26 | 1.71 | 1.35 | 1.02 | 1.69 | 1.80 [1.20, 2.71] |
+| `worker-local`, 250 µs | 1.02 | 1.05 | 1.31 | 1.43 | 1.40 | 1.45 | 1.43 | 1.02 | 1.94 | 1.64 [1.04, 2.58] |
+| tokio, eager hand-off | 1.00 | 0.98 | 0.96 | 0.95 | 0.96 | 1.03 | 1.01 | 1.00 | 0.99 | 1.22 [0.83, 1.80] |
+
+| `mcp-long` 50,000/s | CPU | call p50 | call p99 | list p99 | notify p99 | progress p50 | progress p99 | control p50 | control p99 | release p99 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| native default | 1.00 | 0.50 | 0.17 | 0.17 | 0.17 | 0.67 | 0.14 | 0.56 | 0.16 | 0.15 |
+| `worker-local-slots` | 1.01 | 0.45 | 0.09 | 0.09 | 0.09 | 0.56 | 0.07 | 0.18 | 0.08 | 0.09 |
+| `worker-local`, 250 µs | 1.01 | 0.45 | 0.11 | 0.12 | 0.11 | 0.35 | 0.10 | 0.16 | 0.10 | 0.14 |
+| tokio, eager hand-off | 1.00 | 0.41 | 0.09 | 0.09 | 0.07 | 0.37 | 0.06 | 0.13 | 0.06 | 0.07 |
+
+No native setting meets parity: every one is over 1.05× on `a2a`, the default by 1.31 to 1.44× on p99 at 50,000/s and 1.87× on stream p50 at 100,000/s. All three are far ahead of stable tokio on `mcp-long`. `worker-local-slots` and `TURN=elapsed:250` improve on the default on `mcp-long` and are level with it or worse on `a2a` p99, though ahead on some p50s, so neither is a better default on this evidence.
+
+### Fixed rates (`linux-fixed.tsv`)
+
+Echo, `worker-local` with `TURN=tasks:200` over stable tokio (`event_interval` 31, `global_queue_interval` 31), 10 paired runs:
+
+| requests/s | CPU | p50 | p99 |
+|---|---|---|---|
+| 50,000 | 1.02 | 1.04 [1.02, 1.05] | 1.06 [1.03, 1.08] |
+| 75,000 | 1.02 | 1.08 [1.07, 1.09] | 1.02 [1.01, 1.04] |
+| 100,000 | 1.02 | 1.12 [1.10, 1.13] | 1.07 [1.04, 1.09] |
+| 150,000 | 1.02 | 1.20 [1.19, 1.21] | 1.03 [1.00, 1.07] |
+
+CPU is inside 1.03× at every rate. No rate has both p50 and p99 inside 1.05×.
+
+### Mixed load (`linux-mixed.tsv`)
+
+The same pair, short requests at 30,000/s beside handlers of the kind named, 5 runs. Ratios native over tokio.
+
+| long handlers | short p50 | short p99 | control p99 | cores after |
+|---|---|---|---|---|
+| none | 0.72 | 0.49 | 0.59 | 1.50 |
+| 2 ms, not yielding | 0.37 | 0.27 | 0.15 | 1.52 |
+| 10 ms, not yielding | 0.60 | 0.07 | 0.07 | 1.52 |
+| 40 ms, not yielding | 0.63 | 0.08 | 0.13 | 1.51 |
+| 2 ms, yielding | 0.92 | 2.01 [1.24, 3.27] | 1.66 [0.80, 3.46] | 1.51 |
+| 10 ms, yielding | 0.93 | 1.48 [0.97, 2.26] | 0.96 [0.62, 1.49] | 1.51 |
+| 40 ms, yielding | 0.93 | 1.31 [0.96, 1.80] | 1.43 [1.03, 1.96] | 1.50 |
+
+Native keeps short requests moving beside handlers that do not yield. Cores are read after the long handlers have ended: 1.5× tokio's (about 0.89 against 0.59) while completing 1.5 to 1.6× as many of the ticking streams' ticks, so it is not a comparison at equal work. The overload case had both servers' p99 over 3 s and is not compared.
+
+### Agent-shaped loads (`linux-shapes.tsv`)
+
+The same pair, `ceiling.py agent`, 5 runs, control at 100/s, so the control intervals are wide. Short p99 is the range over call, list, notify and progress (`mcp`) or send, stream and poll (`a2a`).
+
+| shape | offered/s | CPU | short p99 | control p99 |
+|---|---|---|---|---|
+| `a2a` | 32,600 | 1.01 | 2.01 to 2.51 | 1.87 [0.45, 7.75] |
+| `mcp` | 14,100 | 1.03 | 0.81 to 1.16 | 1.21 [0.98, 1.50] |
+| `mcp-busy` | 14,220 | 1.01 | 1.10 to 1.52 | 2.13 [0.98, 4.63] |
+| `mcp-heavy` | 14,400 | 1.00 | 0.21 to 0.22 | 0.65 [0.18, 2.30] |
+| `mcp-long` | 14,200 | 0.99 | 0.02 to 0.03 | 0.01 |
+
+### `TURUL_RT_NATIVE_SUMMON=any` (`linux-summon*.tsv`, turul-rt `d53b29c`)
+
+A setting added to turul-rt during these runs, with a native server built at that commit. Placement, loads and control rate as in the screen of settings. A screen of 5 runs, then 10 paired runs of it beside the default, stable tokio (`event_interval` 31, `global_queue_interval` 31) and tokio with eager hand-off.
+
+`SUMMON=any` over the default, 10 runs:
+
+| | CPU | short p50 | short p99 | control p50 | control p99 |
+|---|---|---|---|---|---|
+| `a2a` 50,000/s | 1.00 | 0.91 to 0.98 | 0.88 to 0.92 | 1.01 | 0.86 [0.78, 0.93] |
+| `a2a` 100,000/s | 1.00 | 0.98 to 1.04 | 1.00 to 1.02 | 1.04 [1.03, 1.06] | 0.97 [0.89, 1.06] |
+| `mcp-long` 50,000/s | 1.00 | 0.88 to 0.94 | 0.48 to 0.51 | 0.27 [0.23, 0.31] | 0.45 [0.41, 0.50] |
+
+Over stable tokio it still misses parity on `a2a`: at 50,000/s p99 is 1.20 to 1.27× on send, stream and poll and 1.21× on control; at 100,000/s stream p50 is 1.99× and poll p50 1.77×. On `mcp-long` every p50 and p99 is at or under 0.99× stable tokio, control p99 0.07×. It halves the default's short p99 on `mcp-long` at level CPU and on `a2a` at 100,000/s its short and control p99 are not told apart from the default's. Whether it should be the default is turul-rt's decision; turn length 250 µs with it was worse on `a2a` 50,000/s in the screen.
+
 ## The native default against tuned tokio (`paired-*.tsv`, turul-rt `06e82e8`)
 
 The current development default, `worker-local-handoff` on `mio-few` with millisecond turns and admission from the shared queue, taken with no setting, against tokio as it comes, tokio with `event_interval` 7 (which turul-rt reports as the best stable setting for p99 in its runtime-only screens; the agent study below froze another, `event_interval` 61 with `global_queue_interval` 31) and tokio with `--cfg tokio_unstable`, eager driver hand-off and no LIFO slot (the unstable tokio validated in the agent study). 4 server workers, 1,000 connections, loads offered by `oha` at 50,000 and 100,000 requests a second (`ceiling.py fixed` and `agent`). The latency of `oha`'s loads counts requests scheduled after the first 2 s, so opening the connections is not in it. In the agent-shaped loads 100 of the connections are the cancelling clients of this repository's harness, which offer about 400 requests a second more and time their own release. A screen of 3 runs, then 10 paired runs of the one case that looked promising. Ratios are native over the other server, geometric means of paired runs; brackets are 95% intervals.
@@ -392,3 +537,5 @@ CPU a request and requests a second come from the server's own counts, so they h
 On the stock reactor Turul native is at 0.95 to 0.96 of Turul tokio's throughput saturated, with 3.6% more CPU a request, and at parity or better in CPU at 75,000 a second. With edge-read and the three changes it is at tokio: throughput 0.998, CPU 1.005 saturated, 0.944 at 75,000 a second. Those saturated figures are taken at the loopback ceiling, under a load that two workers can absorb: they compare the servers there, not their capacity, and the larger lever is how many workers are active. Whether either backend can serve more than the other is not known, and p99 at a fixed rate is not settled.
 
 turul-rt has since built reactor drivers of its own in safe Rust (`mio`, `mio-per-worker`, `mio-few`). On `mio-few`, CPU a request is at or below tokio's from 50,000 to 150,000 a second (see Fixed rates) and short requests keep a lower p99 beside long ones (see Mixed load). They are experimental settings. Since turul-rt `06e82e8` the development default is `worker-local-handoff` on `mio-few`; `reference` on async-io was the default when these figures were taken. A wake-up fix in turul-rt (`dacaf3b`) came after them and costs CPU at fixed rates in its runtime-only study, so the CPU figures for `mio-few` here are not to be carried forward. edge-read is a patch to a dependency and is not a default either; it must only be built at turul-rt `6ed2e64` or earlier, relies on kqueue behaviour and is not shown to work on Linux.
+
+On Linux with pinned cores, at turul-rt `7a86038`, the criteria are not met either. No native setting taken to ten runs is inside 1.05× of stable tokio on every `a2a` p50 and p99 (nearest: `DRIVER=mio`, one worker a core, at 50,000/s, out only on control p50 at 1.06), and the one compared on echo, `worker-local` with `TURN=tasks:200`, is not at any fixed rate. On `mcp-long` native is far ahead at level CPU, which is the metric chosen beforehand. CPU a request is within 1.03× of stable tokio for those settings on echo and the agent-shaped loads.

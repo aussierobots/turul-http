@@ -105,6 +105,8 @@ run compare    # and fixed, mixed
 
 **Cores.** The server has physical cores of one last-level cache and the load has the others: on a two-die AMD part, one die each. `turul-rt`'s runs on the same machine use the same sets (`cpus` in the work directory), and the two do not measure at once.
 
+**Settings of the harness.** `WORKER_CPUS` pins one server worker to each CPU named, where the default holds the server's threads to the set; a result can depend on which, so say it beside the rows. `CONTROL_RATE` is the control requests a second, 100 unless set: the first 2 s are not counted, so a p99 over an 8 s run at 100 rests on about 6 samples, and 500 gives 30.
+
 **Time.** A run is about 20 s: `screen` is about 500 runs, three hours; `compare` 80; `aa` 80.
 
 A case offered more than a server can do shows `rate_ratio` below 1: it is overload, not a comparison at equal work. To see where time goes, attach `perf stat -p PID` or `perf sched record -p PID` to the server during a run; the script does not. A result that goes into git goes in `results/` with `linux` in its name, with `host.txt`; the macOS rows stay for comparison.

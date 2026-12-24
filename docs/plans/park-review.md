@@ -10,9 +10,11 @@ Turul Native at its default against equally tuned Tokio, on 4 server workers wit
 
 - the same completed work, no error and nothing left behind;
 - CPU a request at most 1.03×;
-- p99 at most 1.05× for short requests, control, cancellation and streaming;
+- p50 and p99 each at most 1.05× for short requests, control, cancellation and streaming, ratios taken as measured with their intervals beside them;
 - at least 5% better, with a 95% interval, on one metric chosen beforehand: control-request p99 beside long handlers that do not yield;
-- one frozen configuration for each runtime, with stable and `tokio_unstable` settings reported apart.
+- one frozen configuration for each runtime, with `tokio_unstable` settings reported apart: the gate is stable tokio.
+
+The criteria are turul-rt's (RT ADR-001, Confirmation, as amended 2026-12-24). The macOS figures below were judged before that amendment. The Linux echo figures are of `worker-local` with `TURN=tasks:200` and the agent-shaped ones of the native default, both against stable tokio with `event_interval` 31 and `global_queue_interval` 31, so they are not yet one frozen configuration.
 
 Saturation throughput is not a criterion: the loopback path limits it on one machine, so maximum server capacity is unverified ([`performance.md`](performance.md), Two machines).
 
@@ -29,8 +31,8 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `01853fa` |
 | Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | `01853fa` |
 | Browser and WASI adapters | PASS for what is run | `check-wasm.sh`, 16 checks under `wasmtime` and 7 in headless Chrome, with trailers and cancellation; the abort checks fail when `fetch` does not abort. Not run: a body limit on `fetch`, a worker scope, a body failing after the head, a long streamed body sent or read by `WasiClient` | this change |
-| Echo at fixed rates against tuned tokio | FAIL | 3 runs, against `event_interval` 7: at 50,000/s CPU 1.08× and p99 1.07× (both intervals include 1); at 100,000/s CPU 0.96× (includes 1) and p99 0.76× (below 1) | turul-rt `06e82e8` |
-| Agent-shaped load against tuned tokio | FAIL | `mcp-long` at 50,000/s, 10 runs: short-request p99 under half of `event_interval` 7's at 0.96× CPU, but the chosen metric is 0.73× [0.45, 1.19] and unstable tokio is ahead on the short requests and CPU. `a2a`, 10 runs at turul-rt `7a86038`: CPU level at both rates; at 100,000/s poll p99 1.10× [1.01, 1.18], control 1.02× [0.88, 1.19], but control p50 is 3.16× [2.88, 3.46], all against `event_interval` 7. 4 workers cannot sustain `mcp-long` at 100,000/s | turul-rt `06e82e8`; `a2a` `7a86038` |
+| Echo at fixed rates against tuned tokio | FAIL | 3 runs, against `event_interval` 7: at 50,000/s CPU 1.08× and p99 1.07× (both intervals include 1); at 100,000/s CPU 0.96× (includes 1) and p99 0.76× (below 1). Linux, 10 runs, `worker-local` with `TURN=tasks:200` against stable tokio: CPU 1.02× at 50,000 to 150,000/s; p50 1.04× to 1.20× and p99 1.02× to 1.07×, no rate inside both limits | turul-rt `06e82e8`; Linux `7a86038` |
+| Agent-shaped load against tuned tokio | FAIL | `mcp-long` at 50,000/s, 10 runs: short-request p99 under half of `event_interval` 7's at 0.96× CPU, but the chosen metric is 0.73× [0.45, 1.19] and unstable tokio is ahead on the short requests and CPU. `a2a`, 10 runs at turul-rt `7a86038`: CPU level at both rates; at 100,000/s poll p99 1.10× [1.01, 1.18], control 1.02× [0.88, 1.19], but control p50 is 3.16× [2.88, 3.46], all against `event_interval` 7. 4 workers cannot sustain `mcp-long` at 100,000/s. Linux, 10 runs, the native default against stable tokio: on `mcp-long` at 50,000/s every p50 and p99 at or under 0.99× and control p99 0.16×, at 1.00× CPU; on `a2a` p99 up to 1.44× at 50,000/s, and at 100,000/s control p99 1.60×, release p99 2.16× and stream p50 1.87× | turul-rt `06e82e8`; `a2a` and Linux `7a86038` |
 | Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol, at `1e88f36` | `1a0453f` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.01× and 1.02× | `4cb76d9` |

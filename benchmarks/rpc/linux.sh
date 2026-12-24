@@ -40,6 +40,7 @@ native-perworker=$dir/bin/native:default,DRIVER=mio-per-worker
 native-reactor=$dir/bin/native:default,DRIVER=reactor
 native-home=$dir/bin/native:default,DRIVER=reactor-home
 native-own=$dir/bin/native:default,YIELDED=own
+native-local-tasks200=$dir/bin/native:default,CANDIDATE=worker-local,TURN=tasks:200
 SETTINGS
 }
 tokio_settings() {
@@ -56,6 +57,11 @@ tokio-handoff=$unstable,EAGER_DRIVER_HANDOFF=1
 tokio-nolifo=$unstable,DISABLE_LIFO_SLOT=1
 tokio-handoff-nolifo=$unstable,EAGER_DRIVER_HANDOFF=1,DISABLE_LIFO_SLOT=1
 tokio-handoff-e7=$unstable,EAGER_DRIVER_HANDOFF=1,EVENT_INTERVAL=7
+tokio-e31g31=$dir/bin/tokio,EVENT_INTERVAL=31,GLOBAL_QUEUE_INTERVAL=31
+tokio-e31g7=$dir/bin/tokio,EVENT_INTERVAL=31,GLOBAL_QUEUE_INTERVAL=7
+tokio-handoff-e31=$unstable,EAGER_DRIVER_HANDOFF=1,EVENT_INTERVAL=31
+tokio-handoff-g31=$unstable,EAGER_DRIVER_HANDOFF=1,GLOBAL_QUEUE_INTERVAL=31
+tokio-handoff-e31g31=$unstable,EAGER_DRIVER_HANDOFF=1,EVENT_INTERVAL=31,GLOBAL_QUEUE_INTERVAL=31
 SETTINGS
 }
 
