@@ -50,6 +50,29 @@ turul-rt asked for two candidates to be tried over HTTP before adopting either: 
 
 No gain over HTTP is established: the CPU saving turul-rt saw in runtime-only echo does not appear, and in `a2a` at 100,000/s all three use slightly more. Both together had a higher p99 in echo at 50,000/s in these three runs, as did tokio with `event_interval` 7 (1.70 [1.39, 2.07]). `a2a` at 50,000/s tells none of them apart from the default (CPU 0.99 to 1.01). `mcp-long`'s p99 intervals span one and a half to five orders of magnitude, control's because one native run had a p99 of 32 ms; its CPU, 0.96 to 0.97, is not told apart from 1.
 
+`adaptive:250` stays an option, not the default: set it with `TURUL_RT_NATIVE_TURN=adaptive:250`, or with `.turn("adaptive:250")` on the runtime builder from turul-rt `df8d632`. Over HTTP, `a2a` at 100,000/s had lower point estimates for control and send p99 (0.80 and 0.79) at 1.01× the CPU, and echo used 1.04 to 1.07× the CPU with p99 1.48 [0.72, 3.01] at 50,000/s; apart from the `a2a` CPU figure, every one of those intervals includes 1.
+
+## Where the server's time goes (`profile-agent.txt`, turul-rt `227777f`)
+
+macOS `sample` of the native server for 8 s under `a2a-50k` and under `mcp-long-50k`, once each, grouped by `benchmarks/rpc/samples.py`. These are wall-clock thread samples, not CPU time. The `a2a` server kept up with its load; the `mcp-long` one had fallen to 0.78 of it, probably because sampling pauses the process, so that column is a backlogged server. The tool calls' computation is most of the samples that are not in a known wait (85% and 76%). Shares of the rest:
+
+| Self time | `a2a-50k` | `mcp-long-50k` |
+|---|---|---|
+| socket calls | 43% | 30% |
+| allocator | 11% | 22% |
+| `serde_json` and `BTreeMap` | 11% | 22% |
+| clock reads, wake-ups and other system frames | 11% | 5% |
+| `hyper` and `http` | 7% | 5% |
+| runtime symbols | 6% | 3% |
+| `turul-http` and `turul-sse` | 1.5% | 0.8% |
+
+The rest of each column is memory copies and small unlisted groups.
+
+- **No hotspot shows in the transport's own symbols.** Both mixes include streams (3,100 and 3,600 a second offered) and up to 400 cancellations a second; neither path was profiled alone, and self time does not count work inlined into or called from the transport.
+- **JSON is most of the allocation under `mcp-long`**: about 800 of its 950 allocator samples are called from `serde` or `serde_json`. That work belongs to the RPC layer and the application.
+- **System calls, `a2a-50k`** (System Trace, 2 s each), native against tokio with `event_interval` 7: `sendto` and `recvfrom` are the same (53,000 and 51,000 a second on both), and native makes fewer `kevent` calls, 29,000 a second against 40,000, with more events each (3.9 against 2.8) and the same share returning nothing (20% and 19%), but more than twice as many wake-up, wait and lock calls (about 42,000 against 19,000). So native does not poll more often than tokio here, and makes more system calls in all. One run of each, at 39.9 and 39.6 µs of CPU a request, which does not separate them; the script that read the traces is not in the tree.
+- This says where time goes, not why a tail latency is what it is; the control p99 differences above are not explained by it.
+
 ## Saturation and per-request costs
 
 The sections from here to the agent-shaped load were measured against an earlier target: at least Turul Tokio's throughput at no more CPU a request, p99 within 5%, with plain hyper as a second comparison and no correctness loss. 1,000 clients, 4 server workers, no socket meter, macOS on an 18-core Apple machine. Rows in `benchmarks/rpc/results/`; medians of six interleaved runs; `benchmarks/rpc/summary.py` gives paired ratios with 95% intervals.

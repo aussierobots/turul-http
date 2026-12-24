@@ -1,0 +1,81 @@
+native server at turul-rt 227777f, turul-http 565701a; sample 8 s, 1 ms; ceiling.py agent, 1,000 connections, 4 workers
+== a2a-50k
+samples not in a known wait 9119; without the computation 1394
+   15337  (blocked)
+    7725  tool computation (the handler)
+    6664  (kevent: blocked or polling)
+     594  socket syscalls   42.6% of the rest
+     158  other system   11.3% of the rest
+     158  allocator   11.3% of the rest
+      94  serde_json    6.7% of the rest
+      81  runtime    5.8% of the rest
+      61  hyper    4.4% of the rest
+      59  collections (BTreeMap, Vec)    4.2% of the rest
+      38  http    2.7% of the rest
+      37  memmove/memcmp    2.7% of the rest
+      32  core    2.3% of the rest
+      25  other    1.8% of the rest
+      20  turul_http    1.4% of the rest
+      13  turul_http_rpc    0.9% of the rest
+      11  std    0.8% of the rest
+       8  turul-rpc    0.6% of the rest
+       4  bytes    0.3% of the rest
+       1  turul_sse    0.1% of the rest
+== mcp-long-50k
+samples not in a known wait 18123; without the computation 4356
+   14111  (blocked)
+   13767  tool computation (the handler)
+    3990  (kevent: blocked or polling)
+    1298  socket syscalls   29.8% of the rest
+     957  allocator   22.0% of the rest
+     581  serde_json   13.3% of the rest
+     399  collections (BTreeMap, Vec)    9.2% of the rest
+     228  other system    5.2% of the rest
+     190  memmove/memcmp    4.4% of the rest
+     121  core    2.8% of the rest
+     121  hyper    2.8% of the rest
+     115  runtime    2.6% of the rest
+     111  other    2.5% of the rest
+      97  http    2.2% of the rest
+      35  turul_http_rpc    0.8% of the rest
+      34  std    0.8% of the rest
+      34  turul_http    0.8% of the rest
+      17  turul-rpc    0.4% of the rest
+      17  bytes    0.4% of the rest
+       1  turul_sse    0.0% of the rest
+
+system calls, a2a-50k, 2 s System Trace of each server (xctrace); native 2.47 s and tokio event_interval=7 2.43 s of rows; the time beside a call is time blocked
+== native.trace span 2.47 s
+         53063/s        0.0 us each  sendto
+         50818/s        0.0 us each  recvfrom
+         28704/s       50.2 us each  kevent
+          9476/s        0.0 us each  semaphore_signal_trap
+          9476/s      133.3 us each  semaphore_wait_trap
+          8604/s        0.0 us each  sys_ulock_wait
+          8167/s        0.0 us each  sys_ulock_wake
+          1625/s       66.9 us each  psynch_cvwait
+          1586/s        3.2 us each  psynch_mutexwait
+          1586/s        0.0 us each  psynch_mutexdrop
+           818/s        0.0 us each  mach_msg2_trap
+           818/s     1215.2 us each  semwait_signal
+           405/s        0.0 us each  accept
+           405/s        0.0 us each  sys_fcntl
+  kevent: 20% returned nothing, 3.9 events each; 1:42%, 0:20%, 2:13%, 3:6%, 4:3%, 5:2%
+== tokio-e7.trace span 2.43 s
+         53071/s        0.0 us each  sendto
+         50775/s        0.0 us each  recvfrom
+         39839/s       14.9 us each  kevent
+          7254/s        0.0 us each  psynch_cvsignal
+          7252/s      178.4 us each  psynch_cvwait
+          1947/s        0.1 us each  sys_ulock_wait
+          1924/s        0.0 us each  sys_ulock_wake
+           412/s        0.0 us each  accept
+           412/s        0.0 us each  sys_fcntl
+           412/s        0.0 us each  setsockopt
+           370/s        0.0 us each  sys_close
+           268/s        3.1 us each  psynch_mutexwait
+           268/s        0.0 us each  psynch_mutexdrop
+           189/s        0.0 us each  accept (would block)
+  kevent: 19% returned nothing, 2.8 events each; 1:37%, 0:19%, 2:17%, 3:7%, 4:4%, 5:3%
+native: per_s=50400 server_cores=2.011 cpu_us_per_op=39.904 rate_ratio=1.0
+tokio-e7: per_s=50404 server_cores=1.995 cpu_us_per_op=39.571 rate_ratio=1.0
