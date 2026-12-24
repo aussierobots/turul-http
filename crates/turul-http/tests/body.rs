@@ -69,6 +69,21 @@ fn limited_ends_the_body_with_an_error_once_the_limit_is_passed() {
 }
 
 #[test]
+fn a_limited_body_is_over_once_the_limit_is_passed() {
+    run(|_| async {
+        let (sender, body) = Body::channel(4, 1024);
+        let mut body = body.limited(3);
+        sender.send(Bytes::from_static(b"123456")).await.unwrap();
+        sender.send_trailers(HeaderMap::new()).await.unwrap();
+        assert!(matches!(
+            next(&mut body).await,
+            Some(Err(BodyError::TooLarge { limit: 3 }))
+        ));
+        assert!(next(&mut body).await.is_none());
+    });
+}
+
+#[test]
 fn a_channel_splits_large_writes_and_delivers_in_order() {
     run(|handle| async move {
         let (sender, body) = Body::channel(2, 4);

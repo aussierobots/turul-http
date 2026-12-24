@@ -1138,10 +1138,14 @@ pub async fn disconnect_during_handler(transport: &dyn Transport) {
     let runtime = transport.runtime();
     let addr = server.local_addr();
     for wave in 1..=WAVES {
-        let release = turul_rt_core::CancellationToken::new();
+        // Each wave leaves in two halves, so that the second is connected while the first disconnects.
+        let halves = [
+            turul_rt_core::CancellationToken::new(),
+            turul_rt_core::CancellationToken::new(),
+        ];
         let mut tasks = Vec::new();
-        for _ in 0..PER_WAVE {
-            let (connect, release) = (transport.connect(addr), release.clone());
+        for client in 0..PER_WAVE {
+            let (connect, release) = (transport.connect(addr), halves[client % 2].clone());
             tasks.push(runtime.spawn(async move {
                 let mut io = connect.await.expect("connects");
                 raw_write(&mut io, b"GET /pending HTTP/1.1\r\nHost: t\r\n\r\n")
@@ -1161,7 +1165,23 @@ pub async fn disconnect_during_handler(transport: &dyn Transport) {
             target - PER_WAVE,
             "a handler was dropped while its client was still connected"
         );
-        release.cancel();
+        halves[0].cancel();
+        let remaining = target - PER_WAVE / 2;
+        wait_until(
+            &runtime,
+            "the handlers of the half that left to be dropped",
+            || state.dropped.load(Ordering::SeqCst) == remaining,
+        )
+        .await;
+        runtime
+            .sleep_until(runtime.now() + Duration::from_millis(20))
+            .await;
+        assert_eq!(
+            state.dropped.load(Ordering::SeqCst),
+            remaining,
+            "a neighbour's handler was dropped with the clients that left"
+        );
+        halves[1].cancel();
         for task in tasks {
             task.await.expect("a client finished");
         }

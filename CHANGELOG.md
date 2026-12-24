@@ -17,6 +17,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- `Body::limited` lets nothing follow its `TooLarge` error; trailers used to.
 - A client send that was already cancelled or past its deadline could still reach the server over a pooled connection. It now sends nothing.
 
 ### Changed

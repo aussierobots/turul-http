@@ -125,7 +125,8 @@ impl Body {
         }
     }
 
-    /// Ends the body with `BodyError::TooLarge` as soon as more than `limit` data bytes have passed.
+    /// Ends the body with `BodyError::TooLarge` as soon as more than `limit` data bytes have passed; nothing follows the
+    /// error.
     pub fn limited(self, limit: usize) -> Self {
         Self {
             kind: Kind::Limited {
@@ -314,6 +315,8 @@ impl http_body::Body for Body {
                 }
                 Poll::Pending
             }
+            // Once the limit is passed the body is over: nothing that follows is let through.
+            Kind::Limited { limit, seen, .. } if *seen > *limit => Poll::Ready(None),
             Kind::Limited { inner, limit, seen } => match inner.as_mut().poll_frame(cx) {
                 Poll::Ready(Some(Ok(frame))) => {
                     if let Some(data) = frame.data_ref() {

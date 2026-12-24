@@ -12,8 +12,8 @@ use futures_io::{AsyncRead, AsyncWrite};
 use http_body::Body as _;
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::{
-    Body, Bytes, Connector, HeaderMap, HttpClient, HttpError, Listener, Request, RequestContext,
-    Response, SendOptions, TcpConnector, Uri,
+    Body, BodyError, Bytes, Connector, HeaderMap, HttpClient, HttpError, Listener, Request,
+    RequestContext, Response, SendOptions, TcpConnector, Uri,
 };
 use turul_rt::net::{Net, TcpListener};
 use turul_rt::{BoxFuture, CancellationToken, Runtime, RuntimeHandle};
@@ -525,6 +525,8 @@ impl AsyncWrite for Severable {
 #[derive(Clone)]
 struct Severing {
     made: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
+    /// Set, a new connection never completes.
+    stall: Arc<AtomicBool>,
 }
 
 impl Connector for Severing {
@@ -533,9 +535,13 @@ impl Connector for Severing {
     fn connect(&self, uri: &Uri) -> BoxFuture<'static, std::io::Result<Severable>> {
         let connecting = Connector::connect(&connector(), uri);
         let made = Arc::clone(&self.made);
+        let stall = self.stall.load(Ordering::SeqCst);
         Box::pin(async move {
             let severed = Arc::new(AtomicBool::new(false));
             made.lock().unwrap().push(Arc::clone(&severed));
+            if stall {
+                std::future::pending::<()>().await;
+            }
             Ok(Severable {
                 inner: connecting.await?,
                 severed,
@@ -575,6 +581,7 @@ fn a_request_a_dead_pooled_connection_hands_back_is_sent_once() {
                 .unwrap();
             let severing = Severing {
                 made: Arc::default(),
+                stall: Arc::default(),
             };
             let client = Client::builder()
                 .connector(severing.clone())
@@ -608,6 +615,194 @@ fn a_request_a_dead_pooled_connection_hands_back_is_sent_once() {
             server.shutdown(Duration::from_secs(1)).await;
         });
     }
+}
+
+/// Every stale connection in the pool hands the request back in turn, and it reaches the server once.
+#[test]
+fn a_request_passes_over_every_dead_pooled_connection_and_arrives_once() {
+    const STALE: usize = 3;
+    for backend in ["native", "tokio"] {
+        let runtime = Runtime::builder()
+            .backend(backend)
+            .current_thread()
+            .build()
+            .expect("runtime builds");
+        let handle = runtime.handle();
+        runtime.block_on(async {
+            let requests = Arc::new(AtomicUsize::new(0));
+            let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+            let server = Server::builder()
+                .listener(listener)
+                .handler({
+                    let requests = Arc::clone(&requests);
+                    let handle = handle.clone();
+                    move |_: Request<Body>, _: RequestContext| {
+                        requests.fetch_add(1, Ordering::SeqCst);
+                        let (requests, handle) = (Arc::clone(&requests), handle.clone());
+                        // Held until as many requests are in flight as connections are wanted.
+                        async move {
+                            while requests.load(Ordering::SeqCst) < STALE {
+                                handle
+                                    .sleep_until(handle.now() + Duration::from_millis(1))
+                                    .await;
+                            }
+                            Response::new(Body::from("hi"))
+                        }
+                    }
+                })
+                .build()
+                .unwrap();
+            let severing = Severing {
+                made: Arc::default(),
+                stall: Arc::default(),
+            };
+            let client = Client::builder()
+                .connector(severing.clone())
+                .build()
+                .unwrap();
+
+            let first: Vec<_> = (0..STALE)
+                .map(|_| {
+                    let sending = client.send(get(&server), SendOptions::default());
+                    handle.spawn(async move {
+                        sending
+                            .await
+                            .unwrap()
+                            .into_body()
+                            .collect(16)
+                            .await
+                            .unwrap()
+                    })
+                })
+                .collect();
+            for sent in first {
+                sent.await.unwrap();
+            }
+            handle
+                .sleep_until(handle.now() + Duration::from_millis(20))
+                .await;
+            assert_eq!(client.idle_connections(), STALE);
+            for severed in severing.made.lock().unwrap().iter() {
+                severed.store(true, Ordering::SeqCst);
+            }
+
+            let mut request = get(&server);
+            *request.method_mut() = "POST".parse().unwrap();
+            let response = client
+                .send(request, SendOptions::default())
+                .await
+                .expect("sent on a new connection");
+            assert_eq!(&response.into_body().collect(16).await.unwrap()[..], b"hi");
+            assert_eq!(requests.load(Ordering::SeqCst), STALE + 1);
+            assert_eq!(severing.made.lock().unwrap().len(), STALE + 1);
+            server.shutdown(Duration::from_secs(1)).await;
+        });
+    }
+}
+
+/// A deadline or a token that ends a send while it waits for another connection ends it there, and nothing is sent.
+#[test]
+fn a_deadline_or_cancel_ends_a_retry_and_nothing_is_replayed() {
+    for backend in ["native", "tokio"] {
+        for cancel in [false, true] {
+            let runtime = Runtime::builder()
+                .backend(backend)
+                .current_thread()
+                .build()
+                .expect("runtime builds");
+            let handle = runtime.handle();
+            runtime.block_on(async {
+                let requests = Arc::new(AtomicUsize::new(0));
+                let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+                let server = Server::builder()
+                    .listener(listener)
+                    .handler({
+                        let requests = Arc::clone(&requests);
+                        move |_: Request<Body>, _: RequestContext| {
+                            requests.fetch_add(1, Ordering::SeqCst);
+                            async { Response::new(Body::from("hi")) }
+                        }
+                    })
+                    .build()
+                    .unwrap();
+                let severing = Severing {
+                    made: Arc::default(),
+                    stall: Arc::default(),
+                };
+                let client = Client::builder()
+                    .connector(severing.clone())
+                    .build()
+                    .unwrap();
+                let first = client.send(get(&server), SendOptions::default()).await;
+                first.unwrap().into_body().collect(16).await.unwrap();
+                handle
+                    .sleep_until(handle.now() + Duration::from_millis(20))
+                    .await;
+                severing.made.lock().unwrap()[0].store(true, Ordering::SeqCst);
+                severing.stall.store(true, Ordering::SeqCst);
+
+                let token = CancellationToken::new();
+                let later = handle.now() + Duration::from_millis(100);
+                let mut options = SendOptions::default();
+                if cancel {
+                    options.cancel = Some(token.clone());
+                    let timer = handle.clone();
+                    handle.spawn(async move {
+                        timer.sleep_until(later).await;
+                        token.cancel();
+                    });
+                } else {
+                    options.deadline = Some(later);
+                }
+                let mut request = get(&server);
+                *request.method_mut() = "POST".parse().unwrap();
+                let error = client.send(request, options).await.unwrap_err();
+                if cancel {
+                    assert!(matches!(error, HttpError::Cancelled), "{error}");
+                } else {
+                    assert!(matches!(error, HttpError::Timeout), "{error}");
+                }
+                assert_eq!(severing.made.lock().unwrap().len(), 2);
+                assert_eq!(requests.load(Ordering::SeqCst), 1);
+                server.shutdown(Duration::from_secs(1)).await;
+            });
+        }
+    }
+}
+
+/// A connection that closes before the body it announced is over fails the body with the source's error.
+#[test]
+fn a_response_cut_short_fails_the_body_with_its_source() {
+    run(|handle| async move {
+        let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let uri: Uri = format!("http://{}/", listener.local_addr().unwrap())
+            .parse()
+            .unwrap();
+        let served = handle.spawn(async move {
+            let (mut io, _) = Listener::accept(&listener).await.unwrap();
+            let mut head = Vec::new();
+            let mut read = [0; 512];
+            while !head.windows(4).any(|end| end == b"\r\n\r\n") {
+                let count = poll_fn(|cx| Pin::new(&mut io).poll_read(cx, &mut read))
+                    .await
+                    .unwrap();
+                head.extend_from_slice(&read[..count]);
+            }
+            let mut answer: &[u8] = b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\nabc";
+            while !answer.is_empty() {
+                let count = poll_fn(|cx| Pin::new(&mut io).poll_write(cx, answer))
+                    .await
+                    .unwrap();
+                answer = &answer[count..];
+            }
+        });
+        let client = Client::builder().connector(connector()).build().unwrap();
+        let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        let response = client.send(request, SendOptions::default()).await.unwrap();
+        served.await.unwrap();
+        let error = response.into_body().collect(16).await.unwrap_err();
+        assert!(matches!(error, BodyError::Source(_)), "{error}");
+    });
 }
 
 /// HTTP/1.1 carries trailers only to a client that asked for them, for fields the head declares.

@@ -18,7 +18,7 @@ The native server and client speak HTTP/1.1, with or without TLS. HTTP/2 is want
 - Multiplexed requests on one connection, with streaming bodies and back-pressure on each stream, and cancellation of one stream without the others.
 - Chosen by ALPN over TLS.
 - Behind its own feature, `http2`, and configured on the server and client independently of TLS.
-- No tokio or tokio-util dependency, on either backend, and no backend named.
+- HTTP/2 brings in no tokio or tokio-util dependency, on either backend, and names no backend. This is about what HTTP/2 adds: an application that chooses the tokio backend still runs on tokio.
 - The same conformance suite as HTTP/1.1.
 
 ## Candidates
@@ -49,3 +49,4 @@ HTTP/2 is not built until an implementation meets the requirements and is mature
 | Date | Change |
 | --- | --- |
 | 2026-12-24 | Written, at the maintainer's request that HTTP/2 be deferred to its own Proposed ADR. |
+| 2026-12-25 | The no-tokio requirement is stated as being about the dependencies HTTP/2 adds, not the runtime an application chooses. |

@@ -65,6 +65,7 @@ Proposed:
 
 - A body that fails after the head has not been run on the `wasi:http` adapter.
 - The `fetch` client has not been run in a worker scope or against a body limit.
+- A long streamed body has not been sent or read by `WasiClient`.
 
 ## Confirmation
 
@@ -80,3 +81,4 @@ Run on the host, not only compiled. Under `wasmtime`: a request served and one m
 | 2026-12-24 | `fetch` client built (`turul_http::fetch`). A request body is collected before sending (open question 4); the response is read through a `ReadableStreamDefaultReader` no faster than it is consumed. Run by `wasm-bindgen-test` in headless Chrome 159: an echo with headers, events read as sent with the head ahead of them, a deadline, a dropped body aborting the request (seen by the server) and a refused connection. Not run: a worker scope, `SendOptions::cancel`, a body limit. |
 | 2026-12-24 | `scripts/check-wasm.sh` runs both adapters: `examples/wasi-http-server` under `wasmtime serve` and `tests/fetch.rs` in a headless browser, on turul-rt's facade. CI runs it. |
 | 2026-12-24 | Trailers and cancellation run by `scripts/check-wasm.sh`: on `wasi:http`, a request's and a response's trailers through the server and through the client, a cancelled call seen by its server to be aborted, a timeout releasing a handler's task and a keep-alive finding a silent stream's reader gone (`tests/probe/wasi.rs`); in headless Chrome, `SendOptions::cancel` aborting a request, and trailers not crossing. |
+| 2026-12-25 | Open: a long streamed body through `WasiClient` added to what has not been run. |
