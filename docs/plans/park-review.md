@@ -20,7 +20,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
-| TLS on the native server and client, with client certificates | PASS on macOS; hosted Linux CI PENDING | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | this change |
+| TLS on the native server and client, with client certificates | PASS | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | `b5f036d` |
 | Full gates on Linux | PENDING | to be run on a Linux box at the final revision; hosted CI is Linux x86_64 | |
 | ADR-001, ADR-002 and ADR-003 agree with the runtime ADRs | PASS | read against turul-rt `06e82e8` by a separate review pass; what it found stale was corrected. ADR-003's later edits (licence, `check-wasm.sh`) were not re-read | `6d41d6e` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `01853fa` |
@@ -39,7 +39,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
-| CI and pins | PASS at the revision given | pin turul-rt `06e82e8`; every gate in one run from clean clones (29 of 29, macOS), and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `a2a123b` |
+| CI and pins | PASS at the revision given | pin turul-rt `7a86038`; every gate in one run from clean clones (macOS), and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `b5f036d` |
 
 ## Results
 
