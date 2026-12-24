@@ -11,13 +11,13 @@ This file provides guidance to Claude Code when working in this repository.
 
 turul-http holds the HTTP and SSE transport for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): `crates/turul-http` and `crates/turul-sse`. It runs on the runtime crates of turul-rt, a sibling checkout at `../turul-rt`: the libraries on the contract, `turul-rt-core`, and the examples, harnesses and tests on the application facade, `turul-rt`. Protocol flows, headers and task lifecycles belong to the frameworks. Licensed under MIT OR Apache-2.0.
 
-The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), with [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md) for the public surface and backend selection, and [ADR-003](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) for the browser and WASI adapters. Read them before changing structure.
+The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), with [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md) for the public surface and backend selection, [ADR-003](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) for the browser and WASI adapters, and [ADR-004](docs/adr/ADR-004-http2.md) for HTTP/2, which is not built. Read them before changing structure.
 
 ## Status
 
 Kept current as work lands; detail in [`README.md`](README.md#status).
 
-- The repository is development and research: ADR-002 is Accepted, ADR-001 and ADR-003 Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
+- The repository is development and research: ADR-002 is Accepted, ADR-001, ADR-003 and ADR-004 Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
 - This repository and turul-rt pin each other: `ci/turul-rt.rev` here names the turul-rt commit that CI builds against, so it must be on turul-rt's remote before a push of this repository can pass CI.
 
 ## Hard rules
@@ -31,7 +31,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status).
 - Outside backend adapters, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).
 - All first-party crates use safe Rust: `unsafe_code = "forbid"` in `[workspace.lints.rust]`, every member has `[lints] workspace = true` and no lints of its own, and every crate root under `crates/` keeps `#![forbid(unsafe_code)]` (`scripts/check-lints.sh`). An exception needs its own ADR.
 - User-implemented traits use `MaybeSend`/`MaybeSync`.
-- HTTP/1.1 only: hyper's `http2` feature and `hyper-util` enable tokio features beyond `sync`.
+- HTTP/1.1 only: hyper's `http2` feature and `hyper-util` enable tokio features beyond `sync`, and HTTP/2 is to depend on neither tokio nor tokio-util.
 - Reuse maintained crates for HTTP parsing, TLS and cryptography. Never write an HTTP parser, TLS or cryptography. SSE framing is ours.
 
 ## Workspace conventions

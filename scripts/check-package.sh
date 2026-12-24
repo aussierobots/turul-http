@@ -28,9 +28,10 @@ rm -rf "$out"
 mkdir -p "$out/crates" "$out/source" "$out/app/src" "$out/sse-app/src"
 
 echo "== the runtime's packages"
+# Built apart for each revision: unpacked files keep their packed times, so another revision's build would pass for theirs.
 git clone --quiet --no-checkout "$root/../turul-rt" "$out/turul-rt"
 git -C "$out/turul-rt" checkout --quiet "$(cat ci/turul-rt.rev)"
-CARGO_TARGET_DIR="$target/package-check-runtime" "$out/turul-rt/scripts/check-package.sh" "$out/runtime" >"$out/runtime.log" 2>&1 ||
+CARGO_TARGET_DIR="$target/package-check-runtime/$(cat ci/turul-rt.rev)" "$out/turul-rt/scripts/check-package.sh" "$out/runtime" >"$out/runtime.log" 2>&1 ||
   { tail -20 "$out/runtime.log"; echo "FAIL: turul-rt did not package"; exit 1; }
 # Each unpacked runtime package, as a patch entry relative to $out/crates.
 runtime_patch=""

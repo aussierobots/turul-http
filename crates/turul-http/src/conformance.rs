@@ -1,6 +1,11 @@
 //! Executable transport contract: the checks every [`Transport`] must pass, run over real connections. A backend's
 //! tests run [`CHECKS`] with its own sockets, so the HTTP server and client are judged by one list.
 
+#[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
+mod tls;
+#[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
+pub use tls::TlsSocketTransport;
+
 use std::future::{Future, pending, poll_fn};
 use std::io;
 use std::net::SocketAddr;

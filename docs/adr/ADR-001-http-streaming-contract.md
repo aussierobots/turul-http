@@ -75,6 +75,8 @@ Both frameworks call tokio directly for serving today and expose its types. The 
 
 ### D1a. HTTP/2 is future work
 
+What HTTP/2 needs and what could provide it is [ADR-004](./ADR-004-http2.md).
+
 The native server and client speak HTTP/1.1, as turul-rt ADR-001 records. HTTP/2 needs `hyper/http2`, hence `h2`, hence tokio's `io-util` and `tokio-util` (see Context), which the tokio rule of turul-rt ADR-001 does not allow outside `turul-rt-tokio`.
 
 The maintainer's decision: the native server and client are HTTP/1.1 until after the park of this work, and criterion 2 ("`sync` only") is not relaxed. HTTP/1.1 carries SSE and everything the two protocols need, and every current deployment has a front end (a load balancer, API Gateway, a CDN) that terminates HTTP/2.
@@ -117,6 +119,7 @@ A closure `Fn(Request<Body>, RequestContext) -> impl Future<Output = Response<Bo
 | `shutdown()` | A child of the server's shutdown token, one per request: cancelled when the server begins shutting down (level-triggered: a request that starts after it sees it cancelled). Long-lived streams watch it and end cleanly. Cancelling it ends only what watches it; the server is unaffected (`a_handler_cannot_cancel_the_servers_shutdown`) |
 | `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start. It bounds the time until the response head is produced; a streaming body is not subject to it |
 | `remote_addr` | `Option<SocketAddr>` |
+| `peer_certificates()` | `&[Bytes]`: the certificates the client proved it holds, DER, its own first; empty where the connection asked for none or the host does not say. Filled by the connection's `Acceptor` (D6), so no TLS type or backend appears here. `turul-http` authenticates; what an identity may do is the application's (A2A, MCP) |
 
 The principal, tenant and host capabilities that turul-rt ADR-001 lists are not built: turul-rt ADR-004 and turul-rt ADR-005 own them and no consumer exists yet. `#[non_exhaustive]` lets them arrive without a breaking change.
 
@@ -172,6 +175,9 @@ TLS is `turul_http::tls`, behind the feature `tls`, over `futures-rustls`: `TlsL
 - **The application supplies the `rustls` configuration**, and with it the crypto provider, certificates, trust and ALPN. The library enables no provider feature and ships no roots. `aws-lc-rs`, `rustls`'s default, is what we recommend and test with: `rustls` deprecates its `ring` provider for lacking post-quantum key exchange.
 - **The handshake is not part of `accept`.** It runs when the connection is first read or written, so a slow peer holds up only itself, and `header_read_timeout` bounds it.
 - **A connector says which schemes it connects for** (`Connector::supports`, `http` alone unless it says more), and the client refuses the others. A connector that does not look at the scheme therefore cannot send an `https` request in the clear.
+- **A server accepts through `Acceptor`**, which gives each connection with a `ConnectionInfo`: what is known beyond bytes and peer address, shared so that it can be filled after `accept` returns. Every `Listener` is an `Acceptor` with nothing to tell, at no cost; `TlsListener` is an `Acceptor` that records the peer's certificates when the handshake has verified them.
+- **A configuration offering any ALPN protocol but `http/1.1` is refused** when the `TlsListener` or `TlsConnector` is made, since a peer that chose it would be answered in HTTP/1.1.
+- **The conformance suite runs over TLS** (`conformance::TlsSocketTransport`) as well as in the clear, on both backends, and so do the server-sent event tests.
 
 ### D7. The hyper server adapter
 
@@ -319,3 +325,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-23 | The open question on TLS (D6) is closed: staged until a consumer needs direct TLS. |
 | 2026-12-24 | Proposed. Brought up to the code: ADR-003 built the `wasi:http` server and client and the browser `fetch` client, behind the features `wasi` and `fetch`. |
 | 2026-12-24 | The maintainer asked for TLS and HTTP/2. TLS is built (D6, `turul_http::tls`), with `Connector::supports`. For HTTP/2 the maintainer ruled out depending on tokio or tokio-util, which leaves option 1 of D1a, a tokio-free implementation, to be evaluated. |
+| 2026-12-24 | Approved by the maintainer: peer certificates reach the handler (D4) through `Acceptor` and `ConnectionInfo` (D6), ALPN protocols other than `http/1.1` are refused, and the conformance and server-sent event suites run over TLS. HTTP/2 moves to [ADR-004](./ADR-004-http2.md). |

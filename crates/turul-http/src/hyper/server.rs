@@ -23,7 +23,8 @@ use super::timer::ConnectionTimer;
 use crate::context::{RequestEnd, ServerScopes};
 use crate::drain::{Connection, Connections};
 use crate::io::runtime_for;
-use crate::{Body, BodyError, Handler, Limits, Listener, RequestContext, RequestId};
+use crate::{Acceptor, ConnectionInfo};
+use crate::{Body, BodyError, Handler, Limits, RequestContext, RequestId};
 
 /// How a server behaves. The defaults suit a server behind a front end.
 #[derive(Debug, Clone, Copy)]
@@ -97,7 +98,7 @@ pub struct ServerBuilder<L = (), H = ()> {
 }
 
 impl<L, H> ServerBuilder<L, H> {
-    pub fn listener<T: Listener>(self, listener: T) -> ServerBuilder<T, H> {
+    pub fn listener<T: Acceptor>(self, listener: T) -> ServerBuilder<T, H> {
         ServerBuilder {
             listener,
             handler: self.handler,
@@ -127,7 +128,7 @@ impl<L, H> ServerBuilder<L, H> {
     }
 }
 
-impl<L: Listener, H: Handler> ServerBuilder<L, H> {
+impl<L: Acceptor, H: Handler> ServerBuilder<L, H> {
     /// Starts serving. It fails when the listener has no address, or when which runtime to serve on is not settled.
     pub fn build(self) -> io::Result<Server> {
         let runtime = runtime_for(self.runtime, self.listener.runtime())?;
@@ -145,7 +146,7 @@ impl Server {
         }
     }
 
-    fn start<L: Listener, H: Handler>(
+    fn start<L: Acceptor, H: Handler>(
         listener: L,
         handler: H,
         config: Config,
@@ -221,7 +222,7 @@ fn retryable(error: &io::Error) -> bool {
     ) || matches!(error.raw_os_error(), Some(23 | 24))
 }
 
-async fn accept_loop<L: Listener, H: Handler>(
+async fn accept_loop<L: Acceptor, H: Handler>(
     listener: L,
     handler: Arc<H>,
     shared: Arc<Shared>,
@@ -232,12 +233,13 @@ async fn accept_loop<L: Listener, H: Handler>(
             Either::Second(accepted) => accepted,
         };
         match accepted {
-            Ok((io, _)) if shared.at_capacity() => drop(io),
-            Ok((io, peer)) => {
+            Ok((io, ..)) if shared.at_capacity() => drop(io),
+            Ok((io, peer, info)) => {
                 let counted = Connections::admit(&shared.connections);
                 shared.scopes.scope.spawn(serve(
                     io,
                     peer,
+                    info,
                     Arc::clone(&handler),
                     Arc::clone(&shared),
                     counted,
@@ -257,6 +259,7 @@ async fn accept_loop<L: Listener, H: Handler>(
 async fn serve<I, H>(
     io: I,
     peer: SocketAddr,
+    info: ConnectionInfo,
     handler: Arc<H>,
     shared: Arc<Shared>,
     _counted: Connection,
@@ -271,6 +274,7 @@ async fn serve<I, H>(
         handler,
         shared: Arc::clone(&shared),
         peer,
+        info,
         abort: abort.clone(),
         timer: timer.clone(),
     };
@@ -303,6 +307,7 @@ struct Service<H> {
     handler: Arc<H>,
     shared: Arc<Shared>,
     peer: SocketAddr,
+    info: ConnectionInfo,
     abort: CancellationToken,
     timer: ConnectionTimer,
 }
@@ -337,6 +342,7 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
             &self.shared.scopes,
             deadline,
             Some(self.peer),
+            self.info.clone(),
         );
         Responding::Handling(Handling {
             handled: Contained::new(&*self.handler, Request::from_parts(parts, body), context),

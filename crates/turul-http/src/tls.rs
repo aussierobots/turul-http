@@ -2,8 +2,11 @@
 //! client.
 //!
 //! The application supplies the `rustls` configuration, and with it the crypto provider, the certificates and what is
-//! trusted. Nothing here chooses any of them. The server and client speak HTTP/1.1, so a configuration that names
-//! protocols for ALPN names `http/1.1`.
+//! trusted. Nothing here chooses any of them. The server and client speak HTTP/1.1, so a configuration that offers any
+//! other protocol by ALPN is refused.
+//!
+//! A server that asks clients for certificates, through the configuration's verifier, gives each request the ones its
+//! client proved it holds: [`RequestContext::peer_certificates`](crate::RequestContext::peer_certificates).
 
 use std::future::Future;
 use std::io;
@@ -12,6 +15,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
+use bytes::Bytes;
 use futures_io::{AsyncRead, AsyncWrite};
 use http::Uri;
 use turul_rt_core::net::{Connect, Listener};
@@ -23,8 +27,21 @@ use futures_rustls::pki_types::ServerName;
 use futures_rustls::rustls::{ClientConfig, ServerConfig};
 use futures_rustls::{Accept, client, server};
 
-use crate::Connector;
 use crate::io::authority;
+use crate::{Acceptor, ConnectionInfo, Connector};
+
+/// The configuration may offer HTTP/1.1 by ALPN, or nothing: a peer that chose another protocol would be answered in
+/// this one.
+fn only_http1(protocols: &[Vec<u8>]) -> io::Result<()> {
+    if protocols.iter().all(|protocol| protocol == b"http/1.1") {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the TLS configuration offers a protocol other than http/1.1 by ALPN",
+        ))
+    }
+}
 
 /// Accepts connections from `L` and serves TLS on them.
 ///
@@ -36,22 +53,27 @@ pub struct TlsListener<L> {
 }
 
 impl<L: Listener> TlsListener<L> {
-    pub fn new(inner: L, config: Arc<ServerConfig>) -> Self {
-        Self {
+    pub fn new(inner: L, config: Arc<ServerConfig>) -> io::Result<Self> {
+        only_http1(&config.alpn_protocols)?;
+        Ok(Self {
             inner,
             acceptor: config.into(),
-        }
+        })
     }
 }
 
-impl<L: Listener> Listener for TlsListener<L> {
+impl<L: Listener> Acceptor for TlsListener<L> {
     type Io = ServerStream<L::Io>;
 
-    fn accept(&self) -> BoxFuture<'_, io::Result<(Self::Io, SocketAddr)>> {
+    fn accept(&self) -> BoxFuture<'_, io::Result<(Self::Io, SocketAddr, ConnectionInfo)>> {
         Box::pin(async {
             let (io, peer) = self.inner.accept().await?;
-            let handshake = self.acceptor.accept(io);
-            Ok((ServerStream(State::Handshaking(Box::new(handshake))), peer))
+            let info = ConnectionInfo::new();
+            let stream = ServerStream {
+                state: State::Handshaking(Box::new(self.acceptor.accept(io))),
+                info: info.clone(),
+            };
+            Ok((stream, peer, info))
         })
     }
 
@@ -66,7 +88,10 @@ impl<L: Listener> Listener for TlsListener<L> {
 
 /// The server's end of a TLS connection. Until the handshake is done, reading and writing wait on it through one waker,
 /// so both are polled from one task.
-pub struct ServerStream<Io>(State<Io>);
+pub struct ServerStream<Io> {
+    state: State<Io>,
+    info: ConnectionInfo,
+}
 
 enum State<Io> {
     Handshaking(Box<Accept<Io>>),
@@ -76,16 +101,27 @@ enum State<Io> {
 
 impl<Io: AsyncRead + AsyncWrite + Unpin> ServerStream<Io> {
     fn poll_open(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<&mut server::TlsStream<Io>>> {
-        if let State::Handshaking(handshake) = &mut self.0 {
+        if let State::Handshaking(handshake) = &mut self.state {
             match ready!(Pin::new(handshake).poll(cx)) {
-                Ok(stream) => self.0 = State::Open(Box::new(stream)),
+                Ok(stream) => {
+                    // The handshake has verified them.
+                    if let Some(certificates) = stream.get_ref().1.peer_certificates() {
+                        self.info.set_peer_certificates(
+                            certificates
+                                .iter()
+                                .map(|der| Bytes::copy_from_slice(der))
+                                .collect(),
+                        );
+                    }
+                    self.state = State::Open(Box::new(stream));
+                }
                 Err(error) => {
-                    self.0 = State::Failed;
+                    self.state = State::Failed;
                     return Poll::Ready(Err(error));
                 }
             }
         }
-        match &mut self.0 {
+        match &mut self.state {
             State::Open(stream) => Poll::Ready(Ok(stream)),
             _ => Poll::Ready(Err(io::Error::new(
                 io::ErrorKind::NotConnected,
@@ -123,7 +159,7 @@ impl<Io: AsyncRead + AsyncWrite + Unpin> AsyncWrite for ServerStream<Io> {
 
     fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         // A connection closed before its handshake is done has nothing to say: dropping it closes the socket.
-        match &mut self.get_mut().0 {
+        match &mut self.get_mut().state {
             State::Open(stream) => Pin::new(stream).poll_close(cx),
             _ => Poll::Ready(Ok(())),
         }
@@ -137,11 +173,12 @@ pub struct TlsConnector<C> {
 }
 
 impl<C: Connect> TlsConnector<C> {
-    pub fn new(inner: C, config: Arc<ClientConfig>) -> Self {
-        Self {
+    pub fn new(inner: C, config: Arc<ClientConfig>) -> io::Result<Self> {
+        only_http1(&config.alpn_protocols)?;
+        Ok(Self {
             inner,
             connector: config.into(),
-        }
+        })
     }
 }
 

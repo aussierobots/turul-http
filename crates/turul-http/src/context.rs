@@ -10,6 +10,9 @@ use turul_rt_core::{
     CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle,
 };
 
+use bytes::Bytes;
+
+use crate::ConnectionInfo;
 #[cfg(feature = "hyper")]
 use crate::lazy::Lazy;
 
@@ -35,6 +38,7 @@ pub struct RequestContext {
     /// Bounds the time until the response head is produced; a streaming body is not subject to it.
     pub deadline: Option<Instant>,
     pub remote_addr: Option<SocketAddr>,
+    connection: ConnectionInfo,
     owner: Owner,
 }
 
@@ -119,8 +123,15 @@ impl RequestContext {
             request_id,
             deadline,
             remote_addr,
+            connection: ConnectionInfo::default(),
             owner: Owner::Lent { scope, shutdown },
         }
+    }
+
+    /// The certificates the client proved it holds, in DER, its own first; empty where the connection asked for none or
+    /// the host does not say. What they permit is the application's to decide.
+    pub fn peer_certificates(&self) -> &[Bytes] {
+        self.connection.peer_certificates()
     }
 
     /// The context of a request the hyper server is serving, and what ends it.
@@ -130,6 +141,7 @@ impl RequestContext {
         server: &Arc<ServerScopes>,
         deadline: Option<Instant>,
         remote_addr: Option<SocketAddr>,
+        connection: ConnectionInfo,
     ) -> (Self, RequestEnd) {
         let served = Arc::new(Served {
             server: Arc::clone(server),
@@ -137,6 +149,7 @@ impl RequestContext {
             shutdown: OnceLock::new(),
         });
         let context = Self {
+            connection,
             request_id,
             deadline,
             remote_addr,

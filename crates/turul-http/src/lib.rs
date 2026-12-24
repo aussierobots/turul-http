@@ -46,7 +46,7 @@ pub use context::{RequestContext, RequestId};
 pub use error::{BodyError, HttpError};
 pub use handler::Handler;
 pub use http::{self, HeaderMap, Method, Request, Response, StatusCode, Uri};
-pub use io::{Connector, TcpConnector};
+pub use io::{Acceptor, ConnectionInfo, Connector, TcpConnector};
 pub use limits::Limits;
 pub use turul_rt_core::net::Listener;
 

@@ -1569,8 +1569,10 @@ version = "0.0.1"
 dependencies = [
  "bytes",
  "futures-io",
+ "futures-rustls",
  "http-body",
  "proptest",
+ "rcgen",
  "thiserror",
  "turul-http",
  "turul-rt",

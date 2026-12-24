@@ -1,7 +1,34 @@
-//! Server-sent events over real connections on each backend.
+//! Server-sent events over real connections on each backend, in the clear and over TLS.
+
+use std::sync::Arc;
+
+use turul_http::tls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use turul_http::tls::rustls::{ClientConfig, RootCertStore, ServerConfig, crypto};
+
+/// A server's configuration with a fresh certificate for the loopback address, and a client's that trusts it.
+fn loopback_tls() -> (Arc<ServerConfig>, Arc<ClientConfig>) {
+    let made = rcgen::generate_simple_self_signed(["127.0.0.1".to_owned()]).unwrap();
+    let certificate = made.cert.der().clone();
+    let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()));
+    let provider = Arc::new(crypto::aws_lc_rs::default_provider());
+    let server = ServerConfig::builder_with_provider(Arc::clone(&provider))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.clone()], key)
+        .unwrap();
+    let mut roots = RootCertStore::empty();
+    roots.add(certificate).unwrap();
+    let client = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    (Arc::new(server), Arc::new(client))
+}
 
 macro_rules! suite {
-    ($module:ident, $backend:literal) => {
+    ($module:ident, $backend:literal, $tls:literal) => {
         mod $module {
             use http_body::Body as _;
             use std::future::poll_fn;
@@ -10,12 +37,12 @@ macro_rules! suite {
             use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
             use std::task::{Context, Poll};
             use std::time::Duration;
-            use turul_http::conformance::{SocketTransport, Transport};
+            use turul_http::conformance::{SocketTransport, TlsSocketTransport, Transport};
             use turul_http::hyper::{ClientConfig, Config};
             use turul_http::{
                 Body, Handler, Limits, Request, RequestContext, Response, SendOptions, Uri,
             };
-            use turul_rt::net::{Net, TcpListener};
+            use turul_rt::net::TcpListener;
             use turul_rt::{BoxFuture, Runtime, RuntimeHandle};
             use turul_sse::{Decoder, Event, EventStream, Item, SendError, StreamConfig};
 
@@ -26,15 +53,22 @@ macro_rules! suite {
             }
 
             fn run<F: std::future::Future>(
-                check: impl FnOnce(SocketTransport<Net, Listen>) -> F,
+                check: impl FnOnce(Arc<dyn Transport>) -> F,
             ) -> F::Output {
                 let runtime = Runtime::builder()
                     .backend($backend)
                     .worker_threads(4)
                     .build()
                     .expect("runtime builds");
-                let transport =
-                    SocketTransport::new(runtime.handle(), runtime.net(), listen as Listen);
+                let (handle, net) = (runtime.handle(), runtime.net());
+                let transport: Arc<dyn Transport> = if $tls {
+                    let (server, client) = super::loopback_tls();
+                    let tls =
+                        TlsSocketTransport::new(handle, net, listen as Listen, server, client);
+                    Arc::new(tls)
+                } else {
+                    Arc::new(SocketTransport::new(handle, net, listen as Listen))
+                };
                 let handle = runtime.handle();
                 runtime.block_on(async move {
                     handle
@@ -456,5 +490,7 @@ macro_rules! suite {
     };
 }
 
-suite!(tokio, "tokio");
-suite!(native, "native");
+suite!(tokio, "tokio", false);
+suite!(native, "native", false);
+suite!(tokio_tls, "tokio", true);
+suite!(native_tls, "native", true);

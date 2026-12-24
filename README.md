@@ -64,14 +64,14 @@ For TLS on Linux and macOS, turn on the `tls` feature and wrap the sockets. You 
 ```rust
 use turul_http::tls::{TlsConnector, TlsListener};
 
-let listener = TlsListener::new(TcpListener::bind(address).await?, server_config);
+let listener = TlsListener::new(TcpListener::bind(address).await?, server_config)?;
 let server = Server::builder().listener(listener).handler(hello).build()?;
 
-let connector = TlsConnector::new(Net::current()?, client_config); // `http` and `https`
+let connector = TlsConnector::new(Net::current()?, client_config)?; // `http` and `https`
 let client = Client::builder().connector(connector).build()?;
 ```
 
-A client without a TLS connector refuses an `https` address; it never sends it in the clear. On WebAssembly the host does TLS.
+A client without a TLS connector refuses an `https` address; it never sends it in the clear. If the server configuration asks clients for certificates, a handler reads the verified ones with `cx.peer_certificates()`. On WebAssembly the host does TLS.
 
 Handlers, bodies and the `HttpClient` trait are the same everywhere. How a server starts is not: natively you give it a listener, and on WASI the host calls your component once for each request and you pass it to `wasi::serve`. Each adapter exists only on its own target.
 
@@ -112,11 +112,11 @@ There is no browser example yet, and the `fetch` client has not been run in a wo
 
 ## Status
 
-The native server and client are HTTP/1.1 only, with or without TLS; HTTP/2 is not built. `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
+The native server and client are HTTP/1.1 only, with or without TLS; [HTTP/2](docs/adr/ADR-004-http2.md) is planned and not built. `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Learn more
 
-- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Proposed), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted) and [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed)
+- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Proposed), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted), [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed) and [HTTP/2](docs/adr/ADR-004-http2.md) (Proposed)
 - [Performance](docs/plans/performance.md), measured on one machine
 - [Load harnesses](benchmarks/rpc/README.md) and [connection bursts](docs/plans/connection-burst-investigation.md)
 

@@ -1,8 +1,11 @@
 use std::io;
+use std::net::SocketAddr;
+use std::sync::{Arc, OnceLock};
 
+use bytes::Bytes;
 use futures_io::{AsyncRead, AsyncWrite};
 use http::Uri;
-use turul_rt_core::net::Connect;
+use turul_rt_core::net::{Connect, Listener};
 use turul_rt_core::{BoxFuture, MaybeSend, MaybeSync, RuntimeHandle};
 
 /// Opens a connection to the authority of `uri`. It sees the scheme, so one client can serve plain and TLS
@@ -21,6 +24,72 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
     /// The runtime its sockets belong to, when they belong to one. A client takes it as its own, and refuses another.
     fn runtime(&self) -> Option<RuntimeHandle> {
         None
+    }
+}
+
+/// What is known about a connection beyond its bytes and its peer's address. A clone shares it, so that an [`Acceptor`]
+/// can hand it over at once and its stream can fill it in later.
+#[derive(Clone, Default, Debug)]
+pub struct ConnectionInfo(Option<Arc<OnceLock<Vec<Bytes>>>>);
+
+impl ConnectionInfo {
+    /// For a connection that may have something to tell. [`ConnectionInfo::default`] is for one that never will, and
+    /// costs nothing.
+    pub fn new() -> Self {
+        Self(Some(Arc::default()))
+    }
+
+    /// Records the certificates the peer proved it holds, in DER, its own first. They are set once, and only by what
+    /// has verified them.
+    pub fn set_peer_certificates(&self, certificates: Vec<Bytes>) {
+        if let Some(held) = &self.0 {
+            let _ = held.set(certificates);
+        }
+    }
+
+    /// The peer's verified certificates, its own first; empty where it gave none.
+    pub fn peer_certificates(&self) -> &[Bytes] {
+        self.0
+            .as_ref()
+            .and_then(|held| held.get())
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Accepts connections for a server, with what is known about each. Every [`Listener`] is one that knows nothing more
+/// than the peer's address; a listener with more to tell, such as a TLS one, implements this itself.
+pub trait Acceptor: MaybeSend + MaybeSync + 'static {
+    type Io: AsyncRead + AsyncWrite + Unpin + MaybeSend + 'static;
+
+    /// Waits for the next connection.
+    fn accept(&self) -> BoxFuture<'_, io::Result<(Self::Io, SocketAddr, ConnectionInfo)>>;
+
+    /// The address listened on.
+    fn local_addr(&self) -> io::Result<SocketAddr>;
+
+    /// The runtime its sockets belong to, when they belong to one.
+    fn runtime(&self) -> Option<RuntimeHandle> {
+        None
+    }
+}
+
+impl<L: Listener> Acceptor for L {
+    type Io = L::Io;
+
+    fn accept(&self) -> BoxFuture<'_, io::Result<(L::Io, SocketAddr, ConnectionInfo)>> {
+        let accepting = Listener::accept(self);
+        Box::pin(async {
+            let (io, peer) = accepting.await?;
+            Ok((io, peer, ConnectionInfo::default()))
+        })
+    }
+
+    fn local_addr(&self) -> io::Result<SocketAddr> {
+        Listener::local_addr(self)
+    }
+
+    fn runtime(&self) -> Option<RuntimeHandle> {
+        Listener::runtime(self)
     }
 }
 

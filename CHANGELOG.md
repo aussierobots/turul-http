@@ -10,6 +10,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - TLS for the native server and client: `turul_http::tls`, behind the `tls` feature, over `futures-rustls`. The application supplies the `rustls` configuration and crypto provider.
 - `Connector::supports` says which schemes a connector connects for, `http` alone by default.
+- Client certificates: `RequestContext::peer_certificates`, filled through the new `Acceptor` and `ConnectionInfo`, which every `Listener` implements. A TLS configuration offering an ALPN protocol other than `http/1.1` is refused.
+- `conformance::TlsSocketTransport` runs the transport checks over TLS.
 
 ### Fixed
 
