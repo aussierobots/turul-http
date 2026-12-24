@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What limits request throughput on one machine, and what long computations do to short requests. macOS only.
+"""What limits request throughput on one machine, and what long computations do to short requests. macOS and Linux.
 
 Usage: ceiling.py ceiling|fixed|mixed|agent OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
@@ -40,10 +40,16 @@ computing calls at their own rates.
 
 Rows of each pair by run in `summary.py --base tokio`.
 
+Cores. On Linux, SERVER_CPUS and LOAD_CPUS (`taskset` lists) pin the server and everything that loads it, and each
+row of `fixed` or `agent` records them and the server's context switches a second; WORKERS (4) is its worker count.
+macOS cannot pin, so on a machine with two levels of core such a row says what share of the server's CPU time was on the
+faster one, `server_fast_core_pct`.
+
 Two machines (`fixed` only): REMOTE is a command prefix that runs a server elsewhere, such as "ssh user@host", BIND
 the address it listens on there, and each SERVER_BINARY a path on that machine. The servers then accept connections
 from the network: use a private one.
 """
+import ctypes
 import json
 import os
 import re
@@ -71,7 +77,10 @@ RUNS = int(os.environ.get("RUNS", "3"))
 DURATION = int(os.environ.get("DURATION", "6"))
 WARM = float(os.environ.get("WARM", "2"))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
-SERVER_WORKERS = "4"
+SERVER_WORKERS = os.environ.get("WORKERS", "4")
+LINUX = sys.platform == "linux"
+SERVER_CPUS = os.environ.get("SERVER_CPUS", "")
+LOAD_CPUS = os.environ.get("LOAD_CPUS", "")
 REMOTE = shlex.split(os.environ.get("REMOTE", ""))
 BIND = os.environ.get("BIND", "")
 RATES = [int(r) for r in os.environ.get("RATES", "50000 75000 100000 150000").split()]
@@ -89,12 +98,68 @@ def environment(backend, settings=None):
     return env
 
 
+def pinned(cpus, command):
+    return ["taskset", "-c", cpus, *command] if cpus else command
+
+
+def time_wait():
+    if LINUX:
+        count = 0
+        for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+            if os.path.exists(table):
+                with open(table, encoding="ascii") as lines:
+                    count += sum(line.split()[3] == "06" for line in list(lines)[1:])
+        return count
+    closing = subprocess.run("netstat -an -p tcp | grep -c TIME_WAIT", shell=True, capture_output=True, text=True)
+    return int(closing.stdout.strip() or 0)
+
+
+# Linux keeps a closed connection for a minute, and has ports to spare: waiting for few would add a minute a run.
+TIME_WAIT_LIMIT = 10_000 if LINUX else 500
+
+
 def drain():
     for _ in range(90):
-        closing = subprocess.run("netstat -an -p tcp | grep -c TIME_WAIT", shell=True, capture_output=True, text=True)
-        if int(closing.stdout.strip() or 0) < 500:
+        if time_wait() < TIME_WAIT_LIMIT:
             return
         time.sleep(1)
+
+
+class Usage(ctypes.Structure):  # macOS `rusage_info_v6`: 16 bytes, then 64-bit fields.
+    _fields_ = [("uuid", ctypes.c_uint8 * 16), ("v", ctypes.c_uint64 * 64)]
+
+
+def scheduling(pid):
+    """What the server's threads have done so far: on Linux their context switches; on macOS, where there are two levels
+    of core, their CPU time and the part of it on the faster level."""
+    if REMOTE:
+        return None
+    if LINUX:
+        switches = 0
+        for task in os.listdir(f"/proc/{pid}/task"):
+            try:
+                with open(f"/proc/{pid}/task/{task}/status", encoding="ascii") as status:
+                    switches += sum(int(line.split()[1]) for line in status if "ctxt_switches" in line)
+            except (FileNotFoundError, ProcessLookupError):  # The thread has ended.
+                pass
+        return {"switches": switches, "at": time.monotonic()}
+    levels = subprocess.run(["sysctl", "-n", "hw.nperflevels"], capture_output=True, text=True).stdout.strip()
+    usage = Usage()
+    if levels in ("", "1") or ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 6, ctypes.byref(usage)):
+        return None
+    # user_time and system_time; user_ptime and system_ptime, the same on the first level.
+    return {"cpu": usage.v[0] + usage.v[1], "fast": usage.v[36] + usage.v[37]}
+
+
+def scheduling_row(before, after):
+    row = {"workers": SERVER_WORKERS}
+    if SERVER_CPUS and not REMOTE:
+        row.update(server_cpus=SERVER_CPUS, load_cpus=LOAD_CPUS or "-")
+    if before and after and LINUX:
+        row["server_switches_per_s"] = round((after["switches"] - before["switches"]) / (after["at"] - before["at"]))
+    elif before and after and after["cpu"] > before["cpu"]:
+        row["server_fast_core_pct"] = round(100 * (after["fast"] - before["fast"]) / (after["cpu"] - before["cpu"]))
+    return row
 
 
 def serve(name, scratch, index):
@@ -106,6 +171,8 @@ def serve(name, scratch, index):
     if REMOTE:
         # The environment does not travel with the command.
         command = REMOTE + ["env", *(f"{k}={v}" for k, v in env.items() if k.startswith("TURUL_")), *command]
+    if not REMOTE:
+        command = pinned(SERVER_CPUS, command)
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
     return process, process.stdout.readline().split()[1]
 
@@ -116,6 +183,13 @@ def stop(process):
 
 
 def cpu_seconds(pid):
+    if LINUX:  # `ps` counts whole seconds there.
+        try:
+            with open(f"/proc/{pid}/stat", encoding="ascii") as stat:
+                fields = stat.read().rpartition(")")[2].split()
+        except FileNotFoundError:
+            return 0.0
+        return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
     clock = subprocess.run(["ps", "-o", "time=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
     if not clock:
         return 0.0
@@ -126,7 +200,16 @@ def cpu_seconds(pid):
 
 
 def machine():
-    """(idle %, kernel_task %) over one second."""
+    """(idle %, kernel_task %) over one second; Linux has no kernel_task."""
+    if LINUX:
+        def ticks():
+            with open("/proc/stat", encoding="ascii") as stat:
+                values = [int(v) for v in stat.readline().split()[1:9]]
+            return values[3] + values[4], sum(values)
+        idle, total = ticks()
+        time.sleep(1)
+        later_idle, later_total = ticks()
+        return round(100 * (later_idle - idle) / (later_total - total), 2), "-"
     text = subprocess.run(["top", "-l", "2", "-s", "1", "-n", "30", "-o", "cpu", "-stats", "command,cpu"],
                           capture_output=True, text=True).stdout
     text = text[text.rindex("Processes:"):]
@@ -151,7 +234,7 @@ def harness(addr, workload, active, threads, rate=0, seconds=DURATION, long_env=
     command = [load_binary, "load", addr, workload, str(seconds), str(active), str(threads)]
     if rate:
         command.append(str(rate))
-    return subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    return subprocess.Popen(pinned(LOAD_CPUS, command), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
 
 
 def harness_row(process):
@@ -172,7 +255,7 @@ def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, 
         command.append("--wait-ongoing-requests-after-deadline")
     if record:
         command += ["--db-url", record]
-    return subprocess.Popen(command + [f"http://{addr}{path}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    return subprocess.Popen(pinned(LOAD_CPUS, command + [f"http://{addr}{path}"]), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
 
 
@@ -289,9 +372,9 @@ def fixed(name, rate, scratch):
     load = oha(addr, 1000, rate, DURATION, record=record)
     # The connections are open and the warm-up is over; the window ends before the load does.
     time.sleep(WARM)
-    before = stats(addr)
+    before, sched_before = stats(addr), scheduling(process.pid)
     time.sleep(DURATION - WARM - 0.5)
-    after = stats(addr)
+    after, sched_after = stats(addr), scheduling(process.pid)
     row = oha_row(load)
     row.update(run_p99_us=row["p99_us"], **steady(record))
     served_life = int(stop(process).get("served", 0))
@@ -303,7 +386,7 @@ def fixed(name, rate, scratch):
         "p50_us": row["p50_us"], "p99_us": row["p99_us"], "p999_us": row["p999_us"],
         "run_p99_us": row["run_p99_us"],
         "failures": row["failures"], "aborted": row["aborted"], "answered": row["answered"],
-        "served_life": served_life, "errors": row["errors"],
+        "served_life": served_life, "errors": row["errors"], **scheduling_row(sched_before, sched_after),
     }
 
 
@@ -449,11 +532,11 @@ def agent(name, loads, scratch):
                           threads=min(8, max(2, spec["rate"] // 8000)), record=records[label])
                for label, spec in loads.items()}
     time.sleep(WARM)
-    before = stats(addr)
+    before, sched_before = stats(addr), scheduling(process.pid)
     began = time.monotonic()
     idle, _ = machine()
     time.sleep(max(0.0, DURATION - WARM - 0.5 - (time.monotonic() - began)))
-    after = stats(addr)
+    after, sched_after = stats(addr), scheduling(process.pid)
     seen = {label: oha_row(running[label], loads[label]["ok"]) for label in loads}
     for label, got in seen.items():
         got.update(run_p99_us=got["p99_us"], **steady(records[label]))
@@ -476,7 +559,7 @@ def agent(name, loads, scratch):
                cancel_errors=cancelled.get("failure_classes", "-"),
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
-    row.update(stranded=live, leaked=entered - released)
+    row.update(stranded=live, leaked=entered - released, **scheduling_row(sched_before, sched_after))
     return row
 
 

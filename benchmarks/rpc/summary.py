@@ -18,9 +18,10 @@ COLUMNS = [("per_s", "per_s"), ("cpu_us_per_op", "cpu_us"), ("p99_us", "p99_us")
            ("p50_us", "p50_us"), ("p999_us", "p999_us"), ("short_during_p50_us", "short_p50"),
            ("short_during_p99_us", "short_p99"), ("short_during_p999_us", "short_p999"),
            ("control_p99_us", "control_p99"), ("tick_delivery_p99_us", "tick_p99"), ("release_p99_us", "release_p99"),
-           ("server_cores", "cores"), ("rate_ratio", "rate")] + [
-    (f"{load}_p99_us", f"{load}_p99") for load in ("send", "stream", "poll", "tool", "call", "list", "notify",
-                                                   "progress")]
+           ("server_cores", "cores"), ("rate_ratio", "rate"), ("server_switches_per_s", "switches"),
+           ("control_p50_us", "control_p50")] + [
+    (f"{load}_{point}_us", f"{load}_{point}") for load in ("send", "stream", "poll", "tool", "call", "list", "notify",
+                                                          "progress") for point in ("p50", "p99")]
 
 
 def instructions_per_operation(row):
@@ -61,6 +62,9 @@ def main(arguments):
         with open(path, encoding="utf-8") as rows:
             for line in rows:
                 row = dict(field.split("=", 1) for field in line.rstrip("\n").split("\t") if "=" in field)
+                if "error" in row:  # A case that could not run has no figures.
+                    print(f"error: {row.get('case')} {row.get('server')} run {row.get('run')}: {row['error']}")
+                    continue
                 instructions_per_operation(row)
                 study = (row["workload"], row["load"], row["offered_per_s"], row["active"])
                 studies[study][row["server"]][int(row["run"])] = row

@@ -1,0 +1,14 @@
+M5 Max, hw.perflevel0 = 6 Super, hw.perflevel1 = 12 Performance; turul-http 2f99701 binaries at turul-rt 7a86038; a2a, 1,000 connections, 4 workers, 8 s runs, shares over 4.5 s from 2.5 s in; time_on_level0 = share of user and system time on Super
+calibration: busy loop time_on_level0=99% GHz=4.54; the same under taskpolicy -b time_on_level0=0% GHz=1.64
+a2a-50k native run0: server time_on_level0=98% cycles_on_level0=99% GHz=4.14 ipc=1.68 | oha time_on_level0=89% cycles_on_level0=93% GHz=3.93 ipc=1.11 | control_p50=150 poll_p50=402 cpu_us=38.594
+a2a-50k tokio-e7 run0: server time_on_level0=97% cycles_on_level0=98% GHz=4.13 ipc=1.70 | oha time_on_level0=84% cycles_on_level0=89% GHz=3.93 ipc=1.14 | control_p50=106 poll_p50=248 cpu_us=38.687
+a2a-100k native run0: server time_on_level0=82% cycles_on_level0=83% GHz=4.20 ipc=1.62 | oha time_on_level0=54% cycles_on_level0=56% GHz=4.12 ipc=0.82 | control_p50=266 poll_p50=468 cpu_us=26.743
+a2a-100k tokio-e7 run0: server time_on_level0=75% cycles_on_level0=75% GHz=4.22 ipc=1.53 | oha time_on_level0=49% cycles_on_level0=50% GHz=4.13 ipc=0.76 | control_p50=84 poll_p50=449 cpu_us=28.32
+a2a-50k native run1: server time_on_level0=91% cycles_on_level0=92% GHz=4.15 ipc=1.65 | oha time_on_level0=81% cycles_on_level0=83% GHz=4.01 ipc=1.09 | control_p50=119 poll_p50=231 cpu_us=39.19
+a2a-50k tokio-e7 run1: server time_on_level0=95% cycles_on_level0=96% GHz=4.15 ipc=1.67 | oha time_on_level0=85% cycles_on_level0=88% GHz=3.97 ipc=1.10 | control_p50=140 poll_p50=333 cpu_us=39.169
+a2a-100k native run1: server time_on_level0=88% cycles_on_level0=88% GHz=4.19 ipc=1.63 | oha time_on_level0=58% cycles_on_level0=59% GHz=4.10 ipc=0.85 | control_p50=229 poll_p50=451 cpu_us=26.642
+a2a-100k tokio-e7 run1: server time_on_level0=85% cycles_on_level0=85% GHz=4.20 ipc=1.59 | oha time_on_level0=54% cycles_on_level0=55% GHz=4.10 ipc=0.80 | control_p50=80 poll_p50=333 cpu_us=27.455
+a2a-50k native run2: server time_on_level0=98% cycles_on_level0=99% GHz=4.14 ipc=1.69 | oha time_on_level0=89% cycles_on_level0=93% GHz=3.93 ipc=1.15 | control_p50=111 poll_p50=229 cpu_us=38.902
+a2a-50k tokio-e7 run2: server time_on_level0=96% cycles_on_level0=97% GHz=4.15 ipc=1.68 | oha time_on_level0=86% cycles_on_level0=90% GHz=3.96 ipc=1.12 | control_p50=138 poll_p50=248 cpu_us=38.759
+a2a-100k native run2: server time_on_level0=79% cycles_on_level0=79% GHz=4.21 ipc=1.58 | oha time_on_level0=52% cycles_on_level0=54% GHz=4.13 ipc=0.81 | control_p50=305 poll_p50=465 cpu_us=27.239
+a2a-100k tokio-e7 run2: server time_on_level0=77% cycles_on_level0=77% GHz=4.22 ipc=1.54 | oha time_on_level0=49% cycles_on_level0=51% GHz=4.13 ipc=0.77 | control_p50=86 poll_p50=412 cpu_us=28.283

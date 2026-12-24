@@ -62,7 +62,8 @@ benchmarks/rpc/compile_times.sh SCRATCH_DIR   # compile-times.tsv: check and bui
 benchmarks/rpc/profile.sh OUT_DIR             # where the CPU goes: by kind of work, and syscalls per operation
 benchmarks/rpc/syscalls.sh OUT.tsv            # the system calls for each socket write, by name
 benchmarks/rpc/self-wake.sh NEW_DIR           # whether a connection's task wakes itself, with a probe patched in
-benchmarks/rpc/ceiling.py ceiling|fixed|mixed # loopback limit, fixed rates and mixed load; usage in the file
+benchmarks/rpc/ceiling.py ceiling|fixed|mixed|agent # loopback limit, fixed rates, mixed and agent-shaped load; usage in the file
+benchmarks/rpc/linux.sh DIR STAGE              # the fixed-rate and agent studies on Linux with pinned cores, below
 ```
 
 The measurements need a quiet machine. To measure fixed revisions while either working tree moves, run the scripts from clones of the two repositories side by side, as `scripts/check-pinned.sh` makes them.
@@ -72,6 +73,43 @@ The measurements need a quiet machine. To measure fixed revisions while either w
 A server started with `serve WORKERS COALESCE` joins a stream's frames into writes (`Body::coalesce`); in `run.sh` that is a server named with `+coalesce`.
 
 "Touched" compile times rebuild only the consumer after its own source changes. They say nothing about rebuilding after a change to a library.
+
+## On Linux, with pinned cores
+
+On macOS a thread cannot be pinned, and on a chip with two kinds of core a run's share of each moves ([`performance.md`](../../docs/plans/performance.md), Core types), so the tuning is redone on Linux from the start. Nothing measured on macOS is carried over: not the load levels, the best settings or the ranking.
+
+**Machine.** Bare metal, not a virtual machine; at least 8 physical cores (4 for the server, the rest for the load); nothing else running. `cpufreq` governor `performance` and, where the machine allows it, turbo off, both set by whoever owns the box (`sudo cpupower frequency-set -g performance`). A raised open-file limit (`ulimit -n 65536`). Rust from rustup (the toolchain file picks the version), `python3` with `sqlite3`, `taskset` and `lscpu` (util-linux), and `oha` (`cargo install oha --locked`).
+
+**Checkouts.** `turul-rt` beside `turul-http`, both from GitHub. The script clones them again into its work directory and builds turul-rt at `ci/turul-rt.rev`.
+
+```bash
+git clone git@github.com:aussierobots/turul-http.git && git clone git@github.com:aussierobots/turul-rt.git
+cd turul-http
+run() { benchmarks/rpc/linux.sh ~/turul-bench "$1"; }
+run setup      # builds three servers, chooses core sets, writes results/host.txt
+run smoke      # every setting once; stops on any failure
+run capacity   # echo as fast as it will go, and mcp-long in steps
+export LOW=... HIGH=... MCP_LOW=... MCP_HIGH=...
+run aa         # the default native server against itself
+run screen
+export NATIVE=... TOKIO=...
+run compare    # and fixed, mixed
+```
+
+**Method, in order.** Each step decides an input of the next.
+
+1. **Loads.** From `capacity`: `LOW` about a third and `HIGH` about two thirds of the smaller echo rate; `MCP_HIGH` the highest `mcp-long` step where both servers keep `rate_ratio` 1 with `cores` below about three quarters of the workers, `MCP_LOW` half of it. Whole thousands. An `mcp-long` request costs far more than an echo, so echo's capacity says nothing about its loads. Check that the load cores were not the limit: run `capacity` again with fewer `LOAD_CPUS` and a `TAG`, and see that the rate does not move.
+2. **Noise.** `aa` gives the ratio and interval between a server and itself on the shapes and loads that will be compared. A later difference no larger is not a difference. If the same server's p99 differs by more than a few per cent, fix the machine before going on.
+3. **Screen.** Each line of the two lists changes one setting from a runtime's default, or for a few Tokio lines a known combination; `tokio-unstable` is the unstable build with no setting. Read the summary over `native` for native's settings and over `tokio` for Tokio's, p50 as well as p99, CPU a request and context switches. Combine only settings that helped alone, by adding a line to the lists in the script.
+4. **Freeze, then compare.** Pick one setting a runtime, stable and `tokio_unstable` Tokio reported apart (`compare` once for each). Only these rows are judged against the criteria in [`park-review.md`](../../docs/plans/park-review.md). `fixed` and `mixed` repeat the fixed-rate and mixed studies with the same pair.
+
+**Cores.** The server has physical cores of one last-level cache and the load has the others: on a two-die AMD part, one die each. `turul-rt`'s runs on the same machine use the same sets (`cpus` in the work directory), and the two do not measure at once.
+
+**Time.** A run is about 20 s: `screen` is about 500 runs, three hours; `compare` 80; `aa` 80.
+
+A case offered more than a server can do shows `rate_ratio` below 1: it is overload, not a comparison at equal work. To see where time goes, attach `perf stat -p PID` or `perf sched record -p PID` to the server during a run; the script does not. A result that goes into git goes in `results/` with `linux` in its name, with `host.txt`; the macOS rows stay for comparison.
+
+The load and the server still share memory and the loopback path of one machine. `ceiling.py` can run the server on a second machine (`REMOTE`, `BIND`; `fixed` only).
 
 ## Results
 

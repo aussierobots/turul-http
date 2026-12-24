@@ -52,6 +52,20 @@ No gain over HTTP is established: the CPU saving turul-rt saw in runtime-only ec
 
 `adaptive:250` stays an option, not the default: set it with `TURUL_RT_NATIVE_TURN=adaptive:250`, or with `.turn("adaptive:250")` on the runtime builder from turul-rt `df8d632`. Over HTTP, `a2a` at 100,000/s had lower point estimates for control and send p99 (0.80 and 0.79) at 1.01× the CPU, and echo used 1.04 to 1.07× the CPU with p99 1.48 [0.72, 3.01] at 50,000/s; apart from the `a2a` CPU figure, every one of those intervals includes 1.
 
+## Core types (`core-types.txt`, turul-rt `7a86038`)
+
+The machine these studies ran on, an M5 Max, has 6 "Super" cores and 12 "Performance" cores, and macOS gives no way to pin a thread. Share of the server process's CPU time on the Super cores under `a2a`, three runs each, read with `proc_pid_rusage` (a busy loop reads 99%, the same loop at background priority 0%):
+
+| | 50,000/s | 100,000/s | control p50 at 100,000/s |
+|---|---|---|---|
+| native default | 91 to 98% | 79 to 88% | 229 to 305 µs |
+| tokio, `event_interval` 7 | 95 to 97% | 75 to 85% | 80 to 86 µs |
+| the load generator, `oha` | 81 to 89% | 49 to 58% | |
+
+- **The mix moves between runs**, by about ten points at 100,000/s, where the server and the load generator compete for the Super cores. It is a source of difference between runs that no study on this page controlled or recorded.
+- **It does not explain native's slower median.** At 100,000/s native had at least as large a share of Super time as tokio in each pair of runs. The figures are for a whole process, so where one thread ran is not seen.
+- Rows of `fixed` and `agent` now record the share (`server_fast_core_pct`). The tuning is to be redone on Linux with pinned cores ([method](../../benchmarks/rpc/README.md#on-linux-with-pinned-cores)); no figure on this page was taken that way.
+
 ## `a2a` over ten paired runs (`a2a-paired.*`, turul-rt `7a86038`)
 
 The `a2a` shape at 50,000 and 100,000 requests a second, 1,000 connections of which 100 cancel, 4 workers, 10 paired runs: the native default, the same with turul-rt's wake-up change (`8eb2a8e` on top), tokio with `event_interval` 7 and unstable tokio as described above. No run had a failed, aborted, stranded or leaked request. Stream p99 is that of a whole streamed request, not of the gaps between events; release p99 is how long a cancelled call's handler takes to be released. Brackets are 95% intervals.
