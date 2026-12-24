@@ -533,6 +533,27 @@ AGENT = {
 CONNECTIONS, CANCELLING = 1000, 100
 
 
+def combined(total):
+    """The a2a and mcp-long shapes offered to one server together, half of what grows with the rate to each, their
+    computing calls at half their own rates and one control load."""
+    families = [{k: v for k, v in AGENT[shape].items() if k not in ("control", "tool")} for shape in ("a2a", "mcp-long")]
+    fixed_loads = {"control": CONTROL,
+                   "tool": {**AGENT["a2a"]["tool"], "rate": 250, "connections": 16},
+                   "busy": {**AGENT["mcp-long"]["tool"], "rate": 50, "connections": 32}}
+    rate = (total - sum(v["rate"] for v in fixed_loads.values())) / 2
+    free = CONNECTIONS - CANCELLING - sum(v["connections"] for v in fixed_loads.values())
+    out = dict(fixed_loads)
+    for index, family in enumerate(families):
+        room = free // 2 + index * (free % 2)
+        rates, connections = (sum(v[key] for v in family.values()) for key in ("rate", "connections"))
+        for name, spec in family.items():
+            out[name] = {**spec, "rate": round(spec["rate"] * rate / rates),
+                         "connections": int(spec["connections"] * room / connections)}
+        first = next(iter(family))
+        out[first]["connections"] += room - sum(out[name]["connections"] for name in family)
+    return out
+
+
 def scaled(loads, total):
     """`loads` offered at `total` requests a second in all over CONNECTIONS connections, of which CANCELLING are the
     cancelling clients'. The control requests and the computing calls keep their rates and connections, so the computing
@@ -551,12 +572,22 @@ def scaled(loads, total):
 
 AGENT.update({f"{shape}-{total // 1000}k": scaled(AGENT[shape], total)
               for shape in ("a2a", "mcp-long") for total in RATES if total})
+# Streams held open for the whole run, beside the connections of the load, for the cases that have them.
+LIVE_STREAMS = 1000
+for total in (t for t in RATES if t):
+    AGENT[f"a2a-live-{total // 1000}k"] = AGENT[f"a2a-{total // 1000}k"]
+    AGENT[f"combined-{total // 1000}k"] = combined(total)
 
 
-def agent(name, loads, scratch):
+def agent(name, loads, scratch, live_case=False):
     drain()
     process, addr = serve(name, scratch, 0)
     cancel = harness(addr, "cancel", CANCELLING, 2, seconds=DURATION + 1)
+    live_streams = LIVE_STREAMS if live_case else 0
+    live = None
+    if live_streams:
+        live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION), str(live_streams)]),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
     records = {label: os.path.join(scratch, f"{label}.db") for label in loads}
     running = {label: oha(addr, spec["connections"], spec["rate"], DURATION, body=spec["body"], path=spec["path"],
                           threads=min(8, max(2, spec["rate"] // 8000)), record=records[label])
@@ -571,9 +602,10 @@ def agent(name, loads, scratch):
     for label, got in seen.items():
         got.update(run_p99_us=got["p99_us"], **steady(records[label]))
     cancelled = harness_row(cancel)
+    streamed = harness_row(live) if live else None
     # Nothing is offered now: what is still running or was never released has been left behind.
     time.sleep(0.5)
-    live, entered, released = counters(addr)[:3]
+    in_flight, entered, released = counters(addr)[:3]
     stop(process)
     elapsed, cpu, served = (b - a for a, b in zip(before, after))
     row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()),
@@ -585,11 +617,15 @@ def agent(name, loads, scratch):
         row.update({f"{label}_p50_us": got["p50_us"], f"{label}_p99_us": got["p99_us"],
                     f"{label}_p999_us": got["p999_us"], f"{label}_run_p99_us": got["run_p99_us"],
                     f"{label}_failures": got["failures"]})
+    if streamed:
+        row.update(live_streams=live_streams, live_per_s=streamed["per_s"], live_p50_us=streamed["delivery_p50_us"],
+                   live_p99_us=streamed["delivery_p99_us"], live_failures=streamed["failures"])
+    row.update(release_p50_us=cancelled["release_p50_us"])
     row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
-    row.update(stranded=live, leaked=entered - released, **scheduling_row(sched_before, sched_after))
+    row.update(stranded=in_flight, leaked=entered - released, **scheduling_row(sched_before, sched_after))
     return row
 
 
@@ -603,7 +639,8 @@ with tempfile.TemporaryDirectory() as scratch, open(out, "a", encoding="utf-8") 
             if run % 2 == 0:
                 name, server = order[index + len(servers) - 1 - 2 * (index % len(servers))]
             try:
-                result = one(server, cases[name], scratch)
+                live = {"live_case": True} if name.startswith(("a2a-live-", "combined-")) else {}
+                result = one(server, cases[name], scratch, **live)
             except Exception as error:  # A case that cannot run is evidence, not the end of the study.
                 result = {"error": repr(error)[:300]}
             if study in ("mixed", "agent") and "error" not in result:

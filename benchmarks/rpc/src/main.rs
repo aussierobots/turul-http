@@ -10,6 +10,9 @@
 //! run does not verify. The first second is not measured. The workloads are `unary`, `concurrent`, `notify`, `batch`,
 //! `stream`, `disconnect`, `cancel`, `mixed` and `ticks`; `direct` has no `disconnect`, `cancel` or `ticks`.
 //!
+//! `live ADDR SECONDS STREAMS` holds STREAMS live streams open for SECONDS and prints how long their events took to
+//! arrive, after the first two seconds; it fails if a stream did not stay open and in order.
+//!
 //! A line's `cpu_us_per_op` is the CPU time of the serving process over the measured window divided by the operations it
 //! finished in that window; dispatched directly, that process is also the load's. Times in microseconds that a workload
 //! does not have are `-`.
@@ -18,12 +21,14 @@ use std::io::Write;
 use std::time::Duration;
 
 use turul_http_rpc::meter::Usage;
-use turul_http_rpc::{Clients, Target, Workload, drive, percentile, served_by_thread, start};
+use turul_http_rpc::{
+    Clients, Target, Workload, drive, follow, percentile, served_by_thread, start,
+};
 use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
 
-const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
+const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let runtime = Runtime::builder().worker_threads(workers).build()?;
@@ -198,6 +203,38 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
     Ok(report.verify(workload)?)
 }
 
+/// Runs `ADDR SECONDS STREAMS`, prints the line and fails if a stream did.
+fn live(args: &[String]) -> Result<(), Failed> {
+    let [addr, seconds, streams] = args else {
+        return Err(USAGE.into());
+    };
+    let (addr, seconds, streams) = (addr.parse()?, seconds.parse()?, streams.parse()?);
+    let runtime = Runtime::builder().worker_threads(4).build()?;
+    let warm_up = Duration::from_secs(2);
+    let run_for = Duration::from_secs(seconds);
+    let followed = runtime.block_on(follow(
+        runtime.net(),
+        addr,
+        streams,
+        Duration::from_secs(1),
+        warm_up,
+        run_for,
+    ));
+    println!(
+        "events={}\tper_s={}\tdelivery_p50_us={}\tdelivery_p99_us={}\tfailures={}",
+        followed.events,
+        followed.events / run_for.saturating_sub(warm_up).as_secs().max(1),
+        at(&followed.delivery_micros, 0.5),
+        at(&followed.delivery_micros, 0.99),
+        followed.failures,
+    );
+    std::io::stdout().flush()?;
+    match followed.first_failure {
+        Some(failure) => Err(failure.into()),
+        None => Ok(()),
+    }
+}
+
 fn main() -> Result<(), Failed> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first() {
@@ -209,6 +246,7 @@ fn main() -> Result<(), Failed> {
             let (addr, rest) = rest.split_first().ok_or(USAGE)?;
             load(Target::Http(addr.parse()?), rest, 8)
         }
+        Some((mode, rest)) if mode == "live" => live(rest),
         Some((mode, rest)) if mode == "direct" => load(Target::Direct, rest, 4),
         _ => Err(USAGE.into()),
     }

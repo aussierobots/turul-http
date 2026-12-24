@@ -2,7 +2,9 @@
 //! checks every answer.
 //!
 //! `POST /rpc` takes a request, a notification or a batch. `POST /rpc/stream` answers one request with a stream of
-//! frames, and `POST /rpc/ticks` with one whose frames come [`TICK`] apart, each stamped with when it was sent.
+//! frames, and `POST /rpc/ticks` with one whose frames come [`TICK`] apart, each stamped with when it was sent. `POST
+//! /rpc/live` answers with a stream that stays open until the client leaves, a stamped event each [`LIVE_EVERY`], which
+//! [`follow`] reads.
 //! `GET /stats` says what the server's handlers have done and what the process has spent, and `GET /releases` when each
 //! waiting handler was dropped. A load drives a server over a socket
 //! ([`Target::Http`]) or calls the same dispatchers with no transport ([`Target::Direct`]), with the same bodies, request
@@ -53,6 +55,8 @@ pub const BATCH: usize = 10;
 pub const FRAMES: u32 = 16;
 /// How far apart the frames of a `ticks` stream are sent.
 pub const TICK: Duration = Duration::from_millis(2);
+/// How far apart the events of a `live` stream are sent.
+pub const LIVE_EVERY: Duration = Duration::from_millis(500);
 /// How long a client waits for the answer it is going to give up on. It covers connecting and sending, and a request
 /// that has not reached its handler by then fails the run, so it is far longer than either takes on a busy machine.
 const GIVE_UP: Duration = Duration::from_millis(100);
@@ -557,6 +561,26 @@ async fn handle(
                 Some(max_bytes) => body.coalesce(max_bytes),
                 None => body,
             };
+            with_type(body, "text/event-stream")
+        }
+        "/rpc/live" => {
+            let (events, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
+            cx.spawn(async move {
+                let _in_flight = in_flight;
+                let runtime = RuntimeHandle::current();
+                let mut due = runtime.now();
+                for seq in 0_u64.. {
+                    due += LIVE_EVERY;
+                    runtime.sleep_until(due).await;
+                    let event = Event {
+                        data: json!({ "seq": seq, "at": monotonic_ns() }).to_string(),
+                        ..Event::default()
+                    };
+                    if events.send(&event).await.is_err() {
+                        return;
+                    }
+                }
+            });
             with_type(body, "text/event-stream")
         }
         _ => refused(StatusCode::NOT_FOUND),
@@ -1914,4 +1938,131 @@ mod tests {
             assert_eq!((hash, yields), (compute(10), expected), "slice {slice}");
         }
     }
+}
+
+/// What [`follow`] read.
+#[derive(Debug, Default)]
+pub struct Followed {
+    /// Events sent after the warm-up.
+    pub events: u64,
+    /// How long each of those was on its way, in microseconds, ascending.
+    pub delivery_micros: Vec<u64>,
+    /// Streams that did not stay open and in order to the end.
+    pub failures: u64,
+    pub first_failure: Option<String>,
+}
+
+/// Holds `streams` live streams open for `run_for`, opened evenly over `open_over`. A stream fails if it is refused,
+/// ends, skips or repeats an event, or has had none for three intervals when the time is up.
+pub async fn follow(
+    net: Net,
+    addr: SocketAddr,
+    streams: usize,
+    open_over: Duration,
+    warm_up: Duration,
+    run_for: Duration,
+) -> Followed {
+    let runtime = RuntimeHandle::current();
+    let end = runtime.now() + run_for;
+    let measured_from = monotonic_ns() + warm_up.as_nanos() as u64;
+    let tasks: Vec<_> = (0..streams)
+        .map(|index| {
+            let net = net.clone();
+            let opens = runtime.now() + open_over.mul_f64(index as f64 / streams as f64);
+            runtime.spawn(async move {
+                let mut deliveries = Vec::new();
+                let runtime = RuntimeHandle::current();
+                runtime.sleep_until(opens).await;
+                let failure = follow_one(&runtime, &net, addr, end, measured_from, &mut deliveries)
+                    .await
+                    .err();
+                (deliveries, failure)
+            })
+        })
+        .collect();
+    let mut followed = Followed::default();
+    for task in tasks {
+        match task.await {
+            Ok((deliveries, failure)) => {
+                followed.events += deliveries.len() as u64;
+                followed.delivery_micros.extend(deliveries);
+                if let Some(failure) = failure {
+                    followed.failures += 1;
+                    followed.first_failure.get_or_insert(failure);
+                }
+            }
+            Err(error) => {
+                followed.failures += 1;
+                followed.first_failure.get_or_insert(error.to_string());
+            }
+        }
+    }
+    followed.delivery_micros.sort_unstable();
+    followed
+}
+
+async fn follow_one(
+    runtime: &RuntimeHandle,
+    net: &Net,
+    addr: SocketAddr,
+    end: Instant,
+    measured_from: u64,
+    deliveries: &mut Vec<u64>,
+) -> Result<(), Failure> {
+    let client = client(net);
+    let message = Request::builder()
+        .method(Method::POST)
+        .uri(format!("http://{addr}/rpc/live"))
+        .body(Body::from(String::new()))
+        .expect("a request");
+    let options = SendOptions {
+        deadline: None,
+        cancel: None,
+    };
+    let response = runtime
+        .timeout(REQUEST_LIMIT, client.send(message, options))
+        .await
+        .map_err(|_| "no response in time".to_owned())?
+        .map_err(|error| chain(&error))?;
+    if response.status() != StatusCode::OK {
+        return Err(format!("status {}", response.status()));
+    }
+    let mut body = response.into_body();
+    let mut decoder = Decoder::new();
+    let (mut next, mut last) = (0, runtime.now());
+    loop {
+        let left = end.saturating_duration_since(runtime.now());
+        let frame = runtime
+            .timeout(
+                left,
+                poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)),
+            )
+            .await;
+        let Ok(frame) = frame else { break };
+        let frame = frame
+            .ok_or_else(|| "the stream ended".to_owned())?
+            .map_err(|error| error.to_string())?;
+        let Ok(data) = frame.into_data() else {
+            continue;
+        };
+        for item in decoder.push(data).map_err(|error| error.to_string())? {
+            let Item::Event(event) = item else { continue };
+            let now = monotonic_ns();
+            let sent: Value =
+                serde_json::from_str(&event.data).map_err(|error| error.to_string())?;
+            if sent["seq"].as_u64() != Some(next) {
+                return Err(format!("event {next} was {}", event.data));
+            }
+            next += 1;
+            last = runtime.now();
+            let at = sent["at"].as_u64().ok_or("an event without its time")?;
+            if at >= measured_from {
+                deliveries.push(now.saturating_sub(at) / 1_000);
+            }
+        }
+    }
+    if end.saturating_duration_since(last) > 3 * LIVE_EVERY {
+        return Err("the stream fell silent".to_owned());
+    }
+    Ok(())
 }

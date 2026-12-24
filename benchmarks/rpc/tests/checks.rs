@@ -8,7 +8,9 @@ use turul_http::{
     Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
     TcpConnector,
 };
-use turul_http_rpc::{Clients, FRAMES, Stats, Target, Workload, drive, start, stats};
+use turul_http_rpc::{
+    Clients, FRAMES, LIVE_EVERY, Stats, Target, Workload, drive, follow, start, stats,
+};
 use turul_rt::net::Net;
 use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
 
@@ -306,5 +308,27 @@ fn a_load_whose_clients_connect_first_verifies() {
             assert_eq!(report.usage.expect("the window's cost").writes, 0);
         }
         server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+#[test]
+fn a_live_stream_stays_open_and_in_order() {
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
+    runtime.block_on(async {
+        let (server, _) = start(&net, None, false, true, None)
+            .await
+            .expect("a server");
+        let addr = server.local_addr();
+        let run = LIVE_EVERY * 3;
+        let followed = follow(net.clone(), addr, 4, Duration::ZERO, Duration::ZERO, run).await;
+        assert_eq!(followed.failures, 0, "{followed:?}");
+        assert!(followed.events >= 4, "{followed:?}");
+        server.shutdown(Duration::from_secs(1)).await;
+        let gone = follow(net, addr, 1, Duration::ZERO, Duration::ZERO, run).await;
+        assert_eq!(gone.failures, 1);
     });
 }
