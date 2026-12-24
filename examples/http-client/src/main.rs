@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
 async fn serve(request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {

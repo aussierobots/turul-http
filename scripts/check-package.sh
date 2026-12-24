@@ -111,7 +111,6 @@ APP
 cat >"$out/app/src/main.rs" <<'APP'
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 use turul_sse::{Event, EventStream, StreamConfig};
 

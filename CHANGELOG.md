@@ -12,6 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Built against turul-rt `7a86038`, whose prelude has `TcpListener` and `TcpStream`; the examples no longer import them.
 - The examples set no worker count. `http-hello-server` given an address serves there, to be called with `curl`; `http-json-echo` answers 413 only for a body over its limit.
 - Built against turul-rt `06e82e8`, whose experimental native default is `worker-local-handoff` on `mio-few`; the `candidates` feature is gone. `TURUL_RT_NATIVE_CANDIDATE=reference` selects the earlier default.
 - The server makes a request's scope and shutdown token when a handler first asks for them, and drives hyper's header timeout and the request deadline from one timer a connection. At 1,000 connections this removed most context switches on both backends (`docs/plans/performance.md`).

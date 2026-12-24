@@ -10,7 +10,6 @@ use http_body::Body as _;
 use turul_http::http::header::{CONTENT_TYPE, HeaderValue};
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 

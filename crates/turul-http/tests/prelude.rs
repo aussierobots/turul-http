@@ -25,6 +25,7 @@ struct Names {
     ),
     context: (HttpRequestContext, RequestId, Limits),
     runtime: (Runtime, RuntimeHandle, CancellationToken, Net),
+    sockets: (TcpListener, TcpStream),
 }
 
 #[test]

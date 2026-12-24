@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use turul_http::http::header::{CONTENT_TYPE, HeaderValue};
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
 async fn echo(request: Request<Body>, _cx: HttpRequestContext) -> Response<Body> {

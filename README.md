@@ -31,7 +31,6 @@ A server is an async function and a listener:
 ```rust
 use turul_http::hyper::Server;
 use turul_http::prelude::*;
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
 async fn hello(_: Request<Body>, _: HttpRequestContext) -> Response<Body> {

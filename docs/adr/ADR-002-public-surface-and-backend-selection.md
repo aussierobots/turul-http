@@ -115,12 +115,11 @@ Client::builder().connector(connector).config(config).runtime(&handle).build()
 
 ### D5. Applications and frameworks
 
-An application depends on `turul-rt`, which carries the backend features, on `turul-http` with `hyper`, and on `turul-sse` for SSE. The examples and harnesses are applications and nothing more: no prelude crate of their own, no `#[cfg]`, no backend named. The facade chooses the backend by turul-rt ADR-013 D3. `turul-http` adds no macro and reads no environment variable.
+An application depends on `turul-rt`, which carries the backend features and whose prelude has `Net`, `TcpListener` and `TcpStream`, on `turul-http` with `hyper`, and on `turul-sse` for SSE. The examples and harnesses are applications and nothing more: no prelude crate of their own, no `#[cfg]`, no backend named. The facade chooses the backend by turul-rt ADR-013 D3. `turul-http` adds no macro and reads no environment variable.
 
 ```rust
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
-use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
 #[turul_rt::main]
@@ -191,3 +190,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-23 | Amended, approved by the maintainer: the dependency on the still Proposed turul-rt ADR-013 is recorded; D3's shutdown promise is narrowed to binding, connecting, accepting, reading and writing; D1 no longer lists `Listener` and `Connector` in the prelude. |
 | 2026-12-24 | Noted, no decision changed: ADR-003 adds the public modules `wasi` and `fetch` to D1's surface. On wasm32 the facade's only and default backend is `wasm`, with no feature to ask for (turul-rt ADR-014), so what is said here about native and its features is about other targets. |
 | 2026-12-24 | Noted, no decision changed: of the facade's sockets, only the tokio backend runs a bind or connect as a task of its runtime; native makes the socket in place. |
+| 2026-12-24 | Noted, no decision changed: `turul_rt::prelude` also exports `TcpListener` and `TcpStream` (turul-rt `7a86038`), so D5's example and the examples no longer import them. The server and client are still imported from `turul_http::hyper`, which exists only with that feature. |
