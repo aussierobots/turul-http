@@ -4,12 +4,12 @@
 Usage: ceiling.py ceiling|fixed|mixed|agent OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
 A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
-(reactor-home). Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server (a KEY starting TURUL_ is
+(reactor-home), or, with DRIVER `default`, on native with no setting at all, which is its default. Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server (a KEY starting TURUL_ is
 set as written, as TURUL_RPC_COMPUTE_WORKERS): `CANDIDATE=reference`,
 `TURN=adaptive:1000`, `EVENT_INTERVAL=7` (which needs a tokio binary built with turul-rt-tokio's `tuning`).
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
 load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (6), CASES (a
-comma-separated subset).
+comma-separated subset), WARM (2).
 
 `ceiling` varies, one at a time, the connections, the load processes, the offered rate, keep-alive and the number of
 independent server and load pairs, and adds two processes beside the load that either only compute (`spin`) or send
@@ -19,8 +19,10 @@ loopback datagrams nothing reads (`udp`): a limit in the shared loopback path fa
 counted, which agree when the reported rate is real.
 
 `fixed` offers echo requests from oha at each of RATES ("50000 75000 100000 150000"; 0 is as fast as it can). CPU a
-request and the rate come from two reads of the server's own `/stats`, so both cover one window; latency and the
-`answered` count are oha's over the whole run. oha finishes what it has sent, and `aborted` counts any it did not.
+request and the rate come from two reads of the server's own `/stats`, so both cover one window after the first WARM
+seconds. In `fixed` and `agent`, latency is that of the requests scheduled after the first WARM seconds, so that opening
+the connections, which the listen backlog spreads over seconds, is not in it; `run_p99_us` is the whole run's. The
+`answered` count and the errors are the whole run's. oha finishes what it has sent, and `aborted` counts any it did not.
 
 `mixed` runs short requests, ticking streams, cancellations, long computing requests and a trickle of small control
 requests against one server at once. The short requests come from oha at a fixed rate, and their latency is reported
@@ -32,7 +34,9 @@ a control probe; `mcp` is tool calls, a large list reply, notifications, streame
 adds 10 ms tool calls that yield, and `mcp-long` and
 `mcp-heavy` ones that do not. Cancelling clients run beside each; `stranded` and `leaked` count what the server still
 holds after the load. `cores` is the server's CPU over one window of its own
-`/stats`; `rate_ratio` is the lowest of answered rate over offered among the loads.
+`/stats`; `rate_ratio` is the lowest of answered rate over offered among the loads. `a2a-50k`, `mcp-long-100k` and the
+like are those shapes offered at RATES requests a second in all over 1,000 connections, the control requests and the
+computing calls at their own rates.
 
 Rows of each pair by run in `summary.py --base tokio`.
 
@@ -44,6 +48,7 @@ import json
 import os
 import re
 import shlex
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -57,12 +62,14 @@ for item in named:
     path, *settings = path.split(",")
     path, _, driver = path.partition(":")
     backend = "tokio" if name.startswith("tokio") else "native"
-    chosen = {} if backend == "tokio" else {"CANDIDATE": "worker-local-handoff", "DRIVER": driver or "reactor-home"}
+    chosen = {} if backend == "tokio" or driver == "default" else {"CANDIDATE": "worker-local-handoff",
+                                                                  "DRIVER": driver or "reactor-home"}
     chosen.update(setting.split("=", 1) for setting in settings)
     servers[name] = (path, backend, {k if k.startswith("TURUL_") else f"TURUL_RT_{backend.upper()}_{k}": v
                                      for k, v in chosen.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
 DURATION = int(os.environ.get("DURATION", "6"))
+WARM = float(os.environ.get("WARM", "2"))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
 SERVER_WORKERS = "4"
 REMOTE = shlex.split(os.environ.get("REMOTE", ""))
@@ -153,7 +160,7 @@ def harness_row(process):
 
 
 def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, threads=8, output="json",
-        wait=True, path="/rpc"):
+        wait=True, path="/rpc", record=None):
     command = ["oha", "--no-tui", "-z", f"{seconds}s", "-c", str(connections), "-m", "POST", "-d", body,
                "-H", "content-type: application/json", "-t", "10s", "--worker-threads", str(threads),
                "--output-format", output]
@@ -163,6 +170,8 @@ def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, 
         command.append("--disable-keepalive")
     if wait:
         command.append("--wait-ongoing-requests-after-deadline")
+    if record:
+        command += ["--db-url", record]
     return subprocess.Popen(command + [f"http://{addr}{path}"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
 
@@ -179,6 +188,16 @@ def oha_row(process, ok="200"):
             "p999_us": micros("p99.9"), "answered": sum(statuses.values()),
             "failures": sum(errors.values()) + sum(v for k, v in statuses.items() if k != ok),
             "errors": ";".join(f"{k}:{v}" for k, v in errors.items()) or "-", "aborted": aborted}
+
+
+def steady(record):
+    """p50, p99 and p99.9 in µs of the requests in `record` that were scheduled after the first WARM seconds."""
+    with sqlite3.connect(record) as rows:
+        took = sorted(d for (d,) in rows.execute(
+            "SELECT duration FROM oha WHERE COALESCE(start_latency_correction, start) >= ?", (WARM,)))
+    os.remove(record)
+    micros = [d * 1e6 for d in took]
+    return {key: at(micros, fraction) for key, fraction in (("p50_us", 0.5), ("p99_us", 0.99), ("p999_us", 0.999))}
 
 
 def case(generator="harness", connections=1000, processes=1, rate=0, keepalive=True, pairs=1, seconds=DURATION, noise=None):
@@ -266,13 +285,15 @@ def stats(addr):
 def fixed(name, rate, scratch):
     drain()
     process, addr = serve(name, scratch, 0)
-    load = oha(addr, 1000, rate, DURATION)
-    # The connections are open and the first second is over; the window ends before the load does.
-    time.sleep(1.5)
+    record = os.path.join(scratch, "echo.db")
+    load = oha(addr, 1000, rate, DURATION, record=record)
+    # The connections are open and the warm-up is over; the window ends before the load does.
+    time.sleep(WARM)
     before = stats(addr)
-    time.sleep(DURATION - 2)
+    time.sleep(DURATION - WARM - 0.5)
     after = stats(addr)
     row = oha_row(load)
+    row.update(run_p99_us=row["p99_us"], **steady(record))
     served_life = int(stop(process).get("served", 0))
     elapsed, cpu, served = (b - a for a, b in zip(before, after))
     return {
@@ -280,6 +301,7 @@ def fixed(name, rate, scratch):
         "per_s": round(served / elapsed * 1e6), "cpu_us_per_op": round(cpu / served, 3),
         "cores": round(cpu / elapsed, 3), "window_s": round(elapsed / 1e6, 3),
         "p50_us": row["p50_us"], "p99_us": row["p99_us"], "p999_us": row["p999_us"],
+        "run_p99_us": row["run_p99_us"],
         "failures": row["failures"], "aborted": row["aborted"], "answered": row["answered"],
         "served_life": served_life, "errors": row["errors"],
     }
@@ -395,33 +417,60 @@ AGENT = {
     "mcp-long": {**MCP, "tool": load(100, 64, work(10_000_000, 0))},
     "mcp-heavy": {**MCP, "tool": load(300, 64, work(10_000_000, 0))},
 }
+CONNECTIONS, CANCELLING = 1000, 100
+
+
+def scaled(loads, total):
+    """`loads` offered at `total` requests a second in all over CONNECTIONS connections, of which CANCELLING are the
+    cancelling clients'. The control requests and the computing calls keep their rates and connections, so the computing
+    stays what it was; the others grow in proportion."""
+    kept = [k for k in ("control", "tool") if k in loads]
+    grown = [k for k in loads if k not in kept]
+    rate = (total - sum(loads[k]["rate"] for k in kept)) / sum(loads[k]["rate"] for k in grown)
+    free = CONNECTIONS - CANCELLING - sum(loads[k]["connections"] for k in kept)
+    share = free / sum(loads[k]["connections"] for k in grown)
+    out = dict(loads)
+    for k in grown:
+        out[k] = {**loads[k], "rate": round(loads[k]["rate"] * rate), "connections": int(loads[k]["connections"] * share)}
+    out[grown[0]]["connections"] += free - sum(out[k]["connections"] for k in grown)
+    return out
+
+
+AGENT.update({f"{shape}-{total // 1000}k": scaled(AGENT[shape], total)
+              for shape in ("a2a", "mcp-long") for total in RATES if total})
 
 
 def agent(name, loads, scratch):
     drain()
     process, addr = serve(name, scratch, 0)
-    cancel = harness(addr, "cancel", 100, 2, seconds=DURATION + 1)
+    cancel = harness(addr, "cancel", CANCELLING, 2, seconds=DURATION + 1)
+    records = {label: os.path.join(scratch, f"{label}.db") for label in loads}
     running = {label: oha(addr, spec["connections"], spec["rate"], DURATION, body=spec["body"], path=spec["path"],
-                          threads=2)
+                          threads=min(8, max(2, spec["rate"] // 8000)), record=records[label])
                for label, spec in loads.items()}
-    time.sleep(1.5)
+    time.sleep(WARM)
     before = stats(addr)
     began = time.monotonic()
     idle, _ = machine()
-    time.sleep(max(0.0, DURATION - 2.5 - (time.monotonic() - began)))
+    time.sleep(max(0.0, DURATION - WARM - 0.5 - (time.monotonic() - began)))
     after = stats(addr)
     seen = {label: oha_row(running[label], loads[label]["ok"]) for label in loads}
+    for label, got in seen.items():
+        got.update(run_p99_us=got["p99_us"], **steady(records[label]))
     cancelled = harness_row(cancel)
     # Nothing is offered now: what is still running or was never released has been left behind.
     time.sleep(0.5)
     live, entered, released = counters(addr)[:3]
     stop(process)
-    elapsed, cpu, _ = (b - a for a, b in zip(before, after))
-    row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()), "active": "-",
-           "server_cores": round(cpu / elapsed, 3), "idle_pct": idle,
+    elapsed, cpu, served = (b - a for a, b in zip(before, after))
+    row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()),
+           "active": CANCELLING + sum(spec["connections"] for spec in loads.values()),
+           "server_cores": round(cpu / elapsed, 3), "cpu_us_per_op": round(cpu / served, 3), "idle_pct": idle,
+           "per_s": round(served / elapsed * 1e6), "aborted": sum(got["aborted"] for got in seen.values()),
            "rate_ratio": round(min(seen[k]["per_s"] / loads[k]["rate"] for k in loads), 3)}
     for label, got in seen.items():
         row.update({f"{label}_p50_us": got["p50_us"], f"{label}_p99_us": got["p99_us"],
+                    f"{label}_p999_us": got["p999_us"], f"{label}_run_p99_us": got["run_p99_us"],
                     f"{label}_failures": got["failures"]})
     row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
