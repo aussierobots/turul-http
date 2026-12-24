@@ -38,6 +38,18 @@ The same with `mcp`'s mix and 10 ms handlers that do not yield at 100 a second (
 
 The `a2a` rows come from three runs and cannot separate differences of the size the criteria ask about. One machine over loopback. No build ran and the other session was quiet; the desktop was not controlled.
 
+## A wake-up change and 250 µs turns (`summon-*.tsv`, turul-rt `227777f`)
+
+turul-rt asked for two candidates to be tried over HTTP before adopting either: not waking the reactor a second time after a turn that woke several tasks (one commit on `227777f`, local to turul-rt when measured), and `adaptive:250` turns. Echo at 50,000 and 100,000 requests a second, `a2a` at both and `mcp-long` at 50,000, 1,000 connections, 4 workers, 3 paired runs each, no failures in any. Ratios are over the native default at the same revision; brackets are 95% intervals.
+
+| | echo 50k: CPU, p99 | echo 100k: CPU, p99 | `a2a` 100k: CPU, control p99 |
+|---|---|---|---|
+| wake-up change | 1.13 [0.96, 1.32], 1.32 [0.60, 2.88] | 1.01 [0.98, 1.05], 0.82 [0.55, 1.21] | 1.01 [1.01, 1.02], 0.94 [0.61, 1.46] |
+| 250 µs turns | 1.07 [0.95, 1.20], 1.48 [0.72, 3.01] | 1.04 [0.94, 1.15], 0.99 [0.74, 1.32] | 1.01 [1.01, 1.02], 0.80 [0.39, 1.64] |
+| both | 1.18 [0.99, 1.42], 1.76 [1.37, 2.27] | 1.05 [1.04, 1.07], 0.96 [0.76, 1.22] | 1.02 [1.01, 1.02], 0.83 [0.33, 2.10] |
+
+No gain over HTTP is established: the CPU saving turul-rt saw in runtime-only echo does not appear, and in `a2a` at 100,000/s all three use slightly more. Both together had a higher p99 in echo at 50,000/s in these three runs, as did tokio with `event_interval` 7 (1.70 [1.39, 2.07]). `a2a` at 50,000/s tells none of them apart from the default (CPU 0.99 to 1.01). `mcp-long`'s p99 intervals span one and a half to five orders of magnitude, control's because one native run had a p99 of 32 ms; its CPU, 0.96 to 0.97, is not told apart from 1.
+
 ## Saturation and per-request costs
 
 The sections from here to the agent-shaped load were measured against an earlier target: at least Turul Tokio's throughput at no more CPU a request, p99 within 5%, with plain hyper as a second comparison and no correctness loss. 1,000 clients, 4 server workers, no socket meter, macOS on an 18-core Apple machine. Rows in `benchmarks/rpc/results/`; medians of six interleaved runs; `benchmarks/rpc/summary.py` gives paired ratios with 95% intervals.
