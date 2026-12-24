@@ -9,7 +9,7 @@
 [![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#license)
 [![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
 
-An HTTP/1.1 server and client, streaming bodies and server-sent events for Rust, on [turul-rt](https://github.com/aussierobots/turul-rt). The same program runs on Turul Native or on Tokio.
+An HTTP/1.1 server and client, streaming bodies and server-sent events for Rust, on [turul-rt](https://github.com/aussierobots/turul-rt). A native program runs on Turul Native or on Tokio; on WebAssembly, the same handlers run over `wasi:http`, and a browser page calls with `fetch`.
 
 > **Pre-release.** Version 0.0.1, not on crates.io, and the API will change.
 
@@ -51,6 +51,33 @@ The example runs on Turul Native. To run it on Tokio, build in that backend and 
 TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/tokio -- 127.0.0.1:8080
 ```
 
+## Where it runs
+
+| Where | Runtime | Server | Client | `turul-http` feature |
+| --- | --- | --- | --- | --- |
+| Linux, macOS | Turul Native (default) or Tokio | `hyper::Server` | `hyper::Client` | `hyper` |
+| WASI preview 2 (`wasm32-wasip2`) | the host's event loop | `wasi::serve` | `wasi::WasiClient` | `wasi` |
+| Browser (`wasm32-unknown-unknown`) | the host's event loop | none | `fetch::FetchClient` | `fetch` |
+
+Handlers, bodies and the `HttpClient` trait are the same everywhere. How a server starts is not: natively you give it a listener, and on WASI the host calls your component once for each request and you pass it to `wasi::serve`. Each adapter exists only on its own target.
+
+To run the WASI example, with [Wasmtime](https://wasmtime.dev):
+
+```bash
+rustup target add wasm32-wasip2
+cargo build -p example-wasi-http-server --target wasm32-wasip2
+wasmtime serve -S cli target/wasm32-wasip2/debug/example_wasi_http_server.wasm
+curl -d hello http://127.0.0.1:8080/echo      # from another terminal
+```
+
+On WebAssembly the host speaks the protocol, so what it decides is out of our hands:
+
+- There are no sockets, worker threads or schedulers ([what differs](https://github.com/aussierobots/turul-rt/blob/main/crates/turul-rt/README.md#webassembly)).
+- In a browser, the host chooses which headers and origins are allowed. A request body is collected before it is sent, and trailers are neither sent nor shown.
+- A WASI build depends on `wstd` and `wstd-macro`, offered only under `Apache-2.0 WITH LLVM-exception`, which a licence check needs to allow.
+
+There is no browser example yet, and the `fetch` client has not been run in a worker. [ADR-003](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) has the detail.
+
 ## Crates
 
 | Crate | Contains |
@@ -71,7 +98,7 @@ TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/t
 
 ## Status
 
-The server and client here are HTTP/1.1 only; TLS and HTTP/2 are not built. On WebAssembly the host speaks the protocol: the `wasi` feature serves and calls over `wasi:http`, and `fetch` calls from a browser. `scripts/check-wasm.sh` runs both, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
+The native server and client are HTTP/1.1 only; TLS and HTTP/2 are not built. `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Learn more
 
