@@ -6,15 +6,21 @@ Status of each item is PASS, PARTIAL, FAIL, DEFERRED, PENDING or UNVERIFIED, wit
 
 ## Performance criteria
 
-Turul Native at its default against equally tuned Tokio, on 4 server workers with 1,000 connections and 50,000 and 100,000 requests a second offered:
+The maintainer's decision of 2026-12-25; turul-rt's ADR amendments for it (RT ADR-001, Confirmation) are still to be proposed. On 4 server workers with 1,000 connections, on two loads held apart: A2A-shaped (short requests, streams, polls and computing that yields) and MCP-shaped (short requests beside long handlers that do not yield).
+
+**The limits**, against the server compared with:
 
 - the same completed work, no error and nothing left behind;
 - CPU a request at most 1.03×;
-- p50 and p99 each at most 1.05× for short requests, control, cancellation and streaming, ratios taken as measured with their intervals beside them;
-- at least 5% better, with a 95% interval, on one metric chosen beforehand: control-request p99 beside long handlers that do not yield;
-- one frozen configuration for each runtime, with `tokio_unstable` settings reported apart: the gate is stable tokio.
+- p50 and p99 each at most 1.05× for short requests, control, cancellation and streaming, ratios taken as measured with their intervals beside them.
 
-The criteria are turul-rt's (RT ADR-001, Confirmation, as amended 2026-12-24). The macOS figures below were judged before that amendment. The Linux echo figures are of `worker-local` with `TURN=tasks:200` and the agent-shaped ones of the native default, both against stable tokio with `event_interval` 31 and `global_queue_interval` 31, so they are not yet one frozen configuration.
+**The general-purpose default**: Turul Native at its default against Tokio at its default, within the limits on a combined load and, as regression checks, on each load alone. Equally tuned stable Tokio is reported beside it.
+
+**A workload profile**: one native setting for one load, fixed across its offered rates, against stable Tokio tuned for that load with the same effort. It must be within the limits and at least 5% better, with a 95% interval, on one metric chosen beforehand. `tokio_unstable` settings are reported apart.
+
+Both are measured with server threads pinned one to a core and unpinned, and the A2A load includes streams held open for the whole run. Neither runtime pins its threads, so a pass seen only pinned is recorded as that.
+
+No result below was judged by these criteria. The Linux echo figures are of `worker-local` with `TURN=tasks:200` and the agent-shaped ones of the native default.
 
 Saturation throughput is not a criterion: the loopback path limits it on one machine, so maximum server capacity is unverified ([`performance.md`](performance.md), Two machines).
 
