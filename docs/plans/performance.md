@@ -52,6 +52,22 @@ No gain over HTTP is established: the CPU saving turul-rt saw in runtime-only ec
 
 `adaptive:250` stays an option, not the default: set it with `TURUL_RT_NATIVE_TURN=adaptive:250`, or with `.turn("adaptive:250")` on the runtime builder from turul-rt `df8d632`. Over HTTP, `a2a` at 100,000/s had lower point estimates for control and send p99 (0.80 and 0.79) at 1.01× the CPU, and echo used 1.04 to 1.07× the CPU with p99 1.48 [0.72, 3.01] at 50,000/s; apart from the `a2a` CPU figure, every one of those intervals includes 1.
 
+## `a2a` over ten paired runs (`a2a-paired.*`, turul-rt `7a86038`)
+
+The `a2a` shape at 50,000 and 100,000 requests a second, 1,000 connections of which 100 cancel, 4 workers, 10 paired runs: the native default, the same with turul-rt's wake-up change (`8eb2a8e` on top), tokio with `event_interval` 7 and unstable tokio as described above. No run had a failed, aborted, stranded or leaked request. Stream p99 is that of a whole streamed request, not of the gaps between events; release p99 is how long a cancelled call's handler takes to be released. Brackets are 95% intervals.
+
+| native over | CPU | send p99 | stream p99 | poll p99 | control p99 | release p99 |
+|---|---|---|---|---|---|---|
+| `event_interval` 7, 50,000/s | 1.00 [0.99, 1.01] | 0.96 [0.79, 1.16] | 0.93 [0.78, 1.11] | 0.94 [0.79, 1.12] | 0.90 [0.74, 1.11] | 0.98 [0.30, 3.19] |
+| `event_interval` 7, 100,000/s | 0.99 [0.98, 1.00] | 1.06 [0.96, 1.18] | 0.98 [0.89, 1.08] | 1.10 [1.01, 1.18] | 1.02 [0.88, 1.19] | 0.67 [0.38, 1.18] |
+| unstable tokio, 50,000/s | 1.00 [1.00, 1.01] | 0.97 [0.81, 1.18] | 0.96 [0.79, 1.17] | 0.97 [0.80, 1.16] | 0.95 [0.80, 1.12] | 1.61 [0.65, 3.97] |
+| unstable tokio, 100,000/s | 1.01 [0.99, 1.02] | 1.05 [0.94, 1.18] | 1.04 [0.91, 1.19] | 1.05 [0.92, 1.19] | 0.96 [0.81, 1.13] | 0.73 [0.38, 1.42] |
+
+- **CPU is level or slightly lower** than both tokio configurations (0.99 [0.98, 1.00] against `event_interval` 7 at 100,000/s), within the 1.03× criterion.
+- **p99 is mostly not told apart.** At 50,000/s the point estimates against `event_interval` 7 are all at or under 1, with intervals reaching 1.11 to 1.16 (release far wider). Point estimates over the 1.05× criterion: poll p99 1.10× [1.01, 1.18] and send p99 1.06× [0.96, 1.18] against `event_interval` 7 at 100,000/s, the first above 1 though its interval still includes 1.05, and release p99 1.61× [0.65, 3.97] against unstable tokio at 50,000/s.
+- **No effect of the wake-up change is established for `a2a`.** Over the default: CPU 0.99 at 100,000/s and 1.00 at 50,000/s, stream p99 1.00 and 0.97, control p99 1.21 [0.98, 1.49] and 0.96, release 1.08 and 1.19, every interval including 1. The commit is local to turul-rt and not on its main branch.
+- The control p99 of 1.40× that three runs gave at 100,000/s (`06e82e8`) is not seen here.
+
 ## Where the server's time goes (`profile-agent.txt`, turul-rt `227777f`)
 
 macOS `sample` of the native server for 8 s under `a2a-50k` and under `mcp-long-50k`, once each, grouped by `benchmarks/rpc/samples.py`. These are wall-clock thread samples, not CPU time. The `a2a` server kept up with its load; the `mcp-long` one had fallen to 0.78 of it, probably because sampling pauses the process, so that column is a backlogged server. The tool calls' computation is most of the samples that are not in a known wait (85% and 76%). Shares of the rest:
