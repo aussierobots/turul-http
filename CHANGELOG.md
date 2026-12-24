@@ -6,6 +6,11 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- TLS for the native server and client: `turul_http::tls`, behind the `tls` feature, over `futures-rustls`. The application supplies the `rustls` configuration and crypto provider.
+- `Connector::supports` says which schemes a connector connects for, `http` alone by default.
+
 ### Fixed
 
 - A client send that was already cancelled or past its deadline could still reach the server over a pooled connection. It now sends nothing.

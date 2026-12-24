@@ -28,6 +28,8 @@ run "test" cargo test --workspace
 # The minimum supported Rust version is declared once, in the workspace manifest.
 msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
 run "build, turul-http's tests with its own features" cargo test -p turul-http --features hyper,conformance --no-run
+run "clippy, turul-http with TLS" cargo clippy -p turul-http --features hyper,tls --all-targets -- -D warnings
+run "test, TLS" cargo test -p turul-http --features hyper,tls --test tls
 run "test, soak harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-soak --features turul-rt/tokio
 run "test, concurrency harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-concurrency --features turul-rt/tokio
 run "test, RPC harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-rpc --features turul-rt/tokio

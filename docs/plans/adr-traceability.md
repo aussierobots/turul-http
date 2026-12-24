@@ -11,7 +11,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | Driver 1c | tokio only through allowlisted crates, `sync` only | `cargo deny`, `check-tokio.sh`, `check-independence.sh` (dependency trees, source scan) | ✓ | ✓ | **Verified** | |
 | Unsafe | Safe Rust only; exception by ADR | `check-lints.sh`, `audit-unsafe.sh`, the compiler (`forbid`) | ✓ | ✓ | **Verified** | Dependencies contain unsafe code; they are inventoried, not judged |
 | HTTP contract | `Handler`, `HttpClient`, `Body` (http-body 1, demand-driven) | `body.rs`, conformance (`back_pressure_reaches_the_producer`, `streaming_echo_larger_than_the_channel`) | ✓ | ✓ | **Verified** | Conformance runs on the hyper adapter only |
-| HTTP rule 1 | Parsing, TLS, crypto from maintained crates | dependency list | – | – | **Partial** | TLS: **Deferred** (D6) |
+| HTTP rule 1 | Parsing, TLS, crypto from maintained crates | dependency list | – | – | **Partial** | TLS: `rustls`, **Verified** (`tests/tls.rs`) |
 | HTTP rule 2 | Limits enforced in `turul-http`, the same on every host | `body_and_header_limits`, `head_field_limit_is_enforced_at_the_limit`, `head_size_limit_is_enforced_at_the_limit`; `format.rs` event limit | ✓ | ✓ | **Partial** | One host |
 | HTTP rule 3 | The decoder reads the chunks of any response body, POST included; no `EventSource` | `format.rs` (property: any split decodes alike); `stream::a_post_request_is_answered_with_an_event_stream` | ✓ | ✓ | **Verified** | The POST test was missing until this audit (D9) |
 | HTTP rule 4 | Bounded send buffer; a slow client is disconnected after a grace | `a_client_that_stops_reading_is_cut_off_and_sees_an_error_not_a_clean_end` | ✓ | ✓ | **Verified** | |
@@ -19,7 +19,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | HTTP rule 6 | Host stream-duration cap; end before it | none | – | – | **Deferred** | `HostCapabilities` (turul-rt ADR-004) |
 | HTTP rule 7 | CORS and browser credentials | none | – | – | **Deferred** | |
 | HTTP rule 8 | axum usable, never required | none | – | – | **Deferred** | |
-| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, TLS, Lambda, Workers: **Deferred**; `wasi` and `fetch`: below | ADR-001's table presents rustls and `HostCapabilities` without a staging mark |
+| HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, Lambda, Workers: **Deferred**; `wasi` and `fetch`: below | ADR-001's table presents rustls and `HostCapabilities` without a staging mark |
 | Dependency criteria 1–5 | API report; runtime-free; restricted; feature isolation; behaviour | see Drivers 1a to 1c | | | 2, 3: **Verified**; 1: **Unverified**; 4: **Partial** (some combinations of `turul-http` and `turul-sse`); 5: **Deferred** | |
 | Cross: shutdown order | Stop accepting, close request scopes, flush SSE, cancel after grace | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `stream::shutdown_ends_a_stream_cleanly` | ✓ | ✓ | **Verified** | |
 | Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | One resolver thread per lookup; per-connection scratch buffer; executor queue unbounded; the pool's keys are removed only at a release |
@@ -48,7 +48,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D5 outside the scope | Work started with `RuntimeHandle::spawn` is not cancelled | `disconnect_leaves_work_outside_the_request_running` (the work's tick count keeps advancing after the disconnect) | ✓ | ✓ | **Verified** | |
 | D5 deadline | `503` and the handler dropped | `deadline_answers_503` | ✓ | ✓ | **Verified** | |
 | D5 undetected cases | A pipelined buffered request, an unread request body past hyper's buffer: not detected until the handler or deadline ends the request | none | – | – | **Unverified** | Stated limitations, untested |
-| D6 | `Listener` (turul-rt's), `Connector` over `futures_io`, `TcpConnector`; TLS staged | conformance over every backend's sockets; `two_runtimes.rs` | ✓ | ✓ | seam: **Verified**; TLS: **Deferred** | |
+| D6 | `Listener` (turul-rt's), `Connector` over `futures_io`, `TcpConnector`; TLS (`tls::{TlsListener, TlsConnector}`) | conformance over every backend's sockets; `two_runtimes.rs`, `tls.rs` | ✓ | ✓ | seam: **Verified**; TLS: **Verified** |
 | D7 | One accept loop; per-request child scope; accept errors retried; `shutdown(grace)`; a cap on connections | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_with_no_grace_cancels_at_once`, `an_accept_that_fails_in_passing_is_tried_again`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `many_concurrent_connections`, `connection_cap_*`, `shutdown_after_a_failed_accept_returns`, loom `drain::model` | ✓ | ✓ | **Verified** | The descriptor-limit errors are not provoked |
 | D8 | Limits | `body_and_header_limits`, `head_field_limit_is_enforced_at_the_limit`, `head_size_limit_is_enforced_at_the_limit`; `body.rs`; `format.rs` | ✓ | ✓ | **Partial** | `Body::limited` passing trailers |
 | D9 | Client: pool keyed by scheme, host and port; reuse only when open; per-authority limit and idle timeout; retry only an unsent request; deadline and cancel; `HttpError` kinds | conformance `pool_reuses_connections`, `client_deadline_and_cancel`; `client.rs` (retry: `a_request_a_dead_pooled_connection_hands_back_is_sent_once`; a send already cancelled or expired: `a_send_already_cancelled_or_expired_sends_nothing`); loom `pool::model` | ✓ | ✓ | **Partial** | `Body` errors untested |
@@ -86,4 +86,4 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 ## Unverified or deferred
 
 Unverified: public-API independence by tool; the undetected-disconnect cases; a framework taking its sockets from an application (ADR-002).
-Deferred: HTTP/2, TLS, CORS, host stream-duration caps, the Lambda and Workers hosts.
+Deferred: HTTP/2, CORS, host stream-duration caps, the Lambda and Workers hosts.

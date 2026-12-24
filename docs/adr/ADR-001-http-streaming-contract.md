@@ -18,7 +18,7 @@ This repository owns the transport foundation: how HTTP messages and streams are
 
 | Host | Server adapter | Client adapter | State |
 | --- | --- | --- | --- |
-| Native | hyper 1 (HTTP/1.1), TLS through `futures-rustls` | hyper 1 client, connection pool | built, without TLS |
+| Native | hyper 1 (HTTP/1.1), TLS through `futures-rustls` | hyper 1 client, connection pool | built |
 | Lambda | `turul-lambda-runtime`, a turul-rt crate (buffered and response streaming) | native client | not built |
 | Cloudflare Workers | `fetch` event to `Handler` | Workers `fetch` | not built |
 | wasi:http | `incoming-handler` export to `Handler` | `outgoing-handler` import | built (ADR-003) |
@@ -82,7 +82,7 @@ The maintainer's decision: the native server and client are HTTP/1.1 until after
 Future work, in order of preference, each a separate slice that amends this ADR when it lands:
 
 1. A tokio-free HTTP/2 path: an HTTP/2 implementation that does not depend on tokio, behind its own feature, driven over the `futures-io` seam of D6. None is chosen or evaluated here; Turul writes no HTTP/2 framing of its own (turul-rt ADR-001, HTTP rule 1).
-2. HTTP/2 through `hyper/http2` and `h2`, behind a feature of its own, accepting tokio's runtime features in the builds that turn it on; `deny.toml` then allowlists `h2` and `tokio-util` for them. It was to hang on a tokio-only backend feature of `turul-http`, which ADR-002 removed.
+2. Ruled out by the maintainer on 2026-12-24: HTTP/2 through `hyper/http2` and `h2`, behind a feature of its own, accepting tokio's runtime features in the builds that turn it on; `deny.toml` then allowlists `h2` and `tokio-util` for them. It was to hang on a tokio-only backend feature of `turul-http`, which ADR-002 removed.
 
 ### D2. Message types
 
@@ -165,7 +165,13 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 }
 ```
 
-`futures_io` is the byte-stream contract. `accept(&self)` lets several accept loops share a listener. TLS is staged: a `TlsListener<L>` and `TlsConnector<C>` over `futures-rustls`, wrapping `L::Io` and `C::Io`, is the decided shape, and is built with the first consumer that needs direct TLS (A2A behind a load balancer or on Lambda does not). The gap is recorded in the status document.
+`futures_io` is the byte-stream contract. `accept(&self)` lets several accept loops share a listener.
+
+TLS is `turul_http::tls`, behind the feature `tls`, over `futures-rustls`: `TlsListener<L>` wraps a `Listener` and `TlsConnector<C>` a `Connect`. It is not built for `wasm32`, where the host does TLS.
+
+- **The application supplies the `rustls` configuration**, and with it the crypto provider, certificates, trust and ALPN. The library enables no provider feature and ships no roots. `aws-lc-rs`, `rustls`'s default, is what we recommend and test with: `rustls` deprecates its `ring` provider for lacking post-quantum key exchange.
+- **The handshake is not part of `accept`.** It runs when the connection is first read or written, so a slow peer holds up only itself, and `header_read_timeout` bounds it.
+- **A connector says which schemes it connects for** (`Connector::supports`, `http` alone unless it says more), and the client refuses the others. A connector that does not look at the scheme therefore cannot send an `https` request in the clear.
 
 ### D7. The hyper server adapter
 
@@ -239,7 +245,7 @@ Known gaps:
 
 ## Open questions for the maintainer
 
-None. HTTP/2 is decided (D1a), and TLS is staged until a consumer needs direct TLS (D6).
+None. HTTP/2 is decided (D1a).
 
 ## Consequences
 
@@ -255,7 +261,7 @@ Drawbacks and risks:
 - hyper's tokio `sync` dependency stays in every native build (allowlisted, turul-rt ADR-001).
 - The tokio backend's `net` module and the native one must behave alike on edge cases (half-close, reset); the conformance table is the test of that.
 - The pool and the graceful-shutdown tracker are ours, where `hyper-util` offers both: the price of keeping to turul-rt ADR-001's tokio rule. If HTTP/2 through `hyper/http2` lands (D1a), they can be replaced behind `Server` and `Client` without a contract change.
-- HTTP/2, TLS and proxy support are not built (D1a, D6, D9).
+- HTTP/2 and proxy support are not built (D1a, D9).
 
 ## Confirmation
 
@@ -312,3 +318,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-23 | Reconciled with the code after review: D8 states what each limit bounds; D9 the retry and an already cancelled send; D10 the decoder's `Result`; stale gaps and confirmations removed. |
 | 2026-12-23 | The open question on TLS (D6) is closed: staged until a consumer needs direct TLS. |
 | 2026-12-24 | Proposed. Brought up to the code: ADR-003 built the `wasi:http` server and client and the browser `fetch` client, behind the features `wasi` and `fetch`. |
+| 2026-12-24 | The maintainer asked for TLS and HTTP/2. TLS is built (D6, `turul_http::tls`), with `Connector::supports`. For HTTP/2 the maintainer ruled out depending on tokio or tokio-util, which leaves option 1 of D1a, a tokio-free implementation, to be evaluated. |

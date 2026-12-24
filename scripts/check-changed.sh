@@ -77,7 +77,8 @@ fi
 if [ -n "$all" ]; then
   run cargo test --workspace
 else
-  [ -n "$http" ] && run cargo test -p turul-http --features hyper,conformance
+  [ -n "$http" ] && run cargo clippy -p turul-http --features hyper,tls --all-targets -- -D warnings
+  [ -n "$http" ] && run cargo test -p turul-http --features hyper,conformance,tls
   [ -n "$http$sse" ] && run cargo test -p turul-sse --features stream
   for harness in $(unique "$harnesses"); do run cargo test -p "turul-http-$harness"; done
   for example in $(unique "$examples"); do

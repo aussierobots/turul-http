@@ -55,6 +55,8 @@ http = { version = "1", default-features = false, features = ["std"] }
 http-body = { version = "1", default-features = false }
 hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
 # The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
+futures-rustls = { version = "0.26", default-features = false }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
 futures-io = { version = "0.3", default-features = false, features = ["std"] }
 rustix = { version = "1", default-features = false, features = ["std", "time"] }
 # Polls a channel receiver as a stream, for streaming bodies.

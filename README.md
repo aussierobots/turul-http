@@ -59,6 +59,20 @@ TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/t
 | WASI preview 2 (`wasm32-wasip2`) | the host's event loop | `wasi::serve` | `wasi::WasiClient` | `wasi` |
 | Browser (`wasm32-unknown-unknown`) | the host's event loop | none | `fetch::FetchClient` | `fetch` |
 
+For TLS on Linux and macOS, turn on the `tls` feature and wrap the sockets. You supply the [`rustls`](https://docs.rs/rustls) configuration, and with it the certificates and the crypto provider (`aws-lc-rs` is `rustls`'s default):
+
+```rust
+use turul_http::tls::{TlsConnector, TlsListener};
+
+let listener = TlsListener::new(TcpListener::bind(address).await?, server_config);
+let server = Server::builder().listener(listener).handler(hello).build()?;
+
+let connector = TlsConnector::new(Net::current()?, client_config); // `http` and `https`
+let client = Client::builder().connector(connector).build()?;
+```
+
+A client without a TLS connector refuses an `https` address; it never sends it in the clear. On WebAssembly the host does TLS.
+
 Handlers, bodies and the `HttpClient` trait are the same everywhere. How a server starts is not: natively you give it a listener, and on WASI the host calls your component once for each request and you pass it to `wasi::serve`. Each adapter exists only on its own target.
 
 To run the WASI example, with [Wasmtime](https://wasmtime.dev):
@@ -98,7 +112,7 @@ There is no browser example yet, and the `fetch` client has not been run in a wo
 
 ## Status
 
-The native server and client are HTTP/1.1 only; TLS and HTTP/2 are not built. `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
+The native server and client are HTTP/1.1 only, with or without TLS; HTTP/2 is not built. `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Learn more
 

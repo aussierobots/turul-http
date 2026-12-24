@@ -27,6 +27,8 @@ mod pool;
 ))]
 mod race;
 mod sync;
+#[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
+pub mod tls;
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

@@ -179,11 +179,11 @@ impl<C: Connector> HttpClient for Client<C> {
     }
 }
 
-fn key_of(uri: &Uri) -> Result<Key, HttpError> {
+fn key_of(uri: &Uri, connector: &impl Connector) -> Result<Key, HttpError> {
     let scheme = uri.scheme_str().unwrap_or("http");
-    if scheme != "http" {
+    if !connector.supports(scheme) {
         return Err(HttpError::InvalidRequest(
-            "only the http scheme is supported",
+            "the connector does not connect for this scheme",
         ));
     }
     let (host, port) = authority(uri).ok_or(HttpError::InvalidRequest("the uri has no host"))?;
@@ -196,7 +196,7 @@ impl<C: Connector> Inner<C> {
         request: Request<Body>,
     ) -> Result<Response<Body>, HttpError> {
         let (mut parts, body) = request.into_parts();
-        let key = key_of(&parts.uri)?;
+        let key = key_of(&parts.uri, &self.connector)?;
         let origin = parts.uri.clone();
         if !parts.headers.contains_key(HOST)
             && let Some(host) = origin.host()

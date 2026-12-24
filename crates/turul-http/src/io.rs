@@ -12,16 +12,27 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 
     fn connect(&self, uri: &Uri) -> BoxFuture<'static, io::Result<Self::Io>>;
 
+    /// Whether it connects for `scheme`. A client refuses a request for one it does not, so that an `https` request is
+    /// never sent in the clear by a connector that does not look.
+    fn supports(&self, scheme: &str) -> bool {
+        scheme == "http"
+    }
+
     /// The runtime its sockets belong to, when they belong to one. A client takes it as its own, and refuses another.
     fn runtime(&self) -> Option<RuntimeHandle> {
         None
     }
 }
 
-/// The host and port `uri` names, with port 80 when it names none; the brackets around an IPv6 host are not part of it.
+/// The host and port `uri` names, with its scheme's port when it names none, 443 for `https` and 80 otherwise; the brackets around an IPv6 host are not part of it.
 pub(crate) fn authority(uri: &Uri) -> Option<(&str, u16)> {
     let host = uri.host()?.trim_start_matches('[').trim_end_matches(']');
-    Some((host, uri.port_u16().unwrap_or(80)))
+    let default = if uri.scheme_str() == Some("https") {
+        443
+    } else {
+        80
+    };
+    Some((host, uri.port_u16().unwrap_or(default)))
 }
 
 /// Plain TCP over anything that connects: the host and port of a URI, port 80 when it has none.
@@ -92,6 +103,10 @@ mod tests {
         );
         assert_eq!(of("http://[::1]:8080/"), Some(("::1".into(), 8080)));
         assert_eq!(of("http://[::1]/"), Some(("::1".into(), 80)));
+        assert_eq!(
+            of("https://example.test/"),
+            Some(("example.test".into(), 443))
+        );
         assert_eq!(of("/only/a/path"), None);
     }
 }

@@ -16,6 +16,8 @@ publish = false
 [features]
 # The server and client adapters on hyper's HTTP/1 implementation.
 hyper = ["dep:hyper", "dep:event-listener"]
+# TLS over a backend's sockets, with `futures-rustls`. The application brings the crypto provider.
+tls = ["dep:futures-rustls"]
 # The checks every transport backend must pass.
 conformance = ["hyper"]
 # The server and client over `wasi:http`, on WASI preview 2.
@@ -34,6 +36,9 @@ async-channel = { workspace = true }
 thiserror = { workspace = true }
 event-listener = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures-rustls = { workspace = true, optional = true }
 
 [target.'cfg(all(target_arch = "wasm32", target_env = "p2"))'.dependencies]
 wasip2 = { workspace = true, optional = true }
@@ -64,6 +69,8 @@ concurrent-queue = { workspace = true, features = ["loom"] }
 
 [target.'cfg(not(loom))'.dev-dependencies]
 turul-rt = { workspace = true, features = ["tokio"] }
+rcgen = { workspace = true }
+futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = { workspace = true }
@@ -86,6 +93,10 @@ required-features = ["hyper"]
 [[test]]
 name = "client"
 required-features = ["hyper"]
+
+[[test]]
+name = "tls"
+required-features = ["hyper", "tls"]
 
 [[test]]
 name = "two_runtimes"
