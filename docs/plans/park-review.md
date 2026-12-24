@@ -18,7 +18,7 @@ The maintainer's decision of 2026-12-25; turul-rt's ADR amendments for it (RT AD
 
 **A workload profile**: one native setting for one load, fixed across its offered rates, against stable Tokio tuned for that load with the same effort. It must be within the limits and at least 5% better, with a 95% interval, on one metric chosen beforehand. `tokio_unstable` settings are reported apart.
 
-Both are measured with server threads pinned one to a core and unpinned, and the A2A load includes streams held open for the whole run. Neither runtime pins its threads, so a pass seen only pinned is recorded as that.
+Both are measured with server threads pinned one to a core and unpinned, and the A2A load includes streams held open for the whole run. Each is judged separately. Neither runtime pins its threads, so only an unpinned pass qualifies a profile to be recommended.
 
 No result below was judged by these criteria. The Linux echo figures are of `worker-local` with `TURN=tasks:200` and the agent-shaped ones of the native default.
 
