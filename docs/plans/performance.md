@@ -63,9 +63,18 @@ The `a2a` shape at 50,000 and 100,000 requests a second, 1,000 connections of wh
 | unstable tokio, 50,000/s | 1.00 [1.00, 1.01] | 0.97 [0.81, 1.18] | 0.96 [0.79, 1.17] | 0.97 [0.80, 1.16] | 0.95 [0.80, 1.12] | 1.61 [0.65, 3.97] |
 | unstable tokio, 100,000/s | 1.01 [0.99, 1.02] | 1.05 [0.94, 1.18] | 1.04 [0.91, 1.19] | 1.05 [0.92, 1.19] | 0.96 [0.81, 1.13] | 0.73 [0.38, 1.42] |
 
-- **CPU is level or slightly lower** than both tokio configurations (0.99 [0.98, 1.00] against `event_interval` 7 at 100,000/s), within the 1.03× criterion.
+- **CPU is level** with both tokio configurations, and slightly lower than `event_interval` 7 at 100,000/s (0.99 [0.98, 1.00]), within the 1.03× criterion.
 - **p99 is mostly not told apart.** At 50,000/s the point estimates against `event_interval` 7 are all at or under 1, with intervals reaching 1.11 to 1.16 (release far wider). Point estimates over the 1.05× criterion: poll p99 1.10× [1.01, 1.18] and send p99 1.06× [0.96, 1.18] against `event_interval` 7 at 100,000/s, the first above 1 though its interval still includes 1.05, and release p99 1.61× [0.65, 3.97] against unstable tokio at 50,000/s.
 - **No effect of the wake-up change is established for `a2a`.** Over the default: CPU 0.99 at 100,000/s and 1.00 at 50,000/s, stream p99 1.00 and 0.97, control p99 1.21 [0.98, 1.49] and 0.96, release 1.08 and 1.19, every interval including 1. The commit is local to turul-rt and not on its main branch.
+- **Control, stream and poll medians are well behind at 100,000/s, and send slightly**, which p99 does not show; poll against unstable tokio and tool against `event_interval` 7 are not told apart. Median of each run's p50, native against `event_interval` 7 and unstable tokio, with the ratio as above:
+
+| p50 at 100,000/s | send | stream | poll | tool | control |
+|---|---|---|---|---|---|
+| native, µs | 608 | 520 | 570 | 2661 | 254 |
+| `event_interval` 7, µs (native over it) | 557 (1.07 [1.02, 1.11]) | 420 (1.23 [1.06, 1.44]) | 320 (1.61 [1.34, 1.93]) | 2628 (1.01 [1.00, 1.03]) | 81 (3.16 [2.88, 3.46]) |
+| unstable tokio, µs (native over it) | 564 (1.06 [1.02, 1.11]) | 356 (1.36 [1.14, 1.63]) | 457 (1.23 [0.99, 1.53]) | 2478 (1.07 [1.06, 1.09]) | 143 (1.83 [1.60, 2.10]) |
+
+  At 50,000/s there is no such gap: control p50 is 0.74 [0.62, 0.88] of `event_interval` 7's and no other median is told apart. The cause at 100,000/s is not known.
 - The control p99 of 1.40× that three runs gave at 100,000/s (`06e82e8`) is not seen here.
 
 ## Where the server's time goes (`profile-agent.txt`, turul-rt `227777f`)
