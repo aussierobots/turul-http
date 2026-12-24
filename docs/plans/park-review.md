@@ -21,7 +21,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
 | TLS on the native server and client, with client certificates | PASS | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | `b5f036d` |
-| Full gates on Linux | PENDING | to be run on a Linux box at the final revision; hosted CI is Linux x86_64 | |
+| Full gates on Linux | PASS | all 31 gates from clean clones, none skipped, beside turul-rt `7a86038`: bare metal AMD Ryzen 9 9900X, Ubuntu 26.04.1, x86_64, rustc 1.100.1, with wasmtime 52.0.1, Chrome 159 and cargo-deny 0.22.3; as reported by the session on that machine | `b5f036d` |
 | ADR-001, ADR-002 and ADR-003 agree with the runtime ADRs | PASS | read against turul-rt `06e82e8` by a separate review pass; what it found stale was corrected. ADR-003's later edits (licence, `check-wasm.sh`) were not re-read | `6d41d6e` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `01853fa` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `1a0453f` |
