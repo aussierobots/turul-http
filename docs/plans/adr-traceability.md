@@ -73,14 +73,14 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 
 ## Host adapters (ADR-003)
 
-`scripts/check-wasm.sh` runs these: `examples/wasi-http-server` under `wasmtime serve`, and `tests/fetch.rs` in a headless browser.
+`scripts/check-wasm.sh` runs these: `examples/wasi-http-server` and `tests/probe/wasi.rs` under `wasmtime serve`, and `tests/fetch.rs` in a headless browser.
 
 | Ref | Expected behaviour | Checked by | Status |
 | --- | --- | --- | --- |
 | D1 features | `fetch` and `wasi`, naming no backend | `check-independence.sh` | **Verified** |
-| D2, `fetch` | Response read as it arrives; deadline; a dropped body aborts; refused connection | `tests/fetch.rs` | **Partial**: cancel, a body limit and a worker scope not run |
-| D2, D3, `wasi` | Serve and call, a streamed response, call deadline | `check-wasm.sh` | **Partial**: trailers, `SendOptions::cancel`, and a streamed body sent or read by `WasiClient` not run |
-| D4, D5 | Request limits, timeout, a departed client | `check-wasm.sh`: 413, 503, an endless stream ends | **Partial**: a departed client on a silent stream, and a failure after the head, not run |
+| D2, `fetch` | Response read as it arrives; deadline; a dropped body aborts; refused connection | `tests/fetch.rs`, with cancel and trailers not crossing | **Partial**: a body limit and a worker scope not run |
+| D2, D3, `wasi` | Serve and call, a streamed response, call deadline | `check-wasm.sh`, with trailers both ways and `SendOptions::cancel` | **Partial**: a long streamed body sent or read by `WasiClient` not run |
+| D4, D5 | Request limits, timeout, a departed client | `check-wasm.sh`: 413, 503, a timeout releasing a task, an endless and a silent stream ending | **Partial**: a failure after the head not run |
 | D6, D7 | One `wstd`; `anyhow` only under it | `ci-gates.sh` (one wstd), `cargo deny` | **Verified** |
 
 ## Unverified or deferred

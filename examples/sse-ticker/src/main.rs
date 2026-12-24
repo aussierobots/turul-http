@@ -1,10 +1,13 @@
-//! Streams five events from a task on the request scope and reads them back with the decoder. The stream sends a
-//! keep-alive comment when idle, and ends when the client leaves or the server shuts down.
+//! Streams five events from a task on the request scope and reads them back with the decoder. With the default
+//! `StreamConfig` an idle stream also sends keep-alive comments, and a stream ends when its client leaves or the server
+//! shuts down.
 
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::time::Duration;
 
+use http_body::Body as _;
+use turul_http::http::header::{CONTENT_TYPE, HeaderValue};
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
@@ -32,14 +35,13 @@ async fn ticker(_request: Request<Body>, cx: HttpRequestContext) -> Response<Bod
         // Dropping the sender ends the stream.
     });
     let mut response = Response::new(body);
-    response.headers_mut().insert(
-        "content-type",
-        "text/event-stream".parse().expect("a valid header"),
-    );
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
     response
 }
 
-#[turul_rt::main(worker_threads = 2)]
+#[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let server = Server::builder()
@@ -49,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::builder()
         .connector(TcpConnector::new(Net::current()?))
         .build()?;
-    let uri: turul_http::Uri = format!("http://{}/events", server.local_addr()).parse()?;
+    let uri: Uri = format!("http://{}/events", server.local_addr()).parse()?;
     let response = client
         .send(
             Request::builder().uri(uri).body(Body::empty())?,
@@ -60,10 +62,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut body = response.into_body();
     let mut decoder = Decoder::new();
     let mut received = Vec::new();
-    while let Some(frame) = poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)).await
-    {
+    while let Some(frame) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
         if let Ok(data) = frame?.into_data() {
-            for item in decoder.push(data).unwrap() {
+            for item in decoder.push(data)? {
                 if let Item::Event(event) = item {
                     println!(
                         "{} {}: {}",

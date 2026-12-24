@@ -1,6 +1,46 @@
 # HTTP performance
 
-Target: at least Turul Tokio's throughput at no more CPU a request, p99 within 5%, with plain hyper as a second comparison and no correctness loss. 1,000 clients, 4 server workers, no socket meter, macOS on an 18-core Apple machine. Rows in `benchmarks/rpc/results/`; medians of six interleaved runs; `benchmarks/rpc/summary.py` gives paired ratios with 95% intervals.
+## The native default against tuned tokio (`paired-*.tsv`, turul-rt `06e82e8`)
+
+The current development default, `worker-local-handoff` on `mio-few` with millisecond turns and admission from the shared queue, taken with no setting, against tokio as it comes, tokio with `event_interval` 7 (which turul-rt reports as the best stable setting for p99 in its runtime-only screens; the agent study below froze another, `event_interval` 61 with `global_queue_interval` 31) and tokio with `--cfg tokio_unstable`, eager driver hand-off and no LIFO slot (the unstable tokio validated in the agent study). 4 server workers, 1,000 connections, loads offered by `oha` at 50,000 and 100,000 requests a second (`ceiling.py fixed` and `agent`). The latency of `oha`'s loads counts requests scheduled after the first 2 s, so opening the connections is not in it. In the agent-shaped loads 100 of the connections are the cancelling clients of this repository's harness, which offer about 400 requests a second more and time their own release. A screen of 3 runs, then 10 paired runs of the one case that looked promising. Ratios are native over the other server, geometric means of paired runs; brackets are 95% intervals.
+
+Echo, 3 runs:
+
+| | 50,000/s: CPU | p99 | 100,000/s: CPU | p99 |
+|---|---|---|---|---|
+| against tokio, `event_interval` 7 | 1.08 [0.84, 1.39] | 1.07 [0.19, 6.00] | 0.96 [0.87, 1.06] | 0.76 [0.70, 0.83] |
+| against unstable tokio | 1.24 [1.02, 1.50] | 0.89 [0.54, 1.46] | 0.99 [0.91, 1.08] | 0.76 [0.42, 1.37] |
+
+Median echo p99 is 2 to 3 ms on every server at these rates (single runs 1.2 to 3.7 ms); how much of that is the load generator's was not measured.
+
+Agent-shaped load with a2a's mix (sends, streamed sends, polls, 2 ms tool calls that yield, control requests, cancelling clients), 3 runs:
+
+| native over | CPU | send p99 | stream p99 | poll p99 | tool p99 | control p99 | cancellation release p99 |
+|---|---|---|---|---|---|---|---|
+| `event_interval` 7, 50,000/s | 0.95 | 0.90 | 0.89 | 0.91 | 0.90 | 0.94 [0.59, 1.51] | 0.75 [0.01, 81] |
+| `event_interval` 7, 100,000/s | 0.96 | 1.01 | 0.92 | 1.03 | 0.86 | 1.40 [0.90, 2.16] | 1.50 [0.27, 8.49] |
+| unstable tokio, 50,000/s | 1.02 [1.00, 1.05] | 0.87 | 0.85 | 0.85 | 0.93 | 0.75 [0.45, 1.27] | 0.47 [0.04, 6.02] |
+| unstable tokio, 100,000/s | 1.04 [1.01, 1.07] | 1.06 [1.02, 1.11] | 1.03 | 1.05 | 1.11 [1.02, 1.20] | 1.17 [0.85, 1.61] | 1.40 [0.29, 6.71] |
+
+The same with `mcp`'s mix and 10 ms handlers that do not yield at 100 a second (`mcp-long`), at 50,000/s, 10 runs (`paired-expand.tsv`):
+
+| native over | CPU | call p99 | list p99 | notify p99 | progress p99 | control p99 | cancellation release p99 | tool p99 |
+|---|---|---|---|---|---|---|---|---|
+| tokio | 0.96 | 0.45 | 0.46 | 0.48 | 0.42 | 0.52 [0.33, 0.81] | 0.65 [0.28, 1.53] | 0.87 |
+| tokio, `event_interval` 7 | 0.96 | 0.44 | 0.46 | 0.46 | 0.39 | 0.73 [0.45, 1.19] | 0.43 [0.20, 0.94] | 0.89 |
+| unstable tokio | 1.02 | 1.51 | 1.51 | 1.69 | 1.73 | 1.25 [0.95, 1.65] | 1.38 [0.49, 3.87] | 1.01 |
+
+- **Against stable tokio, native is better beside handlers that do not yield**: short calls, lists, notifications and progress streams have under half the p99, at slightly less CPU.
+- **Against unstable tokio it is not**: native's p99 on those is half again to three quarters higher (1.51 to 1.73×), at 1.02× the CPU. Control, release and tool p99 are not told apart: their intervals include 1.
+- **`mcp-long` at 100,000/s is overload**, not a comparison at equal work. The servers completed about 62,000 (native), 55,000 (tokio), 56,000 (`event_interval` 7) and 63,000 (unstable) requests a second; the worst-served load of each kept 0.38, 0.35, 0.34 and 0.40 of its rate, and lists and notifications waited 4 to 5 s.
+- **Errors.** None below overload except 117 failures in one of the 10 runs of `event_interval` 7 (114 connection errors and 3 resets of cancelling clients). In overload, native had 49 connection errors in one of 3 runs, `event_interval` 7 had 1, unstable tokio 3 and tokio none. Nothing was stranded or leaked.
+- **The development criteria are not met** (below, and [`park-review.md`](park-review.md)). Against `event_interval` 7, echo at 50,000/s is over on CPU and p99, and `a2a` at 100,000/s on control and release p99, all within their intervals; the chosen metric (`mcp-long` control p99) does not clear its interval. Against unstable tokio, `a2a` at 100,000/s is over on CPU and send p99 with intervals above 1, and `mcp-long`'s short requests are far over.
+
+The `a2a` rows come from three runs and cannot separate differences of the size the criteria ask about. One machine over loopback. No build ran and the other session was quiet; the desktop was not controlled.
+
+## Saturation and per-request costs
+
+The sections from here to the agent-shaped load were measured against an earlier target: at least Turul Tokio's throughput at no more CPU a request, p99 within 5%, with plain hyper as a second comparison and no correctness loss. 1,000 clients, 4 server workers, no socket meter, macOS on an 18-core Apple machine. Rows in `benchmarks/rpc/results/`; medians of six interleaved runs; `benchmarks/rpc/summary.py` gives paired ratios with 95% intervals.
 
 ## Server timeouts (`timeouts-*.tsv`, turul-rt `63a2bde`)
 

@@ -39,7 +39,7 @@ run "clippy, independent listen control" cargo clippy --manifest-path benchmarks
 run "minimum supported Rust version ($msrv)" cargo "+$msrv" check --workspace --locked
 run "wasm32-unknown-unknown" cargo check -p turul-sse -p turul-http --target wasm32-unknown-unknown
 run "wasm32-wasip2" cargo check -p turul-sse -p turul-http --target wasm32-wasip2
-run "clippy, the wasi:http adapter" cargo clippy -p turul-http -p example-wasi-http-server --features turul-http/wasi --target wasm32-wasip2 -- -D warnings
+run "clippy, the wasi:http adapter" cargo clippy -p turul-http -p example-wasi-http-server --lib --example wasi_probe --features turul-http/wasi --target wasm32-wasip2 -- -D warnings
 run "clippy, the fetch adapter" cargo clippy -p turul-http --features fetch --lib --test fetch --target wasm32-unknown-unknown -- -D warnings
 run "test, the host adapters under wasmtime and in a browser" ./scripts/check-wasm.sh
 # Two versions of wstd would be two event loops.

@@ -1,10 +1,20 @@
 # Pre-park review: HTTP and SSE
 
-Not being parked: a performance phase comes first (HTTP throughput, CPU per request and p99 against plain hyper and Turul Tokio). Parking and the final soaks wait until it is complete.
+Not being parked: the performance criteria below are not met.
 
 Status of each item is PASS, PARTIAL, FAIL, DEFERRED, PENDING or UNVERIFIED, with the evidence and the revision it was taken at. Parking is not complete until the maintainer's independent review. The runtime side, and the causes of runtime costs (reactor, wake-ups), are in turul-rt's `docs/plans/park-review.md`.
 
-The throughput items were measured on `reference`, then the default; the agent-shaped load on `worker-local-handoff` with `mio-few` and turns of 200 tasks. The current default differs from the latter in its turns (a millisecond) and in admission from the shared queue. Those settings have been measured here only under mixed load, 3 runs at turul-rt `0f65aa0` (`mixed-yield.tsv`), not at `06e82e8` or against the targets. CPU figures for `mio-few` taken before turul-rt's wake-up fix (`dacaf3b`) do not carry over to the current default without measuring again.
+## Performance criteria
+
+Turul Native at its default against equally tuned Tokio, on 4 server workers with 1,000 connections and 50,000 and 100,000 requests a second offered:
+
+- the same completed work, no error and nothing left behind;
+- CPU a request at most 1.03×;
+- p99 at most 1.05× for short requests, control, cancellation and streaming;
+- at least 5% better, with a 95% interval, on one metric chosen beforehand: control-request p99 beside long handlers that do not yield;
+- one frozen configuration for each runtime, with stable and `tokio_unstable` settings reported apart.
+
+Saturation throughput is not a criterion: the loopback path limits it on one machine, so maximum server capacity is unverified ([`performance.md`](performance.md), Two machines).
 
 ## Items
 
@@ -16,9 +26,9 @@ The throughput items were measured on `reference`, then the default; the agent-s
 | No backend selection in examples or harnesses | PASS | `check-independence.sh` | `01853fa` |
 | Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `01853fa` |
 | Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | `01853fa` |
-| Browser and WASI adapters | PASS for what is run | `check-wasm.sh`: the `wasi:http` example under `wasmtime`, `fetch` in headless Chrome. Not run: trailers, cancel on either client, a body limit on `fetch`, a worker scope, a client leaving a silent stream, a body failing after the head | `01853fa` |
-| HTTP throughput, 1,000 clients and 4 server workers | FAIL | throughput and CPU targets missed over five repetitions; H1 to H3 | `84cb32a` |
-| Agent-shaped load against tuned tokio, fixed rates | FAIL | better control p99 than stable tokio beside long handlers that compute inline; criteria not met. With computation on separate workers no lead over stable tokio shows (`performance.md`) | turul-rt `381e9e4` |
+| Browser and WASI adapters | PASS for what is run | `check-wasm.sh`, 16 checks under `wasmtime` and 7 in headless Chrome, with trailers and cancellation; the abort checks fail when `fetch` does not abort. Not run: a body limit on `fetch`, a worker scope, a body failing after the head, a long streamed body sent or read by `WasiClient` | this change |
+| Echo at fixed rates against tuned tokio | FAIL | 3 runs, against `event_interval` 7: at 50,000/s CPU 1.08× and p99 1.07× (both intervals include 1); at 100,000/s CPU 0.96× (includes 1) and p99 0.76× (below 1) | turul-rt `06e82e8` |
+| Agent-shaped load against tuned tokio | FAIL | `mcp-long` at 50,000/s, 10 runs: short-request p99 under half of `event_interval` 7's at 0.96× CPU, but the chosen metric is 0.73× [0.45, 1.19] and unstable tokio is ahead on the short requests and CPU. `a2a` at 100,000/s, 3 runs: control p99 1.40× [0.90, 2.16]. 4 workers cannot sustain `mcp-long` at 100,000/s | turul-rt `06e82e8` |
 | Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol, at `1e88f36` | `1a0453f` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.01× and 1.02× | `4cb76d9` |
@@ -31,7 +41,7 @@ The throughput items were measured on `reference`, then the default; the agent-s
 
 ## Results
 
-Targets for Turul Native against Turul Tokio at 1,000 clients: throughput at least 1.00×, CPU a request at most 1.00×, p99 within 5%, no failed request and no leaked handler. A missed target is a FAIL with its figure. These are short runs on one machine over loopback: they compare servers here and are not deployment capacity.
+The current comparison is in [`performance.md`](performance.md). The rows below were measured against an earlier target (saturation throughput at least Turul Tokio's, CPU at most 1.00×, p99 within 5%) on `reference`, then the default; they are kept as evidence and are not judged against the criteria above. These are short runs on one machine over loopback: they compare servers here and are not deployment capacity.
 
 One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native in these rows means `reference`, the default when they were measured. turul-rt `06e82e8` changed the experimental default to `worker-local-handoff` on `mio-few`, turns of a millisecond and admission from the shared queue; no row here measures it. Medians of five runs unless said; 1,000 clients, 4 server workers, socket meter off.
 
@@ -57,7 +67,7 @@ One row an experiment. Data in `benchmarks/rpc/results/`. Turul Native in these 
 | C1 | Clean build of a consumer, debug / release, seconds (crates), three runs (`compile-times.tsv`) | on tokio 2.0 / 2.6 (37), on native 2.1 / 2.3 (51); before the facade 2.0 / 2.5 (35) and 1.9 / 2.1 (49) |
 | K1 | 2-minute soaks, native and tokio (`soak-*.txt`, at `d689020`) | no error, no leaked handler, memory 1.02× and 1.05× |
 
-Later studies, on newer turul-rt revisions and its experimental drivers, are in [`performance.md`](performance.md): the loopback ceiling, fixed rates and mixed load. The targets above have not been judged again on them.
+Later studies, on newer turul-rt revisions and its experimental drivers, are in [`performance.md`](performance.md): the loopback ceiling, fixed rates, mixed load and the native default.
 
 ## Limits of this evidence
 

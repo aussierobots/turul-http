@@ -21,8 +21,10 @@ You need Rust 1.94 or later, and turul-rt cloned beside this repository:
 git clone https://github.com/aussierobots/turul-rt
 git clone https://github.com/aussierobots/turul-http
 cd turul-http
-cargo run -p example-http-hello-server
+cargo run -p example-http-hello-server -- 127.0.0.1:8080
 ```
+
+Then, from another terminal, `curl http://127.0.0.1:8080/hello`. Without an address the example calls itself and exits.
 
 A server is an async function and a listener:
 
@@ -44,10 +46,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-It runs on Turul Native. To run it on Tokio, build in that backend and choose it when the program starts:
+The example runs on Turul Native. To run it on Tokio, build in that backend and choose it when the program starts:
 
 ```bash
-TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/tokio
+TURUL_BACKEND=tokio cargo run -p example-http-hello-server --features turul-rt/tokio -- 127.0.0.1:8080
 ```
 
 ## Crates

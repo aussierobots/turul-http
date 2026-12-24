@@ -5,42 +5,46 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use turul_http::http::header::{CONTENT_TYPE, HeaderValue};
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
 
 async fn echo(request: Request<Body>, _cx: HttpRequestContext) -> Response<Body> {
-    let Ok(bytes) = request.into_body().collect(64 * 1024).await else {
-        return status(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            json!({"error": "body too large"}),
-        );
+    let bytes = match request.into_body().collect(64 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let status = match error {
+                BodyError::TooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
+                _ => StatusCode::BAD_REQUEST,
+            };
+            return reply(status, json!({"error": error.to_string()}));
+        }
     };
     match serde_json::from_slice::<Value>(&bytes) {
-        Ok(value) => status(StatusCode::OK, json!({"echo": value, "bytes": bytes.len()})),
-        Err(error) => status(StatusCode::BAD_REQUEST, json!({"error": error.to_string()})),
+        Ok(value) => reply(StatusCode::OK, json!({"echo": value, "bytes": bytes.len()})),
+        Err(error) => reply(StatusCode::BAD_REQUEST, json!({"error": error.to_string()})),
     }
 }
 
-fn status(code: StatusCode, value: Value) -> Response<Body> {
+fn reply(status: StatusCode, value: Value) -> Response<Body> {
     let mut response = Response::new(Body::from(value.to_string()));
-    *response.status_mut() = code;
-    response.headers_mut().insert(
-        "content-type",
-        "application/json".parse().expect("a valid header"),
-    );
+    *response.status_mut() = status;
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     response
 }
 
-#[turul_rt::main(worker_threads = 2)]
+#[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let server = Server::builder().listener(listener).handler(echo).build()?;
     let client = Client::builder()
         .connector(TcpConnector::new(Net::current()?))
         .build()?;
-    let uri: turul_http::Uri = format!("http://{}/", server.local_addr()).parse()?;
+    let uri: Uri = format!("http://{}/", server.local_addr()).parse()?;
 
     for (body, expected) in [
         (r#"{"name":"turul","tags":[1,2]}"#, StatusCode::OK),

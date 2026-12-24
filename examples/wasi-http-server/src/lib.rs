@@ -1,5 +1,11 @@
-//! A `wasi:http` component: a host runs it once for each request. Build it for `wasm32-wasip2` and serve it with
-//! `wasmtime serve -S cli`. For other targets it is empty.
+//! A `wasi:http` component: a host runs it once for each request. For targets other than `wasm32-wasip2` it is empty.
+//! To run it, with `wasmtime` installed:
+//!
+//! ```text
+//! cargo build -p example-wasi-http-server --target wasm32-wasip2
+//! wasmtime serve -S cli target/wasm32-wasip2/debug/example_wasi_http_server.wasm
+//! curl -d hello http://127.0.0.1:8080/echo
+//! ```
 //!
 //! - `POST /echo` answers with the request body
 //! - `GET /events` streams five events; `/events?forever` streams until the client leaves

@@ -68,6 +68,13 @@ turul-rt = { workspace = true, features = ["tokio"] }
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = { workspace = true }
 
+# The component `scripts/check-wasm.sh` probes the `wasi:http` adapter with.
+[[example]]
+name = "wasi_probe"
+path = "tests/probe/wasi.rs"
+crate-type = ["cdylib"]
+required-features = ["wasi"]
+
 [[test]]
 name = "conformance"
 required-features = ["hyper", "conformance"]

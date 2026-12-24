@@ -4,7 +4,7 @@
 use std::future::pending;
 use std::time::Duration;
 
-use turul_http::hyper::{Client, Config, Server};
+use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
 use turul_rt::net::TcpListener;
 use turul_rt::prelude::*;
@@ -21,25 +21,18 @@ async fn serve(request: Request<Body>, cx: HttpRequestContext) -> Response<Body>
     ))
 }
 
-#[turul_rt::main(worker_threads = 2)]
+#[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handle = RuntimeHandle::current();
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
-    let config = Config {
-        request_timeout: None,
-        ..Config::default()
-    };
     let server = Server::builder()
         .listener(listener)
         .handler(serve)
-        .config(config)
         .build()?;
     let client = Client::builder()
         .connector(TcpConnector::new(Net::current()?))
         .build()?;
-    let at = |path: &str| -> Result<turul_http::Uri, Box<dyn std::error::Error>> {
-        Ok(format!("http://{}{path}", server.local_addr()).parse()?)
-    };
+    let at = |path: &str| format!("http://{}{path}", server.local_addr()).parse::<Uri>();
 
     let mut ports = Vec::new();
     for _ in 0..2 {

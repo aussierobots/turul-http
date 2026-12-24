@@ -1,4 +1,10 @@
-//! Serves requests with a closure handler, then calls the server with the client and shuts it down.
+//! Serves requests with an async function, then calls the server with the client and shuts it down. Given an address,
+//! it serves there until stopped instead:
+//!
+//! ```text
+//! cargo run -p example-http-hello-server -- 127.0.0.1:8080
+//! curl http://127.0.0.1:8080/hello
+//! ```
 
 use std::time::Duration;
 
@@ -18,19 +24,25 @@ async fn hello(request: Request<Body>, cx: HttpRequestContext) -> Response<Body>
     }
 }
 
-#[turul_rt::main(worker_threads = 2)]
+#[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
-    let server = Server::builder()
+    let asked = std::env::args().nth(1);
+    let address = asked.as_deref().unwrap_or("127.0.0.1:0").parse()?;
+    let listener = TcpListener::bind(address).await?;
+    let mut server = Server::builder()
         .listener(listener)
         .handler(hello)
         .build()?;
+    if asked.is_some() {
+        println!("listening on http://{}", server.local_addr());
+        return Err(server.failed().await.into());
+    }
     let client = Client::builder()
         .connector(TcpConnector::new(Net::current()?))
         .build()?;
 
     for path in ["/hello", "/elsewhere"] {
-        let uri: turul_http::Uri = format!("http://{}{path}", server.local_addr()).parse()?;
+        let uri: Uri = format!("http://{}{path}", server.local_addr()).parse()?;
         let request = Request::builder().uri(uri).body(Body::empty())?;
         let response = client.send(request, SendOptions::default()).await?;
         let status = response.status();

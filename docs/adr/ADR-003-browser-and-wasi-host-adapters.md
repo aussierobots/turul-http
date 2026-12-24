@@ -58,11 +58,13 @@ Proposed:
 - A task left holding a timer or a stream keeps the invocation open until it ends or is cancelled.
 - Server limits that the hyper server enforces (`Config`) are the host's on WASI, except what the adapter states.
 - No performance claim is made for either target.
+- A browser neither sends a request's trailers nor shows a response's. `FetchClient` drops a request's trailers without an error.
+- On WASI a departed client is found by a failed write, so a silent stream needs a keep-alive (`Body::heartbeat`) to notice it.
 
 ## Open
 
-- Trailers from the `wasi:http` adapter, `SendOptions::cancel` on its client, a body that fails after the head, and a client that leaves while a stream is silent, have not been run.
-- The `fetch` client has not been run in a worker scope, with `SendOptions::cancel` or against a body limit.
+- A body that fails after the head has not been run on the `wasi:http` adapter.
+- The `fetch` client has not been run in a worker scope or against a body limit.
 
 ## Confirmation
 
@@ -77,3 +79,4 @@ Run on the host, not only compiled. Under `wasmtime`: a request served and one m
 | 2026-12-24 | WASI adapter built (`turul_http::wasi`). Run from a scratch component under `wasmtime` 52.0.1 on turul-rt's `turul-rt-wasm`: echo, declared and streamed oversize bodies (413), request timeout (503), events arriving 200 ms apart, an endless stream ending after its client left, and calls out with an answer, a stream, a deadline and a refused connection. Not run: trailers, a client leaving while a stream is silent. No check in this repository ran it. |
 | 2026-12-24 | `fetch` client built (`turul_http::fetch`). A request body is collected before sending (open question 4); the response is read through a `ReadableStreamDefaultReader` no faster than it is consumed. Run by `wasm-bindgen-test` in headless Chrome 159: an echo with headers, events read as sent with the head ahead of them, a deadline, a dropped body aborting the request (seen by the server) and a refused connection. Not run: a worker scope, `SendOptions::cancel`, a body limit. |
 | 2026-12-24 | `scripts/check-wasm.sh` runs both adapters: `examples/wasi-http-server` under `wasmtime serve` and `tests/fetch.rs` in a headless browser, on turul-rt's facade. CI runs it. |
+| 2026-12-24 | Trailers and cancellation run by `scripts/check-wasm.sh`: on `wasi:http`, a request's and a response's trailers through the server and through the client, a cancelled call seen by its server to be aborted, a timeout releasing a handler's task and a keep-alive finding a silent stream's reader gone (`tests/probe/wasi.rs`); in headless Chrome, `SendOptions::cancel` aborting a request, and trailers not crossing. |
