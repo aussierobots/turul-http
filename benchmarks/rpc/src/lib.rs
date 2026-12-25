@@ -1668,6 +1668,8 @@ pub struct Followed {
     pub delivery_micros: Vec<u64>,
     /// How long after it was due the server's timer woke to send each of those, in microseconds, ascending.
     pub late_micros: Vec<u64>,
+    /// How long after it was due each of those was read: the same event's lateness and delivery added, ascending.
+    pub due_micros: Vec<u64>,
     /// Streams that did not stay open and in order to the end.
     pub failures: u64,
     pub first_failure: Option<String>,
@@ -1709,6 +1711,7 @@ pub async fn follow(
                 for (delivery, late) in read {
                     followed.delivery_micros.push(delivery);
                     followed.late_micros.push(late);
+                    followed.due_micros.push(late + delivery);
                 }
                 if let Some(failure) = failure {
                     followed.failures += 1;
@@ -1723,6 +1726,7 @@ pub async fn follow(
     }
     followed.delivery_micros.sort_unstable();
     followed.late_micros.sort_unstable();
+    followed.due_micros.sort_unstable();
     followed
 }
 
