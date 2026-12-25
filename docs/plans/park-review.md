@@ -6,21 +6,23 @@ Status of each item is PASS, PARTIAL, FAIL, DEFERRED, PENDING or UNVERIFIED, wit
 
 ## Performance criteria
 
-The maintainer's decision of 2026-12-25; turul-rt's ADR amendments for it (RT ADR-001, Confirmation) are still to be proposed. On 4 server workers with 1,000 connections, on two loads held apart: A2A-shaped (short requests, streams, polls and computing that yields) and MCP-shaped (short requests beside long handlers that do not yield).
+The maintainer's decision of 2026-12-25, recorded in RT ADR-001 (Confirmation). On 4 server workers with 1,000 connections, on two loads held apart: A2A-shaped (short requests, streams, polls and computing that yields) and MCP-shaped (short requests beside long handlers that do not yield).
 
 **The limits**, against the server compared with:
 
 - the same completed work, no error and nothing left behind;
 - CPU a request at most 1.03×;
-- p50 and p99 each at most 1.05× for short requests, control, cancellation and streaming, ratios taken as measured with their intervals beside them.
+- p50 and p99 each at most 1.05× for short requests, control, cancellation and streaming.
+
+Each ratio comes from independent paired runs and is judged by its 95% interval: **pass** with the whole interval at or within the limit, **fail** with the whole interval beyond it, **inconclusive** with the limit inside it. An inconclusive ratio is not a pass: it is settled by more runs or left open. No limit is relaxed after its result is seen.
 
 **The general-purpose default**: Turul Native at its default against Tokio at its default, within the limits on a combined load and, as regression checks, on each load alone. Equally tuned stable Tokio is reported beside it.
 
-**A workload profile**: one native setting for one load, fixed across its offered rates, against stable Tokio tuned for that load with the same effort. It must be within the limits and at least 5% better, with a 95% interval, on one metric chosen beforehand. `tokio_unstable` settings are reported apart.
+**A workload profile**: one native setting for one load, fixed across its offered rates, against stable Tokio tuned for that load with the same effort. It must be within the limits and at least 5% better, its whole 95% interval included, on one metric chosen beforehand. `tokio_unstable` settings are reported apart.
 
 Both are measured with server threads pinned one to a core and unpinned, and the A2A load includes streams held open for the whole run. Each is judged separately. Neither runtime pins its threads, so only an unpinned pass qualifies a profile to be recommended.
 
-The default and profile rows below are judged by these criteria; the echo and agent-shaped rows were judged before them.
+The default and profile rows below are judged by these criteria, their counts from the `linux-eval-paired-*.tsv` rows. The echo and agent-shaped rows were judged before them, on ratios as measured, and have not been judged again.
 
 Saturation throughput is not a criterion: the loopback path limits it on one machine, so maximum server capacity is unverified ([`performance.md`](performance.md), Two machines).
 
@@ -39,9 +41,9 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Browser and WASI adapters | PASS for what is run | `check-wasm.sh`, 16 checks under `wasmtime` and 7 in headless Chrome, with trailers and cancellation; the abort checks fail when `fetch` does not abort. Not run: a body limit on `fetch`, a worker scope, a body failing after the head, a long streamed body sent or read by `WasiClient` | this change |
 | Echo at fixed rates against tuned tokio | FAIL | 3 runs, against `event_interval` 7: at 50,000/s CPU 1.08× and p99 1.07× (both intervals include 1); at 100,000/s CPU 0.96× (includes 1) and p99 0.76× (below 1). Linux, 10 runs, `worker-local` with `TURN=tasks:200` against stable tokio: CPU 1.02× at 50,000 to 150,000/s; p50 1.04× to 1.20× and p99 1.02× to 1.07×, no rate inside both limits | turul-rt `06e82e8`; Linux `7a86038` |
 | Agent-shaped load against tuned tokio | FAIL | `mcp-long` at 50,000/s, 10 runs: short-request p99 under half of `event_interval` 7's at 0.96× CPU, but the chosen metric is 0.73× [0.45, 1.19] and unstable tokio is ahead on the short requests and CPU. `a2a`, 10 runs at turul-rt `7a86038`: CPU level at both rates; at 100,000/s poll p99 1.10× [1.01, 1.18], control 1.02× [0.88, 1.19], but control p50 is 3.16× [2.88, 3.46], all against `event_interval` 7. 4 workers cannot sustain `mcp-long` at 100,000/s. Linux, 10 runs, the native default against stable tokio: on `mcp-long` at 50,000/s every p50 and p99 at or under 0.99× and control p99 0.16×, at 1.00× CPU; on `a2a` p99 up to 1.44× at 50,000/s, and at 100,000/s control p99 1.60×, release p99 2.16× and stream p50 1.87× | turul-rt `06e82e8`; `a2a` and Linux `7a86038` |
-| General-purpose default against Tokio's default | FAIL | Linux, 10 runs, combined load: 15 ratios over unpinned and 14 pinned (p50 of short requests and streams to 1.48×, control p50 1.86×, held-stream delivery p99 to 4.8×), request p99s far lower than Tokio's; on A2A alone 16 and 10 over; MCP alone passes | turul-rt `be68808` |
-| A2A workload profile | FAIL | Linux, 10 runs, `worker-local-slots` with `adaptive:50`: 15 ratios over unpinned, 4 pinned; stream p99 at 100,000/s 2.35× and 1.18× of stable tokio's | turul-rt `be68808` |
-| MCP workload profile | PASS | Linux, 10 runs, the same setting against stable tokio: nothing over, pinned or unpinned; control p99 at 60,000/s 0.092× [0.084, 0.100] unpinned, CPU 1.01×. Unstable tokio's eager hand-off had lower p99 than the profile unpinned, in a 3-run screen | turul-rt `be68808` |
+| General-purpose default against Tokio's default | FAIL | Linux, 10 runs, combined load: of 42 ratios, 8 fail and 10 are inconclusive unpinned, 7 and 9 pinned; over as measured, 15 and 14 (p50 of short requests and streams to 1.48×, control p50 1.86×, held-stream delivery p99 to 4.8×), request p99s far lower than Tokio's; A2A alone: 7 fail and 12 inconclusive unpinned, 5 and 8 pinned; MCP alone passes all 26 | turul-rt `be68808` |
+| A2A workload profile | FAIL | Linux, 10 runs, `worker-local-slots` with `adaptive:50`: of 26 ratios, 9 fail and 6 are inconclusive unpinned, 3 and 3 pinned; stream p99 at 100,000/s 2.35× and 1.18× of stable tokio's | turul-rt `be68808` |
+| MCP workload profile | PASS | Linux, 10 runs, the same setting against stable tokio: all 26 ratios pass, pinned and unpinned; control p99 at 60,000/s 0.092× [0.084, 0.100] unpinned, CPU 1.01×. Unstable tokio's eager hand-off had lower p99 than the profile unpinned, in a 3-run screen | turul-rt `be68808` |
 | Loom models of the four concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol, at `1e88f36` | `1a0453f` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.01× and 1.02× | `4cb76d9` |
