@@ -681,3 +681,29 @@ A server was also told apart from itself (interval excluding 1) on one ratio und
 - **No bound goes forward.** `=32` meets the 10% on both `a2a-live` metrics, but on `combined` notification, control, stream and progress p50 (1.06× to 1.11×), notification p99 (1.52×) and release p99 (1.14×), and on `mcp-long` release p99 (1.12×), are over 1.05× as measured. None of those fails under the interval rule: each is inconclusive, and more rounds might settle it. The notification p99 comes from one round of eight (without it 0.80×); the verdict does not rest on it.
 - `=8` fails on `a2a-live` poll p50 (1.17×), `combined` p50 (poll 1.25×, progress 1.41×) and `mcp-long` control and progress p50. With `SUMMON=never` it is worse on `a2a-live` (stream p50 1.17×, delivery p99 1.58×).
 - Against Tokio with `event_interval` 7, `=32` has `a2a-live` poll p99 1.15× [1.04, 1.28] and control p99 1.52× [1.37, 1.67] (unbounded 1.63× and 2.27×). On `combined` the largest failure with `TURN=tasks:7` is held-stream delivery p99: 42× unbounded (0.94 ms against 23 µs), 33× with `=8`.
+
+### Validation of a bound of 32 (`linux-busy-validate-*.tsv`)
+
+Run although the screen's rule was not met: the ratios over 1.05 were all inconclusive, and more runs are how those are settled. Of the seven, hand-off under the mask now passes `combined` notification p50 and p99 and release p99; `combined` control, stream and progress p50 and `mcp-long` release p99 are still inconclusive. Ten paired rounds, `a2a-live` at 50,000 and 100,000/s, `combined` at 100,000 and `mcp-long` at 30,000 and 60,000: 73 judged ratios a comparison, with the native default as a fourth arm. Hand-off and slots, each with `TURN=tasks:7`, were run one after the other. Pass / fail / inconclusive:
+
+| | hand-off, cpu-mask | hand-off, pinned | slots, cpu-mask | slots, pinned |
+| --- | --- | --- | --- | --- |
+| `=32` over unbounded | 45 / 0 / 28 | 31 / 0 / 42 | 37 / 0 / 36 | 46 / 0 / 27 |
+| `=32` over `event_interval` 7 | 48 / 13 / 12 | 48 / 6 / 19 | 51 / 9 / 13 | 64 / 3 / 6 |
+| unbounded over `event_interval` 7 | 47 / 13 / 13 | 51 / 6 / 16 | 53 / 10 / 10 | 61 / 4 / 8 |
+| `a2a-live` 100k poll p99, `=32` over unbounded | 0.67 [0.56, 0.79] | 1.01 [0.92, 1.10] | 0.63 [0.52, 0.75] | 0.86 [0.79, 0.94] |
+| `a2a-live` 100k control p99, the same | 0.61 [0.52, 0.73] | 1.14 [1.03, 1.26] | 0.98 [0.82, 1.16] | 1.02 [0.91, 1.14] |
+
+- **No setting is within every limit.** In these runs `=32` fails nothing against its unbounded look, but too many ratios stay inconclusive to call it within them. The native default is furthest from `event_interval` 7: 24 fail under the mask, 13 and 18 pinned.
+- The bound's `a2a-live` gain is shown at 100,000/s and mostly under the mask; at 50,000/s every interval there takes in 1. Pinned, hand-off shows no gain and its control p99 is worse (1.14×); slots gains on poll p99, and 4% on send p99.
+- The nearest to `event_interval` 7 is slots with `=32`, pinned: three fail (`a2a-live` 100k control and stream p99, 1.25× and 1.20×; `combined` held-stream delivery p99, 1.24×). Under the mask the same setting fails nine.
+- Held-stream delivery p99 on `combined` is far over `event_interval` 7 with hand-off and `tasks:7` (37× with `=32` and 43× unbounded under the mask, 26× and 24× pinned; medians 0.5 to 1 ms against 23 µs) and much nearer with slots (2× under the mask, 1.2× to 1.3× pinned). It is timed from the send; the end-to-end figure is below.
+
+### The full look's wake (`linux-wake-*.tsv`, turul-rt `8ecbd84`)
+
+Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=no`, which turns off the wake a full look sends and leaves a blocking wait's. Ten rounds under the mask, six pinned.
+
+- Under the mask, without the wake `a2a-live` poll p99 is 1.37× [1.23, 1.52] and control p99 1.68× [1.39, 2.02] of `=32` with it, and no gain over unbounded is shown (0.93 [0.79, 1.10] and 0.92 [0.68, 1.23]).
+- Pinned, neither form of the bound differs measurably from unbounded on those two, though intervals reaching 1.25 do not show them equal.
+- Against unbounded, `=32` with the wake fails one ratio in each placement here: `mcp-long` release p50 (1.42×) under the mask and `combined` stream p50 (1.15×) pinned. Both were inconclusive in the validation.
+- **Held-stream events end to end**, from due to read, the two added event by event, for the three hand-off settings. p50 is far lower than on `event_interval` 7 in both placements (0.11 to 0.13 ms against 0.77 to 0.79 ms on `combined`, 0.06 against 0.85 ms on `a2a-live`). p99 on `combined` is lower under the mask (medians 2.6 to 2.9 ms against 11 ms, ratios 0.24 to 0.26×) but not shown to be pinned, where `event_interval` 7 ranged from 1.6 to 12 ms between rounds and every interval takes in 1. The delivery figure alone leaves out Tokio's later send.
