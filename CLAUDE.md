@@ -17,7 +17,7 @@ The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), 
 
 Kept current as work lands; detail in [`README.md`](README.md#status).
 
-- The repository is development and research: ADR-002 is Accepted, ADR-001, ADR-003 and ADR-004 Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
+- The repository is development and research: ADR-001 and ADR-002 are Accepted, ADR-003 and ADR-004 Proposed, versions are 0.0.1 and nothing is published. The maintainer accepts ADRs.
 - This repository and turul-rt pin each other: `ci/turul-rt.rev` here names the turul-rt commit that CI builds against, so it must be on turul-rt's remote before a push of this repository can pass CI.
 
 ## Hard rules

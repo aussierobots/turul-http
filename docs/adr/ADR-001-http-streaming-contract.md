@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed |
+| Status | Accepted (2026-12-25) |
 | Date | 2026-12-20 (moved to this repository 2026-12-21) |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-001-http-streaming-contract.md` |
@@ -327,3 +327,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-24 | The maintainer asked for TLS and HTTP/2. TLS is built (D6, `turul_http::tls`), with `Connector::supports`. For HTTP/2 the maintainer ruled out depending on tokio or tokio-util, which leaves option 1 of D1a, a tokio-free implementation, to be evaluated. |
 | 2026-12-24 | Approved by the maintainer: peer certificates reach the handler (D4) through `Acceptor` and `ConnectionInfo` (D6), ALPN protocols other than `http/1.1` are refused, and the conformance and server-sent event suites run over TLS. HTTP/2 moves to [ADR-004](./ADR-004-http2.md). |
 | 2026-12-25 | D9: the retry rule restated (retried only when never submitted, past any number of stale connections; a possibly transmitted request is never replayed), with tests for several stale connections and for a deadline or cancellation during a retry. D3: `Body::limited` lets nothing follow its error, trailers among them. |
+| 2026-12-25 | Accepted by the maintainer. |
