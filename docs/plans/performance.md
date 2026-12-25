@@ -608,3 +608,22 @@ The same machine, loads and limits as the section above, 2026-12-25; turul-http 
 - `TURN=adaptive:250` brings p50 nearest to Tokio's at 100,000/s, not at 50,000/s (send p50 1.48× unpinned, the default 1.45×). It pays for it at 100,000/s unpinned: median held-stream delivery p99 0.72 ms, against 0.10 ms for the default and 0.02 ms for Tokio, and request, control and stream p99s 1.2× to 1.4× of the default's.
 - `FRESH_FIRST=8` halves the delivery p99 at 100,000/s (0.05 ms unpinned) but brings no p50 consistently nearer to Tokio's, and raises stream and progress p99 there unpinned to 1.3× of the default's.
 - `SUMMON=any` lowers p99s against the native default, by about a third at 50,000/s unpinned and by 14% to 21% at 100,000/s pinned, but not the p50s that fail. No ratio of it against the default is wholly above 1.
+
+## Linux, combined settings (`linux-combo-*.tsv`, turul-rt `891b9e2`)
+
+2026-12-25, turul-http `1c0eff6`, unpinned; commands and rule in `linux-combo.env`. No run had a failed request, a stranded or a leaked task.
+
+**How often a busy worker looks at the reactor**, `combined` at 100,000/s, 6 rounds, medians:
+
+| Server | Control p50, µs | Control p99, µs | Poll p50, µs |
+| --- | --- | --- | --- |
+| native default | 164 | 1,330 | 286 |
+| `TURN=tasks:61` | 158 | 1,410 | 266 |
+| `TURN=tasks:7` | 56 | 1,863 | 158 |
+| `TURN=adaptive:50` | 61 | 1,733 | 148 |
+| Tokio default | 83 | 7,935 | 197 |
+| Tokio, `event_interval` 7 | 34 | 8,114 | 156 |
+
+CPU a request was 29.0 to 29.2 µs for native and 28.7 µs for Tokio. Looking more often accounts for most of the native default's control p50 gap, not all of it against `event_interval` 7, and raises control p99.
+
+**Combined settings**, `a2a-live` at 50,000 and 100,000/s, 3 rounds, both drivers × `TURN` (unset, `adaptive:250`, `adaptive:50`) × `FRESH_FIRST` (unset, 1, 8), with `worker-local-slots` and `worker-local` at `adaptive:50` as controls. Ratios over a limit against `event_interval` 7: default Tokio 4, slots 14, `FRESH_FIRST=8` 15, `adaptive:250` with 8 15, `adaptive:50` with 8 16, native default 17, `worker-local` 17, the other five settings on `mio-few` 18, every `DRIVER=mio` setting 18 to 22. **No combination goes forward**: none has fewer than the default and both of its single settings.
