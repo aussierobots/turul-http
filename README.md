@@ -116,7 +116,7 @@ The native server and client are HTTP/1.1 only, with or without TLS; [HTTP/2](do
 
 ## Learn more
 
-- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Accepted), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted), [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed) and [HTTP/2](docs/adr/ADR-004-http2.md) (Proposed)
+- [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Accepted), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted), [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed), [HTTP/2](docs/adr/ADR-004-http2.md) (Proposed) and [admission limits](docs/adr/ADR-005-admission-limits.md) (Proposed)
 - [Performance](docs/plans/performance.md), measured on one machine
 - [Load harnesses](benchmarks/rpc/README.md) and [connection bursts](docs/plans/connection-burst-investigation.md)
 
