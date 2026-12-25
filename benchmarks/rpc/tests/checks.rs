@@ -327,6 +327,7 @@ fn a_live_stream_stays_open_and_in_order() {
         let followed = follow(net.clone(), addr, 4, Duration::ZERO, Duration::ZERO, run).await;
         assert_eq!(followed.failures, 0, "{followed:?}");
         assert!(followed.events >= 4, "{followed:?}");
+        assert_eq!(followed.late_micros.len(), followed.delivery_micros.len());
         server.shutdown(Duration::from_secs(1)).await;
         let gone = follow(net, addr, 1, Duration::ZERO, Duration::ZERO, run).await;
         assert_eq!(gone.failures, 1);

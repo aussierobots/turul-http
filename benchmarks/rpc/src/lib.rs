@@ -572,8 +572,9 @@ async fn handle(
                 for seq in 0_u64.. {
                     due += LIVE_EVERY;
                     runtime.sleep_until(due).await;
+                    let late = runtime.now().saturating_duration_since(due).as_micros() as u64;
                     let event = Event {
-                        data: json!({ "seq": seq, "at": monotonic_ns() }).to_string(),
+                        data: json!({ "seq": seq, "at": monotonic_ns(), "late": late }).to_string(),
                         ..Event::default()
                     };
                     if events.send(&event).await.is_err() {
@@ -1665,6 +1666,8 @@ pub struct Followed {
     pub events: u64,
     /// How long each of those was on its way, in microseconds, ascending.
     pub delivery_micros: Vec<u64>,
+    /// How long after it was due the server's timer woke to send each of those, in microseconds, ascending.
+    pub late_micros: Vec<u64>,
     /// Streams that did not stay open and in order to the end.
     pub failures: u64,
     pub first_failure: Option<String>,
@@ -1688,22 +1691,25 @@ pub async fn follow(
             let net = net.clone();
             let opens = runtime.now() + open_over.mul_f64(index as f64 / streams as f64);
             runtime.spawn(async move {
-                let mut deliveries = Vec::new();
+                let mut read = Vec::new();
                 let runtime = RuntimeHandle::current();
                 runtime.sleep_until(opens).await;
-                let failure = follow_one(&runtime, &net, addr, end, measured_from, &mut deliveries)
+                let failure = follow_one(&runtime, &net, addr, end, measured_from, &mut read)
                     .await
                     .err();
-                (deliveries, failure)
+                (read, failure)
             })
         })
         .collect();
     let mut followed = Followed::default();
     for task in tasks {
         match task.await {
-            Ok((deliveries, failure)) => {
-                followed.events += deliveries.len() as u64;
-                followed.delivery_micros.extend(deliveries);
+            Ok((read, failure)) => {
+                followed.events += read.len() as u64;
+                for (delivery, late) in read {
+                    followed.delivery_micros.push(delivery);
+                    followed.late_micros.push(late);
+                }
                 if let Some(failure) = failure {
                     followed.failures += 1;
                     followed.first_failure.get_or_insert(failure);
@@ -1716,6 +1722,7 @@ pub async fn follow(
         }
     }
     followed.delivery_micros.sort_unstable();
+    followed.late_micros.sort_unstable();
     followed
 }
 
@@ -1725,7 +1732,7 @@ async fn follow_one(
     addr: SocketAddr,
     end: Instant,
     measured_from: u64,
-    deliveries: &mut Vec<u64>,
+    read: &mut Vec<(u64, u64)>,
 ) -> Result<(), Failure> {
     let client = client(net);
     let message = Request::builder()
@@ -1774,8 +1781,11 @@ async fn follow_one(
             next += 1;
             last = runtime.now();
             let at = sent["at"].as_u64().ok_or("an event without its time")?;
+            let late = sent["late"]
+                .as_u64()
+                .ok_or("an event without its lateness")?;
             if at >= measured_from {
-                deliveries.push(now.saturating_sub(at) / 1_000);
+                read.push((now.saturating_sub(at) / 1_000, late));
             }
         }
     }

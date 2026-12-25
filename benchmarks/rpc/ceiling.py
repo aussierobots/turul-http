@@ -20,7 +20,8 @@ counted, which agree when the reported rate is real.
 
 `fixed` offers echo requests from oha at each of RATES ("50000 75000 100000 150000"; 0 is as fast as it can). CPU a
 request and the rate come from two reads of the server's own `/stats`, so both cover one window after the first WARM
-seconds. In `fixed` and `agent`, latency is that of the requests scheduled after the first WARM seconds, so that opening
+seconds. In `fixed` and `agent`, latency is that of the requests scheduled after the first WARM seconds and before the last half
+second, the window CPU is sampled over, so that opening
 the connections, which the listen backlog spreads over seconds, is not in it; `run_p99_us` is the whole run's. The
 `answered` count and the errors are the whole run's. oha finishes what it has sent, and `aborted` counts any it did not.
 
@@ -303,10 +304,12 @@ def oha_row(process, ok="200"):
 
 
 def steady(record):
-    """p50, p99 and p99.9 in µs of the requests in `record` that were scheduled after the first WARM seconds."""
+    """p50, p99 and p99.9 in µs of the requests in `record` scheduled within the window CPU is sampled over: after the
+    first WARM seconds, and before the last half second."""
     with sqlite3.connect(record) as rows:
         took = sorted(d for (d,) in rows.execute(
-            "SELECT duration FROM oha WHERE COALESCE(start_latency_correction, start) >= ?", (WARM,)))
+            "SELECT duration FROM oha WHERE COALESCE(start_latency_correction, start) >= ?"
+            " AND COALESCE(start_latency_correction, start) < ?", (WARM, DURATION - 0.5)))
     os.remove(record)
     micros = [d * 1e6 for d in took]
     return {key: at(micros, fraction) for key, fraction in (("p50_us", 0.5), ("p99_us", 0.99), ("p999_us", 0.999))}
@@ -619,7 +622,8 @@ def agent(name, loads, scratch, live_case=False):
                     f"{label}_failures": got["failures"]})
     if streamed:
         row.update(live_streams=live_streams, live_per_s=streamed["per_s"], live_p50_us=streamed["delivery_p50_us"],
-                   live_p99_us=streamed["delivery_p99_us"], live_failures=streamed["failures"])
+                   live_p99_us=streamed["delivery_p99_us"], live_late_p50_us=streamed["late_p50_us"],
+                   live_late_p99_us=streamed["late_p99_us"], live_failures=streamed["failures"])
     row.update(release_p50_us=cancelled["release_p50_us"])
     row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
