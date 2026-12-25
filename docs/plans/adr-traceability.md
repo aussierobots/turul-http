@@ -82,6 +82,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D2, D3, `wasi` | Serve and call, a streamed response, call deadline | `check-wasm.sh`, with trailers both ways and `SendOptions::cancel` | **Partial**: a long streamed body sent or read by `WasiClient` not run |
 | D4, D5 | Request limits, timeout, a departed client | `check-wasm.sh`: 413, 503, a timeout releasing a task, an endless and a silent stream ending | **Partial**: a failure after the head not run |
 | D6, D7 | One `wstd`; `anyhow` only under it | `ci-gates.sh` (one wstd), `cargo deny` | **Verified** |
+| Confirmation | Client and conformance checks reused on a host, or listed as impossible there | none | **Not done** |
 
 ## Unverified or deferred
 
