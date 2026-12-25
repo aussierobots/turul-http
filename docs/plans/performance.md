@@ -650,3 +650,34 @@ Ten rounds on `a2a-live` and `combined` at 50,000 and 100,000/s and `mcp-long` a
 - **None passes.** Computing calls are not counted, as above; slots' are over too on `combined` (`busy` p99 1.13× and 1.14×).
 - `worker-local-slots` with `TURN=tasks:7` has nothing over on `mcp-long`, and on `combined` send p50 1.18× at 50,000/s and held-stream delivery p99 2.42× at 100,000/s (the third ratio counted there, delivery p50 1.06×, is one microsecond at the clock's resolution, as is delivery p50 1.07× for every other server on `a2a-live` at 50,000/s). On `a2a-live` its send, poll and stream p99 are 1.8× to 2.6× of Tokio's and release p99 1.4× to 2.5×: 1.4× to 2.1× of the native default's on send, poll and stream. On `combined` at 100,000/s its request p99s are 1.2× to 1.4× of the default's, though far below Tokio's.
 - `mio-few-share` against the native default: `a2a-live` poll p99 8% to 9% lower at both rates, stream p99 14% and 19% lower, stream p50 at 100,000/s 0.65×, `combined` stream p99 at 100,000/s 0.75× and `mcp-long` progress p99 at 60,000/s 0.71×. No difference is shown in `a2a-live` control p99. `combined` control and send p50 are where the default has them, its stream p50 9% to 15% lower. Held-stream delivery p99 on `a2a-live` at 100,000/s is 1.49× of the default's.
+
+## Linux, A/A and a bound on a busy worker's look (`linux-busy-*.tsv`, turul-rt `aab89a6`)
+
+2026-12-25, turul-http `c915421`; commands and rule in `linux-busy.env`. **cpu-mask**: server held to four CPUs as a set. **pinned**: one worker a CPU. No run had a failed request or stream, a stranded or a leaked task.
+
+**What five paired rounds can tell apart.** Each server was run twice under two names, the native default and Tokio with `event_interval` 7, on `a2a-live` and `combined` at 100,000/s. A metric resolves 5% here only if both pairs' 95% intervals have a half-width of 5% or less.
+
+| Load, placement | Within 3% | Within 5% | Everything else |
+| --- | --- | --- | --- |
+| `a2a-live`, cpu-mask | CPU | send, control and delivery p50 | inconclusive at this precision |
+| `a2a-live`, pinned | CPU, control and delivery p50 | send p50 and p99 | inconclusive |
+| `combined`, cpu-mask | CPU, delivery p50 | none | inconclusive |
+| `combined`, pinned | CPU | none | inconclusive |
+
+A server was also told apart from itself (interval excluding 1) on one ratio under the mask (`event_interval` 7 control p99, 1.24× [1.00, 1.54]) and on six pinned (the largest, native control p50 on `combined`, 1.29× [1.09, 1.53]): 7 of 136, about what 95% intervals give by chance, so a single interval just past a limit is weak evidence. `event_interval` 7's `combined` request p99s varied between runs by up to 8× to 11×, in both placements. The latencies are whole microseconds, so a delivery or control p50 of 12 to 20 µs that did not move has not been shown to resolve 3%. These are the defaults' spreads over five rounds, not the screen's.
+
+**Send lateness.** How long after it was due a live stream's task ran to send, so timer and queueing together: on `a2a-live` under the mask a median 43 to 44 µs on native and 0.8 ms on Tokio with `event_interval` 7 (p99 0.74 to 0.85 ms against 1.6 ms); on `combined` p99 1.8 to 1.9 ms against 10 to 11 ms (7.6 ms in the screen). Delivery latency is timed from the send, so it holds none of this.
+
+**The screen**, cpu-mask, 8 rounds, all native with `TURN=tasks:7`, ratios over the unbounded look:
+
+| | `BUSY_EVENTS=8` | `=32` | `=8`, `SUMMON=never` |
+| --- | --- | --- | --- |
+| `a2a-live` poll p99 | 0.76 [0.66, 0.87] | 0.71 [0.62, 0.80] | 1.11 [0.99, 1.26] |
+| `a2a-live` control p99 | 0.67 [0.60, 0.75] | 0.67 [0.60, 0.74] | 1.20 [0.98, 1.47] |
+| `a2a-live` pass / fail / inconclusive | 8 / 1 / 4 | 11 / 0 / 2 | 4 / 2 / 7 |
+| `combined` pass / fail / inconclusive | 12 / 5 / 4 | 11 / 0 / 10 | 1 / 6 / 14 |
+| `mcp-long` pass / fail / inconclusive | 2 / 2 / 9 | 10 / 0 / 3 | 1 / 3 / 9 |
+
+- **No bound goes forward.** `=32` meets the 10% on both `a2a-live` metrics, but on `combined` notification, control, stream and progress p50 (1.06× to 1.11×), notification p99 (1.52×) and release p99 (1.14×), and on `mcp-long` release p99 (1.12×), are over 1.05× as measured. None of those fails under the interval rule: each is inconclusive, and more rounds might settle it. The notification p99 comes from one round of eight (without it 0.80×); the verdict does not rest on it.
+- `=8` fails on `a2a-live` poll p50 (1.17×), `combined` p50 (poll 1.25×, progress 1.41×) and `mcp-long` control and progress p50. With `SUMMON=never` it is worse on `a2a-live` (stream p50 1.17×, delivery p99 1.58×).
+- Against Tokio with `event_interval` 7, `=32` has `a2a-live` poll p99 1.15× [1.04, 1.28] and control p99 1.52× [1.37, 1.67] (unbounded 1.63× and 2.27×). On `combined` the largest failure with `TURN=tasks:7` is held-stream delivery p99: 42× unbounded (0.94 ms against 23 µs), 33× with `=8`.
