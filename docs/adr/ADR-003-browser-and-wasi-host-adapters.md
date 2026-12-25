@@ -7,7 +7,7 @@
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-003-browser-and-wasi-host-adapters.md` |
 | Scope | The `turul-http` adapters for outgoing requests from a browser, and for serving and calling over `wasi:http` |
-| Depends on | turul-rt ADR-014 (the WebAssembly backend), which is Proposed |
+| Depends on | turul-rt ADR-014 (the WebAssembly backend), Accepted |
 | Implements | The `fetch` and `wasi:http` hosts ADR-001 names |
 
 ## Context
