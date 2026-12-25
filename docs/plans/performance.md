@@ -627,3 +627,24 @@ The same machine, loads and limits as the section above, 2026-12-25; turul-http 
 CPU a request was 29.0 to 29.2 µs for native and 28.7 µs for Tokio. Looking more often accounts for most of the native default's control p50 gap, not all of it against `event_interval` 7, and raises control p99.
 
 **Combined settings**, `a2a-live` at 50,000 and 100,000/s, 3 rounds, both drivers × `TURN` (unset, `adaptive:250`, `adaptive:50`) × `FRESH_FIRST` (unset, 1, 8), with `worker-local-slots` and `worker-local` at `adaptive:50` as controls. Ratios over a limit against `event_interval` 7: default Tokio 4, slots 14, `FRESH_FIRST=8` 15, `adaptive:250` with 8 15, `adaptive:50` with 8 16, native default 17, `worker-local` 17, the other five settings on `mio-few` 18, every `DRIVER=mio` setting 18 to 22. **No combination goes forward**: none has fewer than the default and both of its single settings.
+
+## Linux, a driver that shares woken tasks (`linux-share-*.tsv`, turul-rt `e5e66ee`)
+
+2026-12-25, unpinned, turul-rt branch `driver-shares-woken` (`DRIVER=mio-few-share`: the driver keeps the first task a turn wakes and shares the rest). Commands, both ranking rules and the change between them are in `linux-share.env`. No run had a failed request, a stranded or a leaked task.
+
+Ten rounds on `a2a-live` and `combined` at 50,000 and 100,000/s and `mcp-long` at 30,000 and 60,000, ratios to Tokio with `event_interval` 7:
+
+| | native default | slots, `tasks:7` | `mio-few-share` | Tokio default |
+| --- | --- | --- | --- | --- |
+| Ratios over a limit, all six loads (interval wholly over) | 39 (33) | 16 (11) | 36 (26) | 30 (15) |
+| `a2a-live` poll p99, 50k / 100k | 1.32 / 1.36 | 1.97 / 1.92 | 1.21 / 1.24 | 1.02 / 0.99 |
+| `a2a-live` control p99, 50k / 100k | 1.43 / 1.72 | 1.39 / 1.57 | 1.28 / 1.73 | 1.06 / 1.22 |
+| `a2a-live` poll p50, 100k | 1.77 | 1.05 | 1.54 | 1.09 |
+| `combined` control p50, 100k | 4.94 | 1.00 | 4.81 | 2.71 |
+| `combined` control p99, 100k | 0.18 | 0.16 | 0.17 | 1.04 |
+| `combined` held-stream delivery p99, 100k | 5.99 | 2.42 | 5.91 | 1.01 |
+| `mcp-long` control p99, 30k / 60k | 0.19 / 0.15 | 0.04 / 0.09 | 0.19 / 0.14 | 1.00 / 0.96 |
+
+- **None passes.** Computing calls are not counted, as above; slots' are over too on `combined` (`busy` p99 1.13× and 1.14×).
+- `worker-local-slots` with `TURN=tasks:7` has nothing over on `mcp-long`, and on `combined` send p50 1.18× at 50,000/s and held-stream delivery p99 2.42× at 100,000/s (the third ratio counted there, delivery p50 1.06×, is one microsecond at the clock's resolution, as is delivery p50 1.07× for every other server on `a2a-live` at 50,000/s). On `a2a-live` its send, poll and stream p99 are 1.8× to 2.6× of Tokio's and release p99 1.4× to 2.5×: 1.4× to 2.1× of the native default's on send, poll and stream. On `combined` at 100,000/s its request p99s are 1.2× to 1.4× of the default's, though far below Tokio's.
+- `mio-few-share` against the native default: `a2a-live` poll p99 8% to 9% lower at both rates, stream p99 14% and 19% lower, stream p50 at 100,000/s 0.65×, `combined` stream p99 at 100,000/s 0.75× and `mcp-long` progress p99 at 60,000/s 0.71×. No difference is shown in `a2a-live` control p99. `combined` control and send p50 are where the default has them, its stream p50 9% to 15% lower. Held-stream delivery p99 on `a2a-live` at 100,000/s is 1.49× of the default's.
