@@ -569,3 +569,42 @@ Tuned stable Tokio beside it: on A2A, `event_interval` 7 is inside every limit a
 
 **Not established.** The counts include ratios whose interval includes 1: with the lower bound above 1 they are 12 unpinned and 4 pinned for the A2A profile, 10 and 10 for the default on combined, 11 and 9 on A2A; the verdicts are the same. Held-stream delivery is timed from when the server sends an event, not when it was due, so a late timer is not in it. The setting was chosen on 3-run screens, one setting a workload for both placements. The primary metrics were named by this session, not by the maintainer. One machine over loopback, the load on its other die; the held streams are this harness's, not either framework's.
 
+
+## Linux, newer turul-rt settings (`linux-next-*.tsv`, turul-rt `f1447db`)
+
+The same machine, loads and limits as the section above, 2026-12-25; turul-http `bd5f3bc`, turul-rt `f1447dbeb67cf5eab6e04c427f8baf8f37cfda2c` (its crates and manifests as at `11c7e17`). Each new setting is set over the native default. No run had a failed request, a stranded or a leaked task.
+
+**Screen**, 3 runs, pinned and unpinned. A setting went on to ten runs on a load if, unpinned, it had fewer ratios over the limits against Tokio's default than the native default and, on the loads alone, than `worker-local-slots` with `TURN=adaptive:50`; the rule was written before the rows.
+
+| Ratios over a limit, unpinned (lower is better) | MCP | A2A | Combined |
+| --- | --- | --- | --- |
+| native default | 0 | 16 | 15 |
+| `worker-local-slots`, `adaptive:50` | 0 | 12 | |
+| `PROFILE=mixed-compute` | 0 | | |
+| `SUMMON=any` | | | 9 |
+| `TURN=adaptive:250` | | | 11 |
+| `FRESH_FIRST=1` | 0 | 17 | 13 |
+| `FRESH_FIRST=8` | | 14 | 14 |
+| `mio-per-worker`, `owned` | 3 | 19 | 19 |
+| `mio-per-worker`, `owned-lending` | 0 | 20 | 20 |
+
+- `mixed-compute` is the native default with `SUMMON=any` under another name, so its MCP cell and `SUMMON=any`'s combined cell are one setting.
+- Nothing went further on the loads alone. On MCP nothing could, the native default having no ratio over; on A2A the best new setting was `FRESH_FIRST=8` with 14.
+- On MCP at 60,000/s unpinned, `mixed-compute` had control p50 at 3.8× [2.5, 5.8] of `worker-local-slots` with `adaptive:50`, notification and progress p50 at about 2.8×, and no difference shown in control p99.
+- The owned-connection settings were far worse on all three loads: A2A stream p99 3× to 12× of Tokio's, combined held-stream delivery p99 47× to 135×, and MCP p99s 3× to 6× of the native default's (`owned-lending` has no MCP ratio over because Tokio's are higher still).
+- Tuned Tokio was screened beside them: over a limit against its default on 2 ratios unpinned and 4 pinned for `event_interval` 7 on A2A, and 5 and 1 for the 31/31 pair on MCP, every interval including 1.
+
+**Ten paired runs on combined.** Ratios over a limit against Tokio's default, and in brackets those whose 95% interval is wholly over the limit (the section above counts intervals above 1); then three figures at 100,000/s over the native default, unpinned / pinned, of which only `adaptive:250`'s p50s and `SUMMON=any`'s unpinned control p50 have intervals excluding 1.
+
+| Setting | Over, unpinned | Over, pinned | Control p50 | Send p50 | Held-stream delivery p99 |
+| --- | --- | --- | --- | --- | --- |
+| native default | 17 (14) | 14 (7) | 1 | 1 | 1 |
+| `SUMMON=any` | 15 (8) | 9 (6) | 0.89× / 1.01× | 0.92× / 1.00× | 0.83× / 0.86× |
+| `TURN=adaptive:250` | 14 (7) | 7 (3) | 0.62× / 0.64× | 0.82× / 0.85× | 6.2× / 4.3× |
+| `FRESH_FIRST=1` | 16 (13) | 13 (8) | 0.94× / 1.02× | 0.97× / 1.03× | 1.43× / 0.94× |
+| `FRESH_FIRST=8` | 15 (12) | 11 (5) | 0.97× / 1.09× | 0.98× / 1.01× | 0.50× / 0.43× |
+
+- **None passes on combined**, so the default's verdict is unchanged.
+- `TURN=adaptive:250` brings p50 nearest to Tokio's at 100,000/s, not at 50,000/s (send p50 1.48× unpinned, the default 1.45×). It pays for it at 100,000/s unpinned: median held-stream delivery p99 0.72 ms, against 0.10 ms for the default and 0.02 ms for Tokio, and request, control and stream p99s 1.2× to 1.4× of the default's.
+- `FRESH_FIRST=8` halves the delivery p99 at 100,000/s (0.05 ms unpinned) but brings no p50 consistently nearer to Tokio's, and raises stream and progress p99 there unpinned to 1.3× of the default's.
+- `SUMMON=any` lowers p99s against the native default, by about a third at 50,000/s unpinned and by 14% to 21% at 100,000/s pinned, but not the p50s that fail. No ratio of it against the default is wholly above 1.
