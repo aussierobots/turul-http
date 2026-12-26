@@ -464,7 +464,7 @@ def mixed(name, spec, scratch):
     long = None
     if rounds:
         time.sleep(LONG_AT)
-        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "work", "params": {"rounds": rounds, "slice": slice_rounds}})
+        body = message("work", {"rounds": rounds, "slice": slice_rounds})
         long = oha(addr, 64, rate, LONG_FOR, body=body, threads=2)
     time.sleep(3)
     idle, kernel = machine()

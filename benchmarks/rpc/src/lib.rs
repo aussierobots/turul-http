@@ -530,7 +530,7 @@ async fn handle(
     };
     match path.as_str() {
         // As a framework would: what it knows to compute is dispatched as such, in the request's scope.
-        "/rpc" if service.classes && body.contains(r#""method":"work""#) => {
+        "/rpc" if service.classes && computes(body) => {
             let (body, dispatching) = (body.to_owned(), Arc::clone(&service));
             let task = cx.task().class(TaskClass::Cpu).spawn(async move {
                 let _in_flight = in_flight;
@@ -602,6 +602,11 @@ async fn handle(
         }
         _ => refused(StatusCode::NOT_FOUND),
     }
+}
+
+/// Whether the message calls what computes, by the method it names.
+fn computes(body: &str) -> bool {
+    serde_json::from_str::<Value>(body).is_ok_and(|message| message["method"] == "work")
 }
 
 /// Puts the time of sending in a frame: beside the progress, or in the result.
@@ -1864,6 +1869,12 @@ async fn follow_one(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_computing_call_is_told_by_its_method_however_it_is_spaced() {
+        assert!(computes(r#"{"jsonrpc": "2.0", "id": 1, "method": "work"}"#));
+        assert!(!computes(r#"{"method":"echo","params":{"method":"work"}}"#));
+    }
+
     use super::*;
 
     #[test]
