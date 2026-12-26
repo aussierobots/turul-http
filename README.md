@@ -136,6 +136,7 @@ There is no browser example yet, and the `fetch` client has not been run in a wo
 | [`http-json-echo`](examples/http-json-echo) | Read and answer JSON |
 | [`http-client`](examples/http-client) | Reuse a connection, set a deadline, cancel a request |
 | [`http-graceful-shutdown`](examples/http-graceful-shutdown) | Shut down with work in flight |
+| [`http-limits`](examples/http-limits) | Configure limits, refuse a stream before acting, mark work that computes |
 | [`sse-ticker`](examples/sse-ticker) | Stream events and read them back |
 | [`wasi-http-server`](examples/wasi-http-server) | Serve and call over `wasi:http`, built for `wasm32-wasip2` |
 

@@ -363,6 +363,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-http-limits"
+version = "0.0.1"
+dependencies = [
+ "turul-http",
+ "turul-rt",
+ "turul-sse",
+]
+
+[[package]]
 name = "example-sse-ticker"
 version = "0.0.1"
 dependencies = [

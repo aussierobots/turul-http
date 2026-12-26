@@ -8,6 +8,7 @@ members = [
   "examples/sse-ticker",
   "examples/http-client",
   "examples/http-graceful-shutdown",
+  "examples/http-limits",
   "examples/wasi-http-server",
   "benchmarks/concurrency",
   "benchmarks/rpc",
