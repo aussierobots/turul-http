@@ -22,7 +22,8 @@ use super::race::{Either, race};
 use super::timer::ConnectionTimer;
 use crate::context::{RequestEnd, ServerScopes};
 use crate::drain::{Connection, Connections};
-use crate::io::{Known, runtime_for};
+use crate::io::runtime_for;
+use crate::socket::SocketState;
 use crate::{Acceptor, ConnectionInfo};
 use crate::{Body, BodyError, Handler, Limits, RequestContext, RequestId};
 
@@ -281,9 +282,9 @@ async fn serve<I, H>(
     let limits = shared.config.limits;
     let timer = ConnectionTimer::new(shared.runtime.clone());
     // `TlsListener` reports what its socket does; for any other connection the stream given here is watched.
-    let beneath = info.known().cloned();
-    let watched =
-        (beneath.is_none() && shared.config.write_timeout.is_some()).then(Arc::<Known>::default);
+    let beneath = info.known().map(|known| Arc::clone(&known.socket));
+    let watched = (beneath.is_none() && shared.config.write_timeout.is_some())
+        .then(Arc::<SocketState>::default);
     let mut stall = Stall::new(
         shared.config.write_timeout,
         beneath.clone().or_else(|| watched.clone()),
@@ -315,7 +316,7 @@ async fn serve<I, H>(
             // A peer still in its TLS handshake has asked for nothing, and closing gracefully would wait on it.
             let handshaking = beneath
                 .as_ref()
-                .is_some_and(|known| known.handshaking.load(Ordering::Relaxed));
+                .is_some_and(|socket| socket.handshaking.load(Ordering::Relaxed));
             if handshaking {
                 return Poll::Ready(Ok(()));
             }
@@ -341,7 +342,7 @@ async fn serve<I, H>(
 /// polls it, after the connection.
 struct Stall {
     limit: Duration,
-    known: Arc<Known>,
+    socket: Arc<SocketState>,
     timer: ConnectionTimer,
     /// The wait under way, and what the socket had taken when it began.
     waiting: Option<(usize, super::timer::Sleep)>,
@@ -351,23 +352,23 @@ impl Stall {
     /// None without a limit, or without a socket that is watched.
     fn new(
         limit: Option<Duration>,
-        known: Option<Arc<Known>>,
+        socket: Option<Arc<SocketState>>,
         timer: &ConnectionTimer,
     ) -> Option<Self> {
-        limit.zip(known).map(|(limit, known)| Self {
+        limit.zip(socket).map(|(limit, socket)| Self {
             limit,
-            known,
+            socket,
             timer: timer.clone(),
             waiting: None,
         })
     }
 
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
-        if !self.known.writes.blocked() || self.known.handshaking.load(Ordering::Relaxed) {
+        if !self.socket.blocked() || self.socket.handshaking.load(Ordering::Relaxed) {
             self.waiting = None;
             return Poll::Pending;
         }
-        let taken = self.known.writes.taken();
+        let taken = self.socket.taken();
         let (_, sleep) = match &mut self.waiting {
             Some(waiting) if waiting.0 == taken => waiting,
             waiting => waiting.insert((taken, self.timer.after(self.limit))),
@@ -603,18 +604,18 @@ mod tests {
 
     use turul_rt::Runtime;
 
-    use super::{Config, ConnectionTimer, Known, Stall};
+    use super::{Config, ConnectionTimer, SocketState, Stall};
 
     /// Whether a refused write ends the wait within 300 ms under a limit of 50 ms.
     fn stalls(limit: Option<Duration>, handshaking: bool) -> bool {
         let runtime = Runtime::builder().build().expect("runtime builds");
         let handle = runtime.handle();
         runtime.block_on(async {
-            let known = Arc::<Known>::default();
-            known.handshaking.store(handshaking, Ordering::Relaxed);
-            known.writes.saw::<()>(&Poll::Pending);
+            let socket = Arc::<SocketState>::default();
+            socket.handshaking.store(handshaking, Ordering::Relaxed);
+            socket.saw::<()>(&Poll::Pending);
             let timer = ConnectionTimer::new(handle.clone());
-            let Some(mut stall) = Stall::new(limit, Some(known), &timer) else {
+            let Some(mut stall) = Stall::new(limit, Some(socket), &timer) else {
                 return false;
             };
             handle

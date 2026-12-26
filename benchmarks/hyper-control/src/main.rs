@@ -9,6 +9,9 @@
 // the server alone.
 #[path = "../../../crates/turul-http/src/hyper/bridge.rs"]
 mod bridge;
+#[allow(dead_code)]
+#[path = "../../../crates/turul-http/src/socket.rs"]
+mod socket;
 #[path = "../../../crates/turul-http/src/hyper/timer.rs"]
 mod timer;
 
@@ -126,7 +129,9 @@ fn main() -> Result<(), Failed> {
             }
         });
         let mut line = String::new();
-        BufReader::new(tokio::io::stdin()).read_line(&mut line).await?;
+        BufReader::new(tokio::io::stdin())
+            .read_line(&mut line)
+            .await?;
         Ok::<_, Failed>(())
     })
 }

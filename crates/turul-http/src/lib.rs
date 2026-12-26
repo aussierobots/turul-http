@@ -26,6 +26,8 @@ mod pool;
     )
 ))]
 mod race;
+#[cfg_attr(not(feature = "hyper"), allow(dead_code))]
+mod socket;
 mod sync;
 #[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
 pub mod tls;

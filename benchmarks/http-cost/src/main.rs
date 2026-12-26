@@ -7,6 +7,9 @@
 // The adapter and the connection timer are the transport's own sources, not copies.
 #[path = "../../../crates/turul-http/src/hyper/bridge.rs"]
 mod bridge;
+#[allow(dead_code)]
+#[path = "../../../crates/turul-http/src/socket.rs"]
+mod socket;
 #[path = "../../../crates/turul-http/src/hyper/timer.rs"]
 mod timer;
 
@@ -76,7 +79,11 @@ impl Pipe {
 }
 
 impl AsyncRead for Pipe {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<io::Result<usize>> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<io::Result<usize>> {
         let mut half = self.incoming.lock().unwrap();
         if half.data.is_empty() {
             half.reader = Some(cx.waker().clone());
@@ -87,7 +94,11 @@ impl AsyncRead for Pipe {
 }
 
 impl AsyncWrite for Pipe {
-    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
         self.put(buf);
         Poll::Ready(Ok(buf.len()))
     }
@@ -127,7 +138,11 @@ impl hyper::rt::Read for Direct {
 }
 
 impl hyper::rt::Write for Direct {
-    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
         self.0.put(buf);
         Poll::Ready(Ok(buf.len()))
     }
@@ -165,7 +180,9 @@ impl Listener for Once {
     }
 }
 
-async fn plain(request: hyper::Request<Incoming>) -> Result<hyper::Response<Full<Bytes>>, hyper::Error> {
+async fn plain(
+    request: hyper::Request<Incoming>,
+) -> Result<hyper::Response<Full<Bytes>>, hyper::Error> {
     let _ = request.into_body().collect().await?.to_bytes();
     Ok(hyper::Response::new(Full::new(Bytes::from_static(b"hi"))))
 }
@@ -178,12 +195,16 @@ where
     if let Some(runtime) = timer {
         builder.timer(timer::ConnectionTimer::new(runtime));
     }
-    type Answer = Pin<Box<dyn Future<Output = Result<hyper::Response<Full<Bytes>>, hyper::Error>> + Send>>;
+    type Answer =
+        Pin<Box<dyn Future<Output = Result<hyper::Response<Full<Bytes>>, hyper::Error>> + Send>>;
     let served = match boxes {
         0 => builder.serve_connection(io, service_fn(plain)).await,
         1 => {
             builder
-                .serve_connection(io, service_fn(|request| -> Answer { Box::pin(plain(request)) }))
+                .serve_connection(
+                    io,
+                    service_fn(|request| -> Answer { Box::pin(plain(request)) }),
+                )
                 .await
         }
         _ => {
@@ -296,8 +317,8 @@ fn main() {
                     .is_none()
                     .then(dhat::HeapStats::get);
                 // The benchmark times itself; the transport's clock is what it measures.
-            #[allow(clippy::disallowed_methods)]
-            let started = Instant::now();
+                #[allow(clippy::disallowed_methods)]
+                let started = Instant::now();
                 drive(&mut client_end, requests).await;
                 let nanos = started.elapsed().as_nanos() as f64 / requests as f64;
                 #[cfg(feature = "count")]

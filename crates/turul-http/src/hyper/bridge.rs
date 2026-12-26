@@ -9,7 +9,7 @@ use std::task::{Context, Poll};
 use futures_io::{AsyncRead, AsyncWrite};
 use hyper::rt::{Read, ReadBufCursor, Write};
 
-use crate::io::Known;
+use crate::socket::SocketState;
 
 const MAX_READ: usize = 64 * 1024;
 
@@ -17,7 +17,7 @@ pub(crate) struct Io<T> {
     inner: T,
     scratch: Vec<u8>,
     /// Where what becomes of writes is noted, when it is noted here.
-    watched: Option<Arc<Known>>,
+    watched: Option<Arc<SocketState>>,
 }
 
 impl<T> Io<T> {
@@ -25,7 +25,7 @@ impl<T> Io<T> {
         Self::watching(inner, None)
     }
 
-    pub(crate) fn watching(inner: T, watched: Option<Arc<Known>>) -> Self {
+    pub(crate) fn watching(inner: T, watched: Option<Arc<SocketState>>) -> Self {
         Self {
             inner,
             scratch: Vec::new(),
@@ -35,7 +35,7 @@ impl<T> Io<T> {
 
     fn saw<R>(&self, outcome: &Poll<io::Result<R>>) {
         if let Some(watched) = &self.watched {
-            watched.writes.saw(outcome);
+            watched.saw(outcome);
         }
     }
 }

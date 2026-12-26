@@ -1,14 +1,14 @@
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::task::Poll;
 
 use bytes::Bytes;
 use futures_io::{AsyncRead, AsyncWrite};
 use http::Uri;
 use turul_rt_core::net::{Connect, Listener};
 use turul_rt_core::{BoxFuture, MaybeSend, MaybeSync, RuntimeHandle};
+
+use crate::socket::SocketState;
 
 /// Opens a connection to the authority of `uri`. It sees the scheme, so one client can serve plain and TLS
 /// connections through one connector.
@@ -48,41 +48,7 @@ pub struct ConnectionInfo(Option<Arc<Known>>);
 #[derive(Default, Debug)]
 pub(crate) struct Known {
     certificates: OnceLock<Vec<Bytes>>,
-    /// Set while a TLS handshake is under way.
-    pub(crate) handshaking: AtomicBool,
-    pub(crate) writes: Writes,
-}
-
-/// What a socket has done with what was written to it. Whoever writes it and whoever reads this are one task.
-#[derive(Default, Debug)]
-pub(crate) struct Writes {
-    blocked: AtomicBool,
-    taken: AtomicUsize,
-}
-
-#[cfg_attr(not(feature = "hyper"), allow(dead_code))]
-impl Writes {
-    /// Notes how a write, a flush or a close came out.
-    pub(crate) fn saw<T>(&self, outcome: &Poll<io::Result<T>>) {
-        match outcome {
-            Poll::Pending => self.blocked.store(true, Ordering::Relaxed),
-            Poll::Ready(Ok(_)) => {
-                self.blocked.store(false, Ordering::Relaxed);
-                self.taken.fetch_add(1, Ordering::Relaxed);
-            }
-            Poll::Ready(Err(_)) => {}
-        }
-    }
-
-    /// Whether the socket refused the last thing it was given.
-    pub(crate) fn blocked(&self) -> bool {
-        self.blocked.load(Ordering::Relaxed)
-    }
-
-    /// Changes whenever the socket takes something.
-    pub(crate) fn taken(&self) -> usize {
-        self.taken.load(Ordering::Relaxed)
-    }
+    pub(crate) socket: Arc<SocketState>,
 }
 
 impl ConnectionInfo {

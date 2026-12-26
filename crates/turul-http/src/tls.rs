@@ -28,7 +28,8 @@ use futures_rustls::pki_types::ServerName;
 use futures_rustls::rustls::{ClientConfig, ServerConfig};
 use futures_rustls::{Accept, client, server};
 
-use crate::io::{Known, authority};
+use crate::io::authority;
+use crate::socket::SocketState;
 use crate::{Acceptor, ConnectionInfo, Connector};
 
 /// The configuration may offer HTTP/1.1 by ALPN, or nothing: a peer that chose another protocol would be answered in
@@ -70,9 +71,9 @@ impl<L: Listener> Acceptor for TlsListener<L> {
         Box::pin(async {
             let (io, peer) = self.inner.accept().await?;
             let info = ConnectionInfo::new();
-            let known = Arc::clone(info.known().expect("made to report"));
-            known.handshaking.store(true, Ordering::Relaxed);
-            let io = Watched { io, known };
+            let socket = Arc::clone(&info.known().expect("made to report").socket);
+            socket.handshaking.store(true, Ordering::Relaxed);
+            let io = Watched { io, socket };
             let stream = ServerStream {
                 state: State::Handshaking(Box::new(self.acceptor.accept(io))),
                 info: info.clone(),
@@ -111,7 +112,7 @@ impl<Io: AsyncRead + AsyncWrite + Unpin> ServerStream<Io> {
         if let State::Handshaking(handshake) = &mut self.state {
             let done = ready!(Pin::new(handshake).poll(cx));
             if let Some(known) = self.info.known() {
-                known.handshaking.store(false, Ordering::Relaxed);
+                known.socket.handshaking.store(false, Ordering::Relaxed);
             }
             match done {
                 Ok(stream) => {
@@ -181,7 +182,7 @@ impl<Io: AsyncRead + AsyncWrite + Unpin> AsyncWrite for ServerStream<Io> {
 /// given into a buffer of its own.
 struct Watched<Io> {
     io: Io,
-    known: Arc<Known>,
+    socket: Arc<SocketState>,
 }
 
 impl<Io: AsyncRead + Unpin> AsyncRead for Watched<Io> {
@@ -201,7 +202,7 @@ impl<Io: AsyncWrite + Unpin> AsyncWrite for Watched<Io> {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let outcome = Pin::new(&mut self.io).poll_write(cx, buf);
-        self.known.writes.saw(&outcome);
+        self.socket.saw(&outcome);
         outcome
     }
 
@@ -211,19 +212,19 @@ impl<Io: AsyncWrite + Unpin> AsyncWrite for Watched<Io> {
         bufs: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let outcome = Pin::new(&mut self.io).poll_write_vectored(cx, bufs);
-        self.known.writes.saw(&outcome);
+        self.socket.saw(&outcome);
         outcome
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let outcome = Pin::new(&mut self.io).poll_flush(cx);
-        self.known.writes.saw(&outcome);
+        self.socket.saw(&outcome);
         outcome
     }
 
     fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let outcome = Pin::new(&mut self.io).poll_close(cx);
-        self.known.writes.saw(&outcome);
+        self.socket.saw(&outcome);
         outcome
     }
 }
