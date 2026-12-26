@@ -221,7 +221,7 @@ fn live(args: &[String]) -> Result<(), Failed> {
         run_for,
     ));
     println!(
-        "events={}\tper_s={}\tdelivery_p50_us={}\tdelivery_p99_us={}\tlate_p50_us={}\tlate_p99_us={}\tdue_p50_us={}\tdue_p99_us={}\tfailures={}",
+        "events={}\tper_s={}\tdelivery_p50_us={}\tdelivery_p99_us={}\tlate_p50_us={}\tlate_p99_us={}\tdue_p50_us={}\tdue_p99_us={}\toutstanding={}\tunfinished={}\tfailures={}",
         followed.events,
         followed.events / run_for.saturating_sub(warm_up).as_secs().max(1),
         at(&followed.delivery_micros, 0.5),
@@ -230,6 +230,8 @@ fn live(args: &[String]) -> Result<(), Failed> {
         at(&followed.late_micros, 0.99),
         at(&followed.due_micros, 0.5),
         at(&followed.due_micros, 0.99),
+        followed.outstanding,
+        followed.unfinished,
         followed.failures,
     );
     std::io::stdout().flush()?;

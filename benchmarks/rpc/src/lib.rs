@@ -1659,11 +1659,18 @@ pub fn percentile(sorted: &[u64], fraction: f64) -> u64 {
     sorted.get(index).copied().unwrap_or(0)
 }
 
+/// How long after the window [`follow`] waits for the events that were due inside it.
+const DRAIN_LIMIT: Duration = Duration::from_secs(5);
+
 /// What [`follow`] read.
 #[derive(Debug, Default)]
 pub struct Followed {
-    /// Events sent after the warm-up.
+    /// Events due after the warm-up and before the end.
     pub events: u64,
+    /// How many of those were still on their way at the end, and were waited for.
+    pub outstanding: u64,
+    /// Streams that had not sent everything due within [`DRAIN_LIMIT`]; their missing events are in no other figure.
+    pub unfinished: u64,
     /// How long each of those was on its way, in microseconds, ascending.
     pub delivery_micros: Vec<u64>,
     /// How long after it was due the server's timer woke to send each of those, in microseconds, ascending.
@@ -1676,7 +1683,8 @@ pub struct Followed {
 }
 
 /// Holds `streams` live streams open for `run_for`, opened evenly over `open_over`. A stream fails if it is refused,
-/// ends, skips or repeats an event, or has had none for three intervals when the time is up.
+/// ends, skips or repeats an event, or has had none for three intervals when the time is up. An event counts by when
+/// it was due, so one that is still on its way at the end is waited for and not left out.
 pub async fn follow(
     net: Net,
     addr: SocketAddr,
@@ -1687,7 +1695,11 @@ pub async fn follow(
 ) -> Followed {
     let runtime = RuntimeHandle::current();
     let end = runtime.now() + run_for;
-    let measured_from = monotonic_ns() + warm_up.as_nanos() as u64;
+    let started = monotonic_ns();
+    let window = Window {
+        from: started + warm_up.as_nanos() as u64,
+        until: started + run_for.as_nanos() as u64,
+    };
     let tasks: Vec<_> = (0..streams)
         .map(|index| {
             let net = net.clone();
@@ -1696,18 +1708,21 @@ pub async fn follow(
                 let mut read = Vec::new();
                 let runtime = RuntimeHandle::current();
                 runtime.sleep_until(opens).await;
-                let failure = follow_one(&runtime, &net, addr, end, measured_from, &mut read)
+                let mut tail = Tail::default();
+                let failure = follow_one(&runtime, &net, addr, end, window, &mut read, &mut tail)
                     .await
                     .err();
-                (read, failure)
+                (read, tail, failure)
             })
         })
         .collect();
     let mut followed = Followed::default();
     for task in tasks {
         match task.await {
-            Ok((read, failure)) => {
+            Ok((read, tail, failure)) => {
                 followed.events += read.len() as u64;
+                followed.outstanding += tail.outstanding;
+                followed.unfinished += u64::from(tail.unfinished);
                 for (delivery, late) in read {
                     followed.delivery_micros.push(delivery);
                     followed.late_micros.push(late);
@@ -1730,13 +1745,28 @@ pub async fn follow(
     followed
 }
 
+/// The due times that are measured, in [`monotonic_ns`].
+#[derive(Clone, Copy)]
+struct Window {
+    from: u64,
+    until: u64,
+}
+
+/// What one stream still owed when its time was up.
+#[derive(Default)]
+struct Tail {
+    outstanding: u64,
+    unfinished: bool,
+}
+
 async fn follow_one(
     runtime: &RuntimeHandle,
     net: &Net,
     addr: SocketAddr,
     end: Instant,
-    measured_from: u64,
+    window: Window,
     read: &mut Vec<(u64, u64)>,
+    tail: &mut Tail,
 ) -> Result<(), Failure> {
     let client = client(net);
     let message = Request::builder()
@@ -1759,15 +1789,28 @@ async fn follow_one(
     let mut body = response.into_body();
     let mut decoder = Decoder::new();
     let (mut next, mut last) = (0, runtime.now());
-    loop {
-        let left = end.saturating_duration_since(runtime.now());
+    // Set once the time is up: the stream is then read on until it has sent everything that was due.
+    let mut draining = false;
+    'reading: loop {
+        let until = if draining { end + DRAIN_LIMIT } else { end };
+        let left = until.saturating_duration_since(runtime.now());
         let frame = runtime
             .timeout(
                 left,
                 poll_fn(|cx| http_body::Body::poll_frame(Pin::new(&mut body), cx)),
             )
             .await;
-        let Ok(frame) = frame else { break };
+        let Ok(frame) = frame else {
+            if draining {
+                tail.unfinished = true;
+                break;
+            }
+            if end.saturating_duration_since(last) > 3 * LIVE_EVERY {
+                return Err("the stream fell silent".to_owned());
+            }
+            draining = true;
+            continue;
+        };
         let frame = frame
             .ok_or_else(|| "the stream ended".to_owned())?
             .map_err(|error| error.to_string())?;
@@ -1788,13 +1831,15 @@ async fn follow_one(
             let late = sent["late"]
                 .as_u64()
                 .ok_or("an event without its lateness")?;
-            if at >= measured_from {
+            let due = at.saturating_sub(late * 1_000);
+            if due >= window.until {
+                break 'reading;
+            }
+            if due >= window.from {
                 read.push((now.saturating_sub(at) / 1_000, late));
+                tail.outstanding += u64::from(now >= window.until);
             }
         }
-    }
-    if end.saturating_duration_since(last) > 3 * LIVE_EVERY {
-        return Err("the stream fell silent".to_owned());
     }
     Ok(())
 }

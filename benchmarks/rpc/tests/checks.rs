@@ -323,10 +323,15 @@ fn a_live_stream_stays_open_and_in_order() {
             .await
             .expect("a server");
         let addr = server.local_addr();
-        let run = LIVE_EVERY * 3;
+        // Two events a stream fall due inside the run; the third is due after it.
+        let run = LIVE_EVERY * 5 / 2;
         let followed = follow(net.clone(), addr, 4, Duration::ZERO, Duration::ZERO, run).await;
         assert_eq!(followed.failures, 0, "{followed:?}");
-        assert!(followed.events >= 4, "{followed:?}");
+        assert_eq!(
+            (followed.events, followed.unfinished),
+            (8, 0),
+            "{followed:?}"
+        );
         assert_eq!(followed.late_micros.len(), followed.delivery_micros.len());
         assert_eq!(followed.due_micros.len(), followed.delivery_micros.len());
         server.shutdown(Duration::from_secs(1)).await;

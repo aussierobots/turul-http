@@ -624,7 +624,10 @@ def agent(name, loads, scratch, live_case=False):
         row.update(live_streams=live_streams, live_per_s=streamed["per_s"], live_p50_us=streamed["delivery_p50_us"],
                    live_p99_us=streamed["delivery_p99_us"], live_late_p50_us=streamed["late_p50_us"],
                    live_late_p99_us=streamed["late_p99_us"], live_due_p50_us=streamed["due_p50_us"],
-                   live_due_p99_us=streamed["due_p99_us"], live_failures=streamed["failures"])
+                   live_due_p99_us=streamed["due_p99_us"], live_events=streamed["events"],
+                   live_outstanding=streamed["outstanding"],
+                   # A stream that never sent all that was due has events in no other figure.
+                   live_failures=int(streamed["failures"]) + int(streamed["unfinished"]))
     row.update(release_p50_us=cancelled["release_p50_us"])
     row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
