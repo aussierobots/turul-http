@@ -1669,7 +1669,8 @@ pub struct Followed {
     pub events: u64,
     /// How many of those were still on their way at the end, and were waited for.
     pub outstanding: u64,
-    /// Streams that had not sent everything due within [`DRAIN_LIMIT`]; their missing events are in no other figure.
+    /// Streams that had not sent everything due within [`DRAIN_LIMIT`]. What they still owed, like what a failed
+    /// stream owed, is in no other figure.
     pub unfinished: u64,
     /// How long each of those was on its way, in microseconds, ascending.
     pub delivery_micros: Vec<u64>,
