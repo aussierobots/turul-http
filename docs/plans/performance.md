@@ -722,3 +722,29 @@ Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=
 - Under the mask the bound takes `a2a-live` send, poll and stream p99 down to 0.53× to 0.67× of unbounded, and control p99 to 0.76× to 0.84×. Pinned it does little: at 100,000/s poll p99 0.92× and send p99 0.95×, control p99 worse (1.06×), and no difference shown at 50,000/s. The two also fail different ratios there: unbounded poll p99 (1.14×), `=32` release p99.
 - **Held-stream events end to end**, from due to read, are ahead of `event_interval` 7 with or without the bound. p99 on `combined`: `=32` 0.30× [0.22, 0.42] under the mask and 0.25× [0.20, 0.33] pinned (medians 2.4 to 2.5 ms against 11 ms), unbounded 0.32× and 0.25×; on `a2a-live` 100k `=32` 0.61× and 0.68×. p50 is 0.14× to 0.15× on `combined`, 0.07× on `a2a-live`. Tokio still ranged from 1.5 to 15 ms on `combined` p99 over both placements and was ahead in 3 of 20 rounds under the mask and 1 of 20 pinned. The hand-off settings, which six pinned rounds left open on this metric, were not run again.
 - These rows leave out events still on their way at the end of a run, which can understate a server that is behind; the delivered rate was 1,997 to 2,002 a second against 2,000.
+
+## Linux, two screens (`linux-tokio-busy-*.tsv`, `linux-watched-*.tsv`, turul-rt `3758c88`)
+
+2026-12-26, turul-http `82de045`; commands and scorer in `linux-screens-3758c88.env`. Screens: no pass or fail is taken. Figures are geometric means of same-round ratios; computing calls are not counted. Held-stream events are selected by due time; delivery is still timed from send to read, and end to end from due to read.
+
+**Tuned Tokio, `max_io_events_per_busy_tick`** (3 rounds, cpu-mask), with `event_interval` 7, over the same with the cap unset:
+
+| | `a2a-live` 50k | 100k | `combined` 50k | 100k | `mcp-long` 30k | 60k | all |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | 0.98 | 1.04 | 0.86 | 0.91 | 1.01 | 0.99 | 0.950 |
+| 32 | 0.99 | 1.07 | 0.99 | 0.80 | 0.94 | 0.92 | 0.939 |
+
+- "All" is the mean over every judged ratio. Neither value is better everywhere. 32 has the lower mean over all loads and on `combined` 100k takes most p99 to 0.61× to 0.78× (control p99 by round 0.94, 0.26, 0.91), but is over on nine ratios of `combined` 50k, release p99 1.45× among them, and on `a2a-live` 100k control p99 (1.13×); release p99 there is 1.91×, from one round (1.17, 7.02, 0.85). 8 is over on no ratio of `combined` 50k (most p99 about 0.7×), raises `combined` 100k p50 on several classes to 1.2× to 1.4×, and on `a2a-live` 100k has control p99 1.25×, release p99 1.19× and stream p50 1.12×.
+
+**`worker-local-watched`** (6 rounds), `TURN=tasks:7`, alone and with `BUSY_EVENTS=32`, beside `worker-local-slots` and `event_interval` 7 (cap unset). Ranking rule written before the rows: ratios over the limits against `event_interval` 7, over both loads and placements, fewer first.
+
+| of 68 judged ratios an arm | ratios over a limit | geometric mean of ratios |
+| --- | --- | --- |
+| `worker-local-slots` | 15 | 0.68 |
+| `worker-local-watched`, `=32` | 26 | 0.79 |
+| `worker-local-watched` | 27 | 0.80 |
+
+- **Slots ranks first on the rule**, but not on every tail. Under the mask on `a2a-live` 100k watched is nearer `event_interval` 7 than slots on send, poll, stream and release p99 (slots over watched 1.32× to 1.53× on the first three); slots is better there on control and delivery p99, and pinned on send, poll, stream and control p99. Slots is itself over on `combined` delivery p99 (2.8× under the mask, 1.3× pinned).
+- Watched is over on `a2a-live` 100k request and control tails (control p99 2.1× to 2.7×), several p50s (1.06× to 1.26×) and held-stream delivery p99 (3.4× to 3.7× on `a2a-live`, 27× to 40× on `combined`), with and without the cap.
+- **End to end, every native arm is ahead** of `event_interval` 7 on held-stream p99: 0.49× to 0.68× on `a2a-live`, 0.23× to 0.25× on `combined`. On `a2a-live` watched is ahead of slots (slots over watched 1.17× under the mask, 1.24× pinned).
+- The cap on watched: under the mask `a2a-live` 100k poll p99 0.87× [0.76, 0.98] and send p99 0.85×, `combined` control p50 worse (1.12×); pinned, no difference shown. 26 against 27 over is a tie.
