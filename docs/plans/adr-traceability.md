@@ -55,6 +55,17 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D10 | Encoder; decoder (splits, BOM, CR/LF/CRLF, limits); `EventStream` keep-alive, slow-client cut, shutdown end, `closed()` | `format.rs` (property tests), `stream.rs` (on each backend) | ✓ | ✓ | **Verified** | Keep-alive is timed on a real clock; the linear-time check is a wall-clock bound |
 | D11 | One conformance table on every backend | `conformance.rs` (every check, every backend, both flavours) | ✓ | ✓ | **Verified** | |
 
+### D12, execution, providers and frameworks
+
+| Clause | Test | State |
+| --- | --- | --- |
+| No protocol named | `check-independence.sh` | **Verified** |
+| A classed task ends with its request, with and without a computing worker | `disconnect_cancels_the_request` | **Verified** |
+| Work outside the scope is not cancelled | `disconnect_leaves_work_outside_the_request_running` | **Verified** |
+| A computing or queued task stops only at its next await | none here; the runtime's | **Unverified** |
+| Providers behind a handler; a framework on the contract | none: no provider, and no framework moved | **Unverified** |
+| By environment | `check-wasm.sh`, ADR-003's rows below | **Partial** |
+
 ## Preludes, builders, sockets and selection (ADR-002)
 
 | Ref | Expected behaviour | Tests | Native | Tokio | Status | Gap |

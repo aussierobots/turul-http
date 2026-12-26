@@ -45,6 +45,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | A2A workload profile | FAIL | Linux, 10 runs, `worker-local-slots` with `adaptive:50`: of 26 ratios, 9 fail and 6 are inconclusive unpinned, 3 and 3 pinned; stream p99 at 100,000/s 2.35× and 1.18× of stable tokio's | turul-rt `be68808` |
 | MCP workload profile | PASS | Linux, 10 runs, the same setting against stable tokio: all 26 ratios pass, pinned and unpinned; control p99 at 60,000/s 0.092× [0.084, 0.100] unpinned, CPU 1.01×. Unstable tokio's eager hand-off had lower p99 than the profile unpinned, in a 3-run screen | turul-rt `be68808` |
 | Loom models of the five concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol, at `1e88f36` and, for `places.rs`, `cea981b` | `cea981b` |
+| Boundaries with frameworks and execution providers in the ADRs | PASS | ADR-001 D12; no API or dependency; providers and frameworks untried | this change |
 | Configurable limits, with validation | PASS | `tests/limits.rs` on both backends; `adr-traceability.md`, ADR-005 | `cea981b` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.01× and 1.02× | `4cb76d9` |

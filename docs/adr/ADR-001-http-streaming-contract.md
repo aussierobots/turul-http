@@ -223,6 +223,25 @@ SSE is the framing of a streamed HTTP response; it is not a transport. The `Deco
 
 `turul_http::conformance` (feature `conformance`) holds a table of checks like `turul_rt::conformance::CHECKS`, each taking a `Transport` (serve, client, connect), which `SocketTransport` is over any backend's sockets: request and response; echo of a body larger than the channel capacity (back-pressure); streaming in both directions; SSE end to end including keep-alive; client disconnect cancelling the request scope; slow-client disconnect after grace; deadline answered with 503; a task spawned on the request scope surviving the handler's return of a streaming body; disconnect detected while writing a stream and while the handler awaits (and the undetected cases named in D5 shown to end at the deadline); graceful shutdown with requests in flight; body and header limits; many concurrent connections; the pooled client reusing a connection. `turul-http/tests/conformance.rs` runs the table on every backend's sockets, on both scheduler flavours. No check is written twice.
 
+### D12. Execution, providers and frameworks
+
+**Protocol-neutral and provider-independent.** HTTP moves messages and streams. It does not read a JSON-RPC method, classify a request, choose where work runs or name a resource, and it has no interface for an execution provider. A handler is a future: it may await tasks of the request's scope, tasks of a turul-rt class, or anything else that gives it a future. So a GPU, a sandboxed WASM guest or a remote service can sit behind a handler without a change here; adding one is a framework's or a host's. No such provider exists or is planned in this repository, and none has been tried with it. Selecting a resource and the policy for using it are outside HTTP (turul-rt ADR-001, "Execution environments and providers").
+
+**Classification is the framework's.** A framework classifies where it dispatches, with `RequestContext::task` and a turul-rt `TaskClass`. A handler that names no class runs with the rest, so an ordinary application configures none.
+
+**What a request's end reaches.** A disconnect, a deadline or the end of shutdown's grace drops the handler's future and the request scope's tasks (D5), cooperatively: a task stops at its next await, so one that is computing runs on until then, and one queued for a computing worker is dropped when a worker reaches it. Work outside the runtime, such as a kernel on a device or a call another service is carrying out, is not stopped by dropping the future that awaits it. An adapter to it must watch `RequestContext::cancelled` or cancel on drop, and must not report the work as ended when only the wait has.
+
+**By environment.**
+
+| | Native server (either backend) | WASI (`wasi:http`) | Browser (`fetch`) |
+| --- | --- | --- | --- |
+| Request scope | D5 | cancelled by a failed write or the deadline (ADR-003 D4) | no server |
+| A departed client | seen while hyper reads or writes (D5) | found only by a failed write | not applicable |
+| Client deadline and cancel | D9 | drops the host's resources (ADR-003 D2) | aborts the host request (ADR-003 D2) |
+| Limits (ADR-005) | enforced | the host's, apart from the request deadline | the host's |
+
+**Frameworks.** turul-a2a and turul-mcp-framework are to stand on this contract; neither has been moved to it. A framework implements `Handler`, takes its sockets from the application (ADR-002), classifies at dispatch, asks for a stream's place with `reserve_stream` before acting, answers cancel and status requests with a whole body so a full stream limit does not refuse them, streams with `turul-sse`, and keeps its own quotas and its authorisation, for which it has the client's verified certificates. Durable work it accepts is spawned outside the request scope and ended only by its protocol.
+
 ## As built, and known gaps
 
 Where the code differs from the decisions above, or is not yet covered. Each is a defect to close or a decision to take, not a settled design.
@@ -331,3 +350,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-26 | D7, approved by the maintainer and set out in ADR-005 D7: the server drops a connection whose socket takes nothing for `Config::write_timeout` (30 s, provisional; `None` disables), and at shutdown drops one still in its TLS handshake. |
 | 2026-12-26 | D4, approved by the maintainer: `RequestContext::task` spawns on the request's scope with a turul-rt `TaskClass`, cancelled as `spawn`'s tasks are. HTTP does not classify: the frameworks do. |
 | 2026-12-27 | D4, D8 and D9, on the maintainer's instruction, as ADR-005 sets out: `RequestContext::reserve_stream`; optional limits on handlers, streaming responses and client connections, and a client connect timeout; `HttpError::Saturated` and `StreamsFull`; a zero timeout is refused at build. |
+| 2026-12-27 | D12 added, on the maintainer's instruction: protocol and execution-provider independence, what a request's end does and does not reach in each environment, and what a framework does on this contract. No API, crate or dependency. |

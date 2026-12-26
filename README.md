@@ -144,6 +144,10 @@ There is no browser example yet, and the `fetch` client has not been run in a wo
 
 The native server and client are HTTP/1.1 only, with or without TLS; [HTTP/2](docs/adr/ADR-004-http2.md) is planned and not built. A server drops a client that has stopped reading after 30 s (`Config::write_timeout`, a provisional default). `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
+## Roadmap
+
+Not built, and in no promised order: HTTP/2 ([ADR-004](docs/adr/ADR-004-http2.md)); server adapters for Lambda and Cloudflare Workers; and moving turul-a2a and turul-mcp-framework onto this contract ([ADR-001 D12](docs/adr/ADR-001-http-streaming-contract.md#d12-execution-providers-and-frameworks)). HTTP chooses no execution resource: a handler can await a GPU, a sandboxed WASM guest or a remote service, none of which this repository provides or has tried.
+
 ## Learn more
 
 - [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Accepted), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted), [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed), [HTTP/2](docs/adr/ADR-004-http2.md) (Proposed) and [admission limits](docs/adr/ADR-005-admission-limits.md) (Proposed)

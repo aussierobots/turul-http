@@ -26,6 +26,7 @@ Kept current as work lands; detail in [`README.md`](README.md#status).
 - SSE is runtime-independent: without `stream`, `turul-sse` names neither `turul-rt-core` nor tokio.
 - No tokio type in any public API here. tokio's runtime features are enabled by `turul-rt-tokio` alone.
 - No source of `turul-http` or `turul-sse` names A2A or MCP.
+- HTTP classifies no work and has no execution-provider interface: resource selection and policy are outside it, and no API, crate or dependency is added for a provider that does not exist.
 - Both crates keep compiling for `wasm32-unknown-unknown` and `wasm32-wasip2`.
 - Never change `../turul-rt` from a session working here.
 - Outside backend adapters, never call `std::time::Instant::now`, `SystemTime::now`, `chrono::Utc::now`, `tokio::spawn` or `std::thread::spawn` (enforced by `clippy.toml`).

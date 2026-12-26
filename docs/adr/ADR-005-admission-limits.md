@@ -171,6 +171,7 @@ That a new connection is closed at `max_connections` is true today. With `max_st
 - `Config` and `ClientConfig` gain fields and `HttpError` a variant. A caller that names every field or matches every variant must change.
 - The handler count, the stream count and the client's counts are concurrent protocols, modelled with loom on the code itself (`places.rs`), a reservation racing the request's end among them. `turul-rt-core` offers no semaphore, so the counts are this crate's own.
 - A zero `request_timeout`, `header_read_timeout`, `write_timeout` or `connect_timeout` is refused when the server or client is built: each would refuse everything, and `None` is how a timeout is turned off. A zero count limit admits none.
+- These limits admit HTTP work. What a handler may use of a computer, a device or another service is not limited here (ADR-001 D12).
 - The `fetch` and `wasi:http` hosts own their connections. These limits are the hyper server's and client's.
 
 ## Decided by the maintainer
@@ -197,3 +198,4 @@ Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.r
 | 2026-12-26 | Following a review: an optional handler limit (D2) in place of none, a client total across authorities (D5), a write-stall timeout (D7) and what `max_frame_bytes` and `max_sse_event_bytes` bound (D8); the stalled write and the silent TLS peer reproduced. |
 | 2026-12-26 | D7 built with a provisional 30 s default, and a connection still in its TLS handshake is dropped at shutdown, both approved by the maintainer, who also decided what was open. |
 | 2026-12-27 | D2, D3, D5 and D6 built, on the maintainer's instruction to expose configurable limits with validation; a zero timeout is refused at build. |
+| 2026-12-27 | Consequences: these limits do not limit computing or provider resources (ADR-001 D12). |
