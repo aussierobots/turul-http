@@ -371,7 +371,10 @@ impl Stall {
         let taken = self.socket.taken();
         let (_, sleep) = match &mut self.waiting {
             Some(waiting) if waiting.0 == taken => waiting,
-            waiting => waiting.insert((taken, self.timer.after(self.limit))),
+            waiting => {
+                let deadline = hyper::rt::Timer::now(&self.timer) + self.limit;
+                waiting.insert((taken, self.timer.until(deadline)))
+            }
         };
         Pin::new(sleep).poll(cx)
     }
