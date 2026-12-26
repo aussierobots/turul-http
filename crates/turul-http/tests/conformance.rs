@@ -23,7 +23,8 @@ fn run_checks(make: impl Fn(&Runtime) -> Box<dyn Transport>) {
         for (flavour, workers) in [("multi-thread", Some(4)), ("current-thread", None)] {
             let builder = Runtime::builder().backend(backend);
             let runtime = match workers {
-                Some(workers) => builder.worker_threads(workers),
+                // With a computing worker, so that native has a class to tell apart.
+                Some(workers) => builder.worker_threads(workers).compute_workers(1),
                 None => builder.current_thread(),
             }
             .build()

@@ -44,7 +44,7 @@ use turul_rpc::{
     SessionContext, StreamingJsonRpcDispatcher, StreamingJsonRpcHandler,
 };
 use turul_rt::net::{Connect, Net};
-use turul_rt::{Instant, JoinHandle, RuntimeHandle};
+use turul_rt::{Instant, JoinHandle, RuntimeHandle, TaskClass};
 use turul_sse::{Decoder, Event, EventStream, Item, StreamConfig};
 
 pub mod meter;
@@ -409,6 +409,8 @@ struct Service {
     counters: Arc<Counters>,
     /// The most bytes of a stream's frames a server joins into one write, when it joins them.
     coalesce: Option<usize>,
+    /// Whether computing calls are spawned with the computing class, as `TURUL_RPC_TASK_CLASSES` asks.
+    classes: bool,
 }
 
 impl Service {
@@ -423,6 +425,7 @@ impl Service {
             streams,
             counters,
             coalesce,
+            classes: std::env::var_os("TURUL_RPC_TASK_CLASSES").is_some(),
         })
     }
 
@@ -526,6 +529,19 @@ async fn handle(
         return refused(StatusCode::BAD_REQUEST);
     };
     match path.as_str() {
+        // As a framework would: what it knows to compute is dispatched as such, in the request's scope.
+        "/rpc" if service.classes && body.contains(r#""method":"work""#) => {
+            let (body, dispatching) = (body.to_owned(), Arc::clone(&service));
+            let task = cx.task().class(TaskClass::Cpu).spawn(async move {
+                let _in_flight = in_flight;
+                dispatching.methods.handle_batch(&body).await
+            });
+            match task.await {
+                Ok(Some(reply)) => with_type(Body::from(reply), "application/json"),
+                Ok(None) => refused(StatusCode::ACCEPTED),
+                Err(_) => refused(StatusCode::INTERNAL_SERVER_ERROR),
+            }
+        }
         "/rpc" => match service.methods.handle_batch(body).await {
             Some(reply) => with_type(Body::from(reply), "application/json"),
             None => refused(StatusCode::ACCEPTED),

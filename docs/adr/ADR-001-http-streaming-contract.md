@@ -329,3 +329,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-25 | D9: the retry rule restated (retried only when never submitted, past any number of stale connections; a possibly transmitted request is never replayed), with tests for several stale connections and for a deadline or cancellation during a retry. D3: `Body::limited` lets nothing follow its error, trailers among them. |
 | 2026-12-25 | Accepted by the maintainer. |
 | 2026-12-26 | D7, approved by the maintainer and set out in ADR-005 D7: the server drops a connection whose socket takes nothing for `Config::write_timeout` (30 s, provisional; `None` disables), and at shutdown drops one still in its TLS handshake. |
+| 2026-12-26 | D4, approved by the maintainer: `RequestContext::task` spawns on the request's scope with a turul-rt `TaskClass`, cancelled as `spawn`'s tasks are. HTTP does not classify: the frameworks do. |

@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 #[cfg(feature = "hyper")]
 use turul_rt_core::TaskScope;
 use turul_rt_core::{
-    CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle,
+    CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle, TaskBuilder,
 };
 
 use bytes::Bytes;
@@ -67,6 +67,7 @@ pub(crate) struct ServerScopes {
 struct Served {
     server: Arc<ServerScopes>,
     scope: Lazy<TaskScope>,
+    held: OnceLock<Arc<TaskScope>>,
     shutdown: OnceLock<CancellationToken>,
 }
 
@@ -146,6 +147,7 @@ impl RequestContext {
         let served = Arc::new(Served {
             server: Arc::clone(server),
             scope: Lazy::new(),
+            held: OnceLock::new(),
             shutdown: OnceLock::new(),
         });
         let context = Self {
@@ -168,6 +170,20 @@ impl RequestContext {
             Owner::Lent { scope, .. } => scope.spawn(future),
             #[cfg(feature = "hyper")]
             Owner::Served(served) => served.scope().spawn(future),
+        }
+    }
+
+    /// A task to spawn on the request's scope with what is said about it, such as its
+    /// [`TaskClass`](turul_rt_core::TaskClass): `cx.task().class(TaskClass::Cpu).spawn(work)`. It ends with the request
+    /// as [`RequestContext::spawn`]'s tasks do. What a class gets is the runtime's: one that keeps no workers for it
+    /// runs the task with the rest. A computing task cancelled while it waits for a worker is dropped when a worker
+    /// reaches it.
+    pub fn task(&self) -> TaskBuilder<'_> {
+        match &self.owner {
+            Owner::Lent { scope, .. } => scope.task(),
+            #[cfg(feature = "hyper")]
+            // The builder borrows the scope, so the request keeps a hold on it.
+            Owner::Served(served) => served.held.get_or_init(|| served.scope()).task(),
         }
     }
 

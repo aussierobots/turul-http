@@ -20,7 +20,7 @@ use futures_io::{AsyncRead, AsyncWrite};
 use http::{Method, Request, Response, StatusCode, Uri};
 use http_body::{Body as _, Frame};
 use turul_rt_core::net::Connect;
-use turul_rt_core::{BoxFuture, CancellationToken, RuntimeHandle};
+use turul_rt_core::{BoxFuture, CancellationToken, RuntimeHandle, TaskClass};
 
 use crate::hyper::{ClientConfig, Config, Server};
 use crate::{Body, BodyError, Handler, HttpClient, HttpError, Limits, RequestContext, SendOptions};
@@ -277,6 +277,11 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     let guard = Guard(Arc::clone(&state));
                     cx.spawn(async move {
                         let _guard = guard;
+                        pending::<()>().await;
+                    });
+                    let classed = Guard(Arc::clone(&state));
+                    cx.task().class(TaskClass::Cpu).spawn(async move {
+                        let _classed = classed;
                         pending::<()>().await;
                     });
                     let _guard = Guard(Arc::clone(&state));
@@ -667,7 +672,7 @@ pub async fn disconnect_cancels_the_request(transport: &dyn Transport) {
     assert_eq!(state.dropped.load(Ordering::SeqCst), 0);
     drop(io);
     wait_until(&runtime, "the request to be cancelled", || {
-        state.dropped.load(Ordering::SeqCst) == 2
+        state.dropped.load(Ordering::SeqCst) == 3
     })
     .await;
     server.shutdown(Duration::from_secs(1)).await;

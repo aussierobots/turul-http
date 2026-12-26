@@ -31,7 +31,12 @@ type Failed = Box<dyn std::error::Error>;
 const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
-    let runtime = Runtime::builder().worker_threads(workers).build()?;
+    let mut builder = Runtime::builder().worker_threads(workers);
+    // Workers for the computing class, beside the ones that serve.
+    if let Ok(count) = std::env::var("TURUL_RPC_CPU_WORKERS") {
+        builder = builder.compute_workers(count.parse()?);
+    }
+    let runtime = builder.build()?;
     let net = runtime.net();
     // A second runtime like the first, for computation, when its number of workers is given.
     let compute = match std::env::var("TURUL_RPC_COMPUTE_WORKERS") {
