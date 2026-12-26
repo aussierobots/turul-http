@@ -53,6 +53,8 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
 | CI and pins | PASS at the revision given | pin turul-rt `7a86038`; every gate in one run from clean clones (macOS), and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `b5f036d` |
+| Shutdown with a TLS peer still in its handshake | FAIL | a peer that connects and sends nothing makes `shutdown` take its whole grace: 3.001 s of 3 s on native. No test holds it yet ([ADR-005](../adr/ADR-005-admission-limits.md)) | `166a317` |
+| A peer that stops reading | FAIL | it keeps its connection until shutdown, past `request_timeout` and `header_read_timeout`; reproduced on native with `max_connections` 1. No write timeout exists (ADR-005 D7) | `166a317` |
 
 ## Results
 
