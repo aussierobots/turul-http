@@ -68,17 +68,17 @@ Proposed. Every new limit is an `Option`, `None` by default, and `Some(0)` admit
 | D2 Active handlers | `Config::max_handlers`, new, optional | `None` | Refused with `503` before the handler |
 | D3 Streaming responses | `Config::max_streams`, new | `None` | Refused with `503` |
 | D4 TLS handshakes | none of their own; `header_read_timeout` | 30 s | The connection is closed |
-| D5 Outbound connections | `ClientConfig::max_connections_per_authority` and `max_connections`, new | `None` | The send fails at once |
+| D5 Outbound connections | `ClientConfig::max_connections_per_authority` and `max_connections`, new | `None` | The send fails at once; at the total, after closing an idle connection if there is one |
 | D6 Connecting | `ClientConfig::connect_timeout`, new | `None` | The send fails |
 | D7 Stalled writes | `Config::write_timeout`, new | the maintainer's to choose; `None` until then | The connection is closed |
 
 ### D1. Server connections
 
-Unchanged. Connections in a TLS handshake count. When each place is released is in the table below.
+Unchanged. Connections in a TLS handshake count. When each place is released is in the table below; a handler's (D2) is under D2.
 
 ### D2. Active handlers
 
-Optional and off. A handler holds a place from dispatch until it returns its response head; a streaming body holds none. Over the limit the server answers `503` without calling the handler, so nothing has happened and the request is safe to send again. The place is released when the handler returns or panics, or its request ends first: a disconnect, a deadline or shutdown.
+Optional and off. A handler holds a place from dispatch until it returns its response head; a streaming body holds none. Over the limit the server answers `503` without calling the handler, so nothing has happened. A client cannot tell that from the `503` alone: the request deadline and D3 answer it too, after the handler has run, so it is not safe to retry on the status. The place is released when the handler returns or panics, or its request ends first: a disconnect, a deadline or shutdown.
 
 It does something `max_connections` does not only where many connections are idle between requests and few handlers should run together. Its cost is that it refuses by arrival order. A JSON-RPC method is in the body, which HTTP does not read, so **a full limit refuses cancel and status requests too**, and a framework's quota, which runs inside the handler, cannot undo that. A blocking send that waits for its task holds a place while the cancel that would end it is refused, until `request_timeout`. An application that sets this limit and needs control serves it on a second listener with its own `Server`.
 
@@ -93,7 +93,7 @@ A streaming response is one whose body has no exact size when the head is ready.
 
 The limit leaves short requests alone. It is how a server keeps streams from taking every connection. The headroom it leaves for everything else is `max_connections` less `max_streams`; there is no second setting for it, so that it is stated in one place.
 
-A place is only as free as its connection. A close is seen while hyper is reading or writing; it is missed where ADR-001 D5 says (a pipelined request already buffered, a request body the handler has not read) and where the handler dropped a large unread body. A peer that vanishes is found only when a write fails, which `Body::heartbeat` brings about on a quiet stream. **A live peer that has stopped reading is not bounded**: hyper stops polling the body, so neither heartbeat nor `Body::until` runs. Its place is held until the producer fails the body, as `EventStream` does when a later send waits past `send_grace`, or until shutdown.
+A place is only as free as its connection. A close is seen while hyper is reading or writing; it is missed where ADR-001 D5 says (a pipelined request already buffered, a request body the handler has not read) and where the handler dropped a large unread body. A peer that vanishes is found only when a write fails, which `Body::heartbeat` brings about on a quiet stream. **A live peer that has stopped reading is bounded only by `write_timeout`** (D7): hyper stops polling the body, so neither heartbeat nor `Body::until` runs. Without it the place is held until the producer fails the body, as `EventStream` does when a later send waits past `send_grace`, or until shutdown.
 
 ### D4. TLS handshakes
 
@@ -107,7 +107,7 @@ The limit counts connecting, in use and idle connections of one scheme, host and
 
 The place belongs to the connection as the client holds it, and is released when the client gives it up, not when its socket has closed. So an expired or dead connection that `checkout` discards, a request retried because a dead connection handed it back unsent, and a send that follows a cancelled one all find the place free. A socket may outlive its place by as long as its task takes to end.
 
-`max_connections` bounds the same connections across every authority. At that total a send first closes the longest-idle connection, whichever authority it is for, and takes its place; it fails only when none is idle. Without that, idle connections to one authority would refuse sends to another.
+`max_connections` bounds the same connections across every authority. The authority's own limit is checked first, so a send it refuses closes nothing. At the total, the longest-idle connection, whichever authority it is for, is removed and its place passes to the send in one step under the pool's lock; the send fails only when none is idle. A connection on its way back to the pool still counts as in use. Without that, idle connections to one authority would refuse sends to another.
 
 ### D6. Connecting
 
@@ -115,7 +115,13 @@ The place belongs to the connection as the client holds it, and is released when
 
 ### D7. Stalled writes
 
-With `write_timeout` set, a connection that has bytes waiting and whose socket takes none of them for that long is closed, and its places are released. A stream with nothing to send is not stalled. It bounds a peer that has stopped reading, which neither `max_connections` nor `max_streams` can. It covers the server's writes only: a client's request is bounded by its `deadline` up to the response head.
+With `write_timeout` set, a connection that has bytes waiting and whose raw socket accepts none of them for that long is dropped, not shut down gracefully, since that would flush first. Its places are released. A stream with nothing to send is not stalled. It bounds a peer that has stopped reading, which neither `max_connections` nor `max_streams` can.
+
+The server sees what the socket accepts, not what the peer reads, so a reader slow enough that the socket accepts nothing for that long is closed too.
+
+Progress is measured **beneath TLS**. TLS buffers what it is given, so above it a slow reader looks stalled, and a flush waiting on a handshake looks like a stalled write; the handshake stays with `header_read_timeout` (D4). `TlsListener` therefore reports its socket's progress to the server. For another `Acceptor` that does its own TLS, only a completed write or flush counts, so its slow readers need a longer limit.
+
+It covers the server's writes only: a client's request is bounded by its `deadline` up to the response head.
 
 ### D8. Frame and event limits
 
@@ -125,7 +131,8 @@ With `write_timeout` set, a connection that has bytes waiting and whose socket t
 
 | | Connection (D1, D4) | Stream (D3) | Outbound connection (D5, D6) |
 | --- | --- | --- | --- |
-| Completion | The connection closes | The response body ends or is dropped | The client discards it: not reusable, over the idle limit, expired or found dead. While idle it counts |
+| Completion | The connection closes | The response body ends or is dropped | The client discards it: not reusable, over the idle limit, expired, found dead or evicted at the total. While idle it counts |
+| Write stalled past `write_timeout` | Dropped | With the connection | — |
 | Handler or producer panic | A handler's is answered `500` and the connection stays. A panic in the connection's task ends it | Released | A connect that panics releases it with its future |
 | The peer disconnects | When hyper reads the close or a write fails | With the connection | At the next checkout or eviction |
 | Cancellation or deadline | Ends the request, not the connection. A handshake ends at failure, timeout or close | Released if the request ends before the head | The connect or request is dropped, and the place with it |
@@ -136,7 +143,7 @@ With `write_timeout` set, a connection that has bytes waiting and whose socket t
 | Full | Do they get through? |
 | --- | --- |
 | `max_streams` | Yes, when answered with a body of known size. A cancel answered as a stream is refused like any other, after it has taken effect unless the handler asked first, and a status request that resubscribes is a stream. Frameworks must answer control with a whole body |
-| `max_connections_per_authority`, client | Through a second `Client` kept for control, which has its own pool and count |
+| `max_connections_per_authority` or `max_connections`, client | Through a second `Client` kept for control, which has its own pool and counts |
 | `max_connections`, server | On a connection already open and between requests, yes; by default such a connection lasts 30 s idle. **A new connection is closed**, and HTTP cannot tell at accept what it will ask |
 | `max_handlers` | **No**, on the same `Server`: see D2 |
 | `write_timeout` | It refuses nothing |
@@ -179,7 +186,7 @@ When built, each through the public API on both backends:
 - D5: connecting and in-use connections counted; the send over the limit fails at once; at a limit of one, a send after an expired, closed or cancelled connection succeeds.
 - D5 also: at the total, an idle connection to another authority gives up its place.
 - D6: a connect that never completes ends and releases its place.
-- D7: a peer that stops reading is closed after `write_timeout` and its places released; a slow reader that keeps taking bytes and a silent stream are not.
+- D7: over plain TCP and TLS, a peer that stops reading is dropped after `write_timeout` and its places released; a reader that frees socket space within it, a silent stream and a peer still in its handshake are not.
 
 ## Revision log
 

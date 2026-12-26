@@ -323,7 +323,7 @@ fn a_live_stream_stays_open_and_in_order() {
             .await
             .expect("a server");
         let addr = server.local_addr();
-        // Two events a stream fall due inside the run; the third is due after it.
+        // At most two events a stream fall due inside the run; the third is due after it.
         let run = LIVE_EVERY * 5 / 2;
         let followed = follow(net.clone(), addr, 4, Duration::ZERO, Duration::ZERO, run).await;
         assert_eq!(followed.failures, 0, "{followed:?}");

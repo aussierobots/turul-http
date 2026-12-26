@@ -237,6 +237,7 @@ fn live(args: &[String]) -> Result<(), Failed> {
     std::io::stdout().flush()?;
     match followed.first_failure {
         Some(failure) => Err(failure.into()),
+        None if followed.unfinished > 0 => Err("events due in the window never arrived".into()),
         None => Ok(()),
     }
 }
