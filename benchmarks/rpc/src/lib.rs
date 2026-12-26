@@ -554,16 +554,21 @@ async fn handle(
             let (events, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
             cx.spawn(async move {
                 let _in_flight = in_flight;
-                let mut first = true;
+                // Each frame is due a `TICK` after the one before it was due, not after it was sent, so a timer's
+                // rounding does not add up: a stream lasts as long on every backend.
+                let mut due = None;
                 while let Some(mut frame) = poll_fn(|cx| frames.as_mut().poll_next(cx)).await {
                     if ticking {
-                        if !first {
-                            let runtime = RuntimeHandle::current();
-                            runtime.sleep_until(runtime.now() + TICK).await;
-                        }
+                        let runtime = RuntimeHandle::current();
+                        due = Some(match due {
+                            None => runtime.now(),
+                            Some(before) => {
+                                runtime.sleep_until(before + TICK).await;
+                                before + TICK
+                            }
+                        });
                         stamp(&mut frame);
                     }
-                    first = false;
                     let event = Event {
                         data: frame.to_json().to_string(),
                         ..Event::default()

@@ -112,8 +112,10 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         .first()
         .map_or(Ok(default_workers), |workers| workers.parse())?;
     let offered: Option<u64> = rest.get(1).map(|rate| rate.parse()).transpose()?;
-    if offered.is_some_and(|rate| rate == 0 || workload.paced()) {
-        return Err("a rate is offered above zero, to a workload that is not paced".into());
+    if offered.is_some_and(|rate| rate == 0 || workload.closes()) {
+        return Err(
+            "a rate is offered above zero, to a workload whose clients do not leave".into(),
+        );
     }
     let connect_ms: u64 = std::env::var("TURUL_RPC_CONNECT_MS")
         .ok()

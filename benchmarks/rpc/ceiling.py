@@ -28,6 +28,13 @@ the connections, which the listen backlog spreads over seconds, is not in it; `r
 `mixed` runs short requests, ticking streams, cancellations, long computing requests and a trickle of small control
 requests against one server at once. The short requests come from oha at a fixed rate, and their latency is reported
 for each second of the run. The `yield` cases are the `long` ones with a handler that yields every 100 µs or so.
+The ticking streams and the cancellations are held to a rate, so both backends send the same events. `server_cores` is
+CPU over the burst, `recovery_cores` from the last long answer to the end of the run (`-` where under half a second is
+left), and `burst_cpu_s` all of it from the burst's start to that last answer, `backlog_s` after the burst ended.
+`long_compute_ms` is what one long call took with the server idle. The latencies measure different things:
+`tick_delivery` is transport, from a frame being sent to its receipt, not how late its timer woke; `release` is from a
+client leaving to the server having let go of its request. Nothing here acknowledges a cancellation or measures when a
+cancelled computation stopped.
 
 `agent` offers traffic shaped like an A2A or MCP server's, every request load from oha at a fixed rate, so that every
 server does the same work and its CPU compares: `a2a` is message sends, streamed sends, task polls, short tool work and
@@ -429,6 +436,9 @@ MIXED = {"none": (0, 0, 0), "long2ms": (2_000_000, 500, 0), "long10ms": (10_000_
 MIXED.update({name.replace("long", "yield"): (rounds, rate, 100_000)
               for name, (rounds, rate, _) in MIXED.items() if name.startswith("long")})
 SHORT_RATE, CONTROL_RATE = 30_000, 100
+# Streams of 16 frames started a second, below what either backend can carry, so that both send the same events. The
+# cancelled requests are held to a rate by the harness itself.
+TICK_RATE = 3_000
 LONG_AT, LONG_FOR, RUN_FOR = 2, 4, 10
 
 
@@ -455,33 +465,50 @@ def mixed(name, spec, scratch):
     rounds, rate, slice_rounds = spec
     drain()
     process, addr = serve(name, scratch, 0)
+    # How long one long call computes on this machine with nothing else to do.
+    computes = []
+    for _ in range(5 if rounds else 0):
+        began = time.monotonic()
+        post(addr, message("work", {"rounds": rounds, "slice": slice_rounds}))
+        computes.append(time.monotonic() - began)
     # The streams and cancellations run around the whole of the measured traffic.
-    ticks = harness(addr, "ticks", 200, 2, seconds=RUN_FOR + 2)
+    ticks = harness(addr, "ticks", 200, 2, TICK_RATE, seconds=RUN_FOR + 2)
     cancel = harness(addr, "cancel", 100, 2, seconds=RUN_FOR + 2)
     time.sleep(2)
     control = oha(addr, 4, CONTROL_RATE, RUN_FOR, threads=1)
     short = oha(addr, 256, SHORT_RATE, RUN_FOR, output="csv", wait=False)
+    # CPU is sampled where the burst starts and ends, where the last of its calls is answered, and where the run ends.
+    time.sleep(LONG_AT)
+    before = stats(addr)
     long = None
     if rounds:
-        time.sleep(LONG_AT)
         body = message("work", {"rounds": rounds, "slice": slice_rounds})
         long = oha(addr, 64, rate, LONG_FOR, body=body, threads=2)
-    time.sleep(3)
+    time.sleep(1.5)
     idle, kernel = machine()
-    first = stats(addr)
+    time.sleep(LONG_FOR - 2.5)
+    offered_end = stats(addr)
+    long_row = oha_row(long) if long else None
+    answered = stats(addr)
     said, _ = short.communicate(timeout=180)
     last = stats(addr)
     windows, short_failures = seconds_of(said)
     control_row = oha_row(control)
-    long_row = oha_row(long) if long else None
     ticks_row, cancel_row = harness_row(ticks), harness_row(cancel)
     stop(process)
+    # What the burst left to be answered after it ended, in seconds; recovery begins with the second after that.
+    backlog = (answered[0] - offered_end[0]) / 1e6
     during = sorted(v for s in range(LONG_AT, LONG_AT + LONG_FOR) for v in windows.get(s, []))
-    after = sorted(v for s in range(LONG_AT + LONG_FOR + 1, RUN_FOR) for v in windows.get(s, []))
-    elapsed, cpu, _ = (b - a for a, b in zip(first, last))
+    recovered = LONG_AT + LONG_FOR + int(backlog) + 1
+    after = sorted(v for s in range(recovered, RUN_FOR) for v in windows.get(s, []))
+    def cores(start, end):
+        return round((end[1] - start[1]) / (end[0] - start[0]), 2) if end[0] - start[0] > 500_000 else "-"
     row = {
         "workload": "mixed", "load": "mixed", "offered_per_s": SHORT_RATE, "active": 256,
-        "server_cores": round(cpu / elapsed, 2), "idle_pct": idle, "kernel_task_pct": kernel,
+        "server_cores": cores(before, offered_end), "recovery_cores": cores(answered, last), "idle_pct": idle, "kernel_task_pct": kernel,
+        "long_compute_ms": round(sorted(computes)[2] * 1e3, 2) if computes else "-", "backlog_s": round(backlog, 2),
+        # All the server's CPU from the burst's start until its last call was answered.
+        "burst_cpu_s": round((answered[1] - before[1]) / 1e6, 2),
         "short_answered": sum(map(len, windows.values())), "short_failures": short_failures,
     }
     for label, values in (("during", during), ("after", after)):
@@ -489,7 +516,7 @@ def mixed(name, spec, scratch):
                     f"short_{label}_p999_us": at(values, 0.999)})
     row["short_p99_by_second"] = ",".join(str(at(windows[s], 0.99)) for s in sorted(windows))
     if long_row:
-        row.update(long_per_s=round(long_row["per_s"]), long_p50_us=long_row["p50_us"],
+        row.update(long_answered=long_row["answered"], long_per_s=round(long_row["per_s"]), long_p50_us=long_row["p50_us"],
                    long_p99_us=long_row["p99_us"], long_failures=long_row["failures"], long_aborted=long_row["aborted"])
     for label, seen in (("tick", ticks_row), ("cancel", cancel_row)):
         row.update({f"{label}_per_s": seen["per_s"], f"{label}_p99_us": seen["p99_us"],
@@ -500,6 +527,12 @@ def mixed(name, spec, scratch):
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
     row.update(tick_delivery_p99_us=ticks_row["delivery_p99_us"], release_p99_us=cancel_row["release_p99_us"])
     return row
+
+
+def post(addr, body):
+    """One request, waited for."""
+    urllib.request.urlopen(urllib.request.Request(f"http://{addr}/rpc", body.encode(),
+                                                  {"content-type": "application/json"}), timeout=60).read()
 
 
 def message(method, params):
