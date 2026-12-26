@@ -21,13 +21,22 @@ fn run_checks(make: impl Fn(&Runtime) -> Box<dyn Transport>) {
     let mut failed = Vec::new();
     for backend in ["native", "tokio"] {
         for (flavour, workers) in [("multi-thread", Some(4)), ("current-thread", None)] {
-            let builder = Runtime::builder().backend(backend);
+            let builder = || Runtime::builder().backend(backend);
             let runtime = match workers {
-                // With a computing worker, so that native has a class to tell apart.
-                Some(workers) => builder.worker_threads(workers).compute_workers(1),
-                None => builder.current_thread(),
+                // With a computing worker, so that native has a class to tell apart. Some of native's candidate
+                // schedulers, chosen by the variable, keep none.
+                Some(workers) => builder()
+                    .worker_threads(workers)
+                    .compute_workers(1)
+                    .build()
+                    .or_else(
+                        |refused| match std::env::var_os("TURUL_RT_NATIVE_CANDIDATE") {
+                            Some(_) => builder().worker_threads(workers).build(),
+                            None => Err(refused),
+                        },
+                    ),
+                None => builder().current_thread().build(),
             }
-            .build()
             .expect("the runtime builds");
             let transport = make(&runtime);
             let transport = transport.as_ref();
