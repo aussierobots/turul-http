@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed (2026-12-26). D7 is built, with the maintainer's approval, and so is the fix for a silent TLS peer; D2, D3, D5 and D6 are design only |
+| Status | Proposed (2026-12-26). D2, D3, D5, D6 and D7 are built, with the maintainer's approval, and so is the fix for a silent TLS peer |
 | Date | 2026-12-26 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-005-admission-limits.md` |
@@ -107,7 +107,7 @@ The limit counts connecting, in use and idle connections of one scheme, host and
 
 The place belongs to the connection as the client holds it, and is released when the client gives it up, not when its socket has closed. So an expired or dead connection that `checkout` discards, a request retried because a dead connection handed it back unsent, and a send that follows a cancelled one all find the place free. A socket may outlive its place by as long as its task takes to end.
 
-`max_connections` bounds the same connections across every authority. The authority's own limit is checked first, so a send it refuses closes nothing. At the total, the longest-idle connection, whichever authority it is for, is removed and its place passes to the send in one step under the pool's lock; the send fails only when none is idle. A connection on its way back to the pool still counts as in use. Without that, idle connections to one authority would refuse sends to another.
+`max_connections` bounds the same connections across every authority. The authority's own limit is checked first, so a send it refuses closes nothing. At the total, the longest-idle connection, whichever authority it is for, is removed and its place passes to the send without the total being let go of in between; the send fails only when none is idle. A connection on its way back to the pool still counts as in use. Without that, idle connections to one authority would refuse sends to another.
 
 ### D6. Connecting
 
@@ -169,7 +169,8 @@ That a new connection is closed at `max_connections` is true today. With `max_st
 
 - With nothing set, the one change of behaviour is D7: a connection whose socket takes nothing for 30 s is now dropped.
 - `Config` and `ClientConfig` gain fields and `HttpError` a variant. A caller that names every field or matches every variant must change.
-- The handler count, the stream count and the client's counts are new concurrent protocols: each needs a loom model on the code itself, a reservation racing the request's end among them. If `turul-rt-core` gains a semaphore with owned permits, which turul-rt is proposing, they use it instead.
+- The handler count, the stream count and the client's counts are concurrent protocols, modelled with loom on the code itself (`places.rs`), a reservation racing the request's end among them. `turul-rt-core` offers no semaphore, so the counts are this crate's own.
+- A zero `request_timeout`, `header_read_timeout`, `write_timeout` or `connect_timeout` is refused when the server or client is built: each would refuse everything, and `None` is how a timeout is turned off. A zero count limit admits none.
 - The `fetch` and `wasi:http` hosts own their connections. These limits are the hyper server's and client's.
 
 ## Decided by the maintainer
@@ -178,7 +179,7 @@ On 2026-12-26: handler and stream limits stay optional, with no default; a send 
 
 ## Confirmation
 
-When built, each through the public API on both backends:
+Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.rs`):
 
 - D2: the send over the limit answered `503` without the handler running; the place released after a response, a panic, a disconnect and a deadline.
 - D3: a reservation refused before any side effect; an unreserved stream refused with `503` and its producer told; the place released after completion, a failed body, a handler panic, a client leaving and shutdown; a context kept past its request holds nothing; a short request served while streams are full.
@@ -195,3 +196,4 @@ When built, each through the public API on both backends:
 | 2026-12-26 | Proposed. |
 | 2026-12-26 | Following a review: an optional handler limit (D2) in place of none, a client total across authorities (D5), a write-stall timeout (D7) and what `max_frame_bytes` and `max_sse_event_bytes` bound (D8); the stalled write and the silent TLS peer reproduced. |
 | 2026-12-26 | D7 built with a provisional 30 s default, and a connection still in its TLS handshake is dropped at shutdown, both approved by the maintainer, who also decided what was open. |
+| 2026-12-27 | D2, D3, D5 and D6 built, on the maintainer's instruction to expose configurable limits with validation; a zero timeout is refused at build. |

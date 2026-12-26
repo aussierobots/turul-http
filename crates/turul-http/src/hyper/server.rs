@@ -23,6 +23,7 @@ use super::timer::ConnectionTimer;
 use crate::context::{RequestEnd, ServerScopes};
 use crate::drain::{Connection, Connections};
 use crate::io::runtime_for;
+use crate::places::{Place, Places};
 use crate::socket::SocketState;
 use crate::{Acceptor, ConnectionInfo};
 use crate::{Body, BodyError, Handler, Limits, RequestContext, RequestId};
@@ -55,6 +56,14 @@ pub struct Config {
     /// hyper's own buffers, so the scratch buffers alone come to at most 64 MiB at the cap. Raise it with the
     /// process's descriptor limit, which must stay above it, or accepts fail with a descriptor error and are retried.
     pub max_connections: Option<usize>,
+    /// The most handlers running at once, from dispatch until the response head. A request over it is answered `503`
+    /// without the handler being called. It refuses by arrival order, control requests among them: an application that
+    /// needs those served sets no limit, or serves them on another listener. `None`, the default, leaves it unbounded.
+    pub max_handlers: Option<usize>,
+    /// The most streaming responses at once: those whose body has no size known when the head is ready. A handler asks
+    /// for its place before it acts, with [`RequestContext::reserve_stream`]; one that streams without asking, over the
+    /// limit, is answered `503` after what it has done. `None`, the default, leaves it unbounded.
+    pub max_streams: Option<usize>,
 }
 
 impl Default for Config {
@@ -66,6 +75,8 @@ impl Default for Config {
             write_timeout: Some(Duration::from_secs(30)),
             keep_alive: true,
             max_connections: Some(1024),
+            max_handlers: None,
+            max_streams: None,
         }
     }
 }
@@ -77,6 +88,7 @@ struct Shared {
     scopes: Arc<ServerScopes>,
     connections: Arc<Connections>,
     next_request: AtomicU64,
+    handlers: Option<Arc<Places>>,
 }
 
 impl Shared {
@@ -142,6 +154,19 @@ impl<L, H> ServerBuilder<L, H> {
 impl<L: Acceptor, H: Handler> ServerBuilder<L, H> {
     /// Starts serving. It fails when the listener has no address, or when which runtime to serve on is not settled.
     pub fn build(self) -> io::Result<Server> {
+        let zero = Some(Duration::ZERO);
+        if [
+            self.config.request_timeout,
+            self.config.header_read_timeout,
+            self.config.write_timeout,
+        ]
+        .contains(&zero)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a timeout of no time would refuse everything; `None` is no timeout",
+            ));
+        }
         let runtime = runtime_for(self.runtime, self.listener.runtime())?;
         Server::start(self.listener, self.handler, self.config, &runtime)
     }
@@ -171,9 +196,11 @@ impl Server {
             scopes: Arc::new(ServerScopes {
                 scope: scope.handle(),
                 shutdown: CancellationToken::new(),
+                streams: config.max_streams.map(Places::new),
             }),
             connections: Arc::new(Connections::new()),
             next_request: AtomicU64::new(1),
+            handlers: config.max_handlers.map(Places::new),
         });
         let accept = scope.spawn(accept_loop(
             listener,
@@ -405,6 +432,17 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
             let refused = status_response(StatusCode::PAYLOAD_TOO_LARGE, None);
             return Responding::Refused(Some(refused));
         }
+        // Held until the response head, or until the request is given up.
+        let handling = match &self.shared.handlers {
+            Some(handlers) => match Places::take(handlers) {
+                Some(place) => Some(place),
+                None => {
+                    let refused = status_response(StatusCode::SERVICE_UNAVAILABLE, None);
+                    return Responding::Refused(Some(refused));
+                }
+            },
+            None => None,
+        };
         let deadline = self
             .shared
             .config
@@ -426,6 +464,7 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
             deadline: deadline.map(|deadline| self.timer.until(deadline)),
             request_end: Some(request_end),
             abort: self.abort.clone(),
+            place: handling,
         })
     }
 }
@@ -444,6 +483,8 @@ struct Handling {
     deadline: Option<super::timer::Sleep>,
     request_end: Option<RequestEnd>,
     abort: CancellationToken,
+    /// The handler's place under `Config::max_handlers`.
+    place: Option<Place>,
 }
 
 /// The response to one request: already decided, or waiting on the handler and the request's deadline. hyper keeps it
@@ -463,6 +504,12 @@ fn finish(
         return status_response(StatusCode::INTERNAL_SERVER_ERROR, Some(request_end));
     };
     let (parts, body) = response.into_parts();
+    if http_body::Body::size_hint(&body).exact().is_some() {
+        request_end.not_streaming();
+    } else if !request_end.streaming() {
+        // Its producer sees the consumer gone, and the request ends with what was spawned on it.
+        return status_response(StatusCode::SERVICE_UNAVAILABLE, None);
+    }
     if let Some(failed) = body.failure_signal() {
         // A producer that has already failed has put nothing on the wire, so the client can still be told. A failure
         // from here on can only end the response unfinished.
@@ -500,12 +547,14 @@ impl Future for Responding {
                 .request_end
                 .take()
                 .expect("polled after completion");
+            handling.place = None;
             return Poll::Ready(Ok(finish(response, request_end, handling.abort.clone())));
         }
         if let Some(deadline) = &mut handling.deadline
             && Pin::new(deadline).poll(cx).is_ready()
         {
             let request_end = handling.request_end.take();
+            handling.place = None;
             return Poll::Ready(Ok(status_response(
                 StatusCode::SERVICE_UNAVAILABLE,
                 request_end,

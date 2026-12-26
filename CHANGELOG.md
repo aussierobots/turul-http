@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Limits, all off by default: `Config::max_handlers` and `max_streams`, `ClientConfig::max_connections_per_authority`, `max_connections` and `connect_timeout`; `RequestContext::reserve_stream`; `HttpError::Saturated` and `StreamsFull`. A zero timeout is now refused at build. A `Config` or `ClientConfig` that names every field must change.
 - `RequestContext::task()`: a task on the request's scope with a class, as in `cx.task().class(TaskClass::Cpu).spawn(work)`. It is cancelled with the request.
 - `Config::write_timeout`: a server drops a connection whose socket takes nothing for this long while bytes wait for it. The default is 30 s, provisionally, and `None` disables it. Code that names every field of `Config` must add it.
 - RPC benchmark: streams held open for a whole run (`live`, `POST /rpc/live`), the `a2a-live` and `combined` cases, and the Linux evaluation of a default and workload profiles (`benchmarks/rpc/results/linux-eval-*`).

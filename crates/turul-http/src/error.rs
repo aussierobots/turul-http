@@ -19,6 +19,11 @@ pub enum BodyError {
     Source(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// The server is streaming as many responses as `Config::max_streams` allows.
+#[derive(Debug, Error)]
+#[error("no room for another streaming response")]
+pub struct StreamsFull;
+
 /// Why a client request failed.
 #[derive(Debug, Error)]
 pub enum HttpError {
@@ -26,6 +31,9 @@ pub enum HttpError {
     Connect(#[source] io::Error),
     #[error("request deadline passed")]
     Timeout,
+    /// The client holds as many connections as its limits allow, and none of them is free.
+    #[error("no room for another connection")]
+    Saturated,
     #[error("request cancelled")]
     Cancelled,
     #[error("protocol error: {0}")]

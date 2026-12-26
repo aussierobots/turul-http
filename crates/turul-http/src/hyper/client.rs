@@ -17,6 +17,7 @@ use turul_rt_core::{BoxFuture, CancellationToken, RuntimeHandle};
 use super::bridge::Io;
 use super::race::{Either, race};
 use crate::io::{authority, runtime_for};
+use crate::places::{Full, Keyed, KeyedPlace};
 use crate::pool::Pool;
 use crate::{Body, BodyError, Connector, HttpClient, HttpError, Limits, SendOptions};
 
@@ -28,6 +29,15 @@ pub struct ClientConfig {
     pub max_idle_per_authority: usize,
     /// How long an idle connection may wait to be reused.
     pub idle_timeout: Duration,
+    /// The most connections to one scheme, host and port, counting those connecting, in use and idle. A send that
+    /// would need one more fails at once with [`HttpError::Saturated`]. `None`, the default, leaves it unbounded.
+    pub max_connections_per_authority: Option<usize>,
+    /// The most connections to every authority together. At it, a send closes the connection idle longest and takes
+    /// its place, and fails with [`HttpError::Saturated`] when none is idle. `None`, the default, leaves it unbounded.
+    pub max_connections: Option<usize>,
+    /// The longest a connect may take, TLS included, apart from the request's own deadline. `None`, the default,
+    /// leaves it to the deadline.
+    pub connect_timeout: Option<Duration>,
 }
 
 impl Default for ClientConfig {
@@ -36,6 +46,9 @@ impl Default for ClientConfig {
             limits: Limits::default(),
             max_idle_per_authority: 8,
             idle_timeout: Duration::from_secs(30),
+            max_connections_per_authority: None,
+            max_connections: None,
+            connect_timeout: None,
         }
     }
 }
@@ -53,12 +66,16 @@ struct Inner<C> {
     runtime: RuntimeHandle,
     config: ClientConfig,
     pool: Pool<Key, Idle>,
+    /// Counted only when there is a limit to hold them to.
+    counts: Option<Arc<Keyed<Key>>>,
 }
 
 /// A connection that is in use. Dropping it with its sender still inside closes the connection.
 struct Live {
     sender: Option<SendRequest<Body>>,
     kill: CancellationToken,
+    /// The connection's place under the client's limits, held for as long as the client holds the connection.
+    place: Option<KeyedPlace<Key>>,
 }
 
 impl Drop for Live {
@@ -107,13 +124,24 @@ impl<C> ClientBuilder<C> {
 impl<C: Connector> ClientBuilder<C> {
     /// Makes the client. It fails when which runtime to run on is not settled.
     pub fn build(self) -> io::Result<Client<C>> {
+        if self.config.connect_timeout == Some(Duration::ZERO) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a connect timeout of no time would refuse everything; `None` is no timeout",
+            ));
+        }
         let runtime = runtime_for(self.runtime, self.connector.runtime())?;
+        let config = self.config;
+        let counts = (config.max_connections.is_some()
+            || config.max_connections_per_authority.is_some())
+        .then(|| Keyed::new(config.max_connections, config.max_connections_per_authority));
         Ok(Client {
             inner: Arc::new(Inner {
                 connector: self.connector,
                 runtime,
                 config: self.config,
                 pool: Pool::new(),
+                counts,
             }),
         })
     }
@@ -217,7 +245,12 @@ impl<C: Connector> Inner<C> {
         loop {
             let (mut live, reused) = match self.checkout(&key).await {
                 Some(live) => (live, true),
-                None => (self.connect(&origin).await?, false),
+                None => {
+                    let place = self.place(&key)?;
+                    let mut live = self.connect(&origin).await?;
+                    live.place = place;
+                    (live, false)
+                }
             };
             let sender = live
                 .sender
@@ -254,12 +287,48 @@ impl<C: Connector> Inner<C> {
         }
     }
 
+    /// A place for one more connection to `key`, where the client counts them. At the limit for all authorities, the
+    /// connection idle longest is closed and its place taken.
+    fn place(&self, key: &Key) -> Result<Option<KeyedPlace<Key>>, HttpError> {
+        let Some(counts) = &self.counts else {
+            return Ok(None);
+        };
+        match Keyed::take(counts, key) {
+            Ok(place) => Ok(Some(place)),
+            Err(Full::Key) => Err(HttpError::Saturated),
+            Err(Full::Total) => {
+                let mut oldest = self
+                    .pool
+                    .take_oldest(|idle| idle.since)
+                    .ok_or(HttpError::Saturated)?;
+                let place = oldest
+                    .live
+                    .place
+                    .take()
+                    .and_then(|place| place.hand_to(key));
+                place.map(Some).ok_or(HttpError::Saturated)
+            }
+        }
+    }
+
     async fn connect(&self, uri: &Uri) -> Result<Live, HttpError> {
-        let io = self
-            .connector
-            .connect(uri)
+        let connecting = self.connector.connect(uri);
+        let io = match self.config.connect_timeout {
+            Some(limit) => match race(
+                connecting,
+                self.runtime.sleep_until(self.runtime.now() + limit),
+            )
             .await
-            .map_err(HttpError::Connect)?;
+            {
+                Either::First(connected) => connected,
+                Either::Second(_) => Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "the connect timeout passed",
+                )),
+            },
+            None => connecting.await,
+        }
+        .map_err(HttpError::Connect)?;
         let limits = self.config.limits;
         let (sender, connection) = http1::Builder::new()
             .max_headers(limits.max_headers)
@@ -275,6 +344,7 @@ impl<C: Connector> Inner<C> {
         Ok(Live {
             sender: Some(sender),
             kill,
+            place: None,
         })
     }
 

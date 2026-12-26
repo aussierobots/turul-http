@@ -6,6 +6,10 @@ use std::sync::{Arc, OnceLock};
 
 #[cfg(feature = "hyper")]
 use turul_rt_core::TaskScope;
+
+use crate::error::StreamsFull;
+#[cfg(feature = "hyper")]
+use crate::places::{Held, Places};
 use turul_rt_core::{
     CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle, TaskBuilder,
 };
@@ -61,10 +65,13 @@ enum Owner {
 pub(crate) struct ServerScopes {
     pub(crate) scope: ScopeHandle,
     pub(crate) shutdown: CancellationToken,
+    /// The places for streaming responses, when they are limited.
+    pub(crate) streams: Option<Arc<Places>>,
 }
 
 #[cfg(feature = "hyper")]
 struct Served {
+    stream: Held,
     server: Arc<ServerScopes>,
     scope: Lazy<TaskScope>,
     held: OnceLock<Arc<TaskScope>>,
@@ -89,6 +96,22 @@ pub(crate) struct RequestEnd(Arc<Served>);
 
 #[cfg(feature = "hyper")]
 impl RequestEnd {
+    /// Whether the request has, or now gets, a place to stream its response.
+    pub(crate) fn streaming(&self) -> bool {
+        self.0
+            .server
+            .streams
+            .as_ref()
+            .is_none_or(|places| self.0.stream.take(places))
+    }
+
+    /// Gives back a place asked for by a request that answers with a whole body.
+    pub(crate) fn not_streaming(&self) {
+        if self.0.server.streams.is_some() {
+            self.0.stream.give_back();
+        }
+    }
+
     pub(crate) fn spawn<F>(&self, future: F)
     where
         F: Future<Output = ()> + MaybeSend + 'static,
@@ -100,6 +123,9 @@ impl RequestEnd {
 #[cfg(feature = "hyper")]
 impl Drop for RequestEnd {
     fn drop(&mut self) {
+        if self.0.server.streams.is_some() {
+            self.0.stream.end();
+        }
         let made = crate::lazy::end_held(
             &mut self.0,
             |served| &served.scope,
@@ -145,6 +171,7 @@ impl RequestContext {
         connection: ConnectionInfo,
     ) -> (Self, RequestEnd) {
         let served = Arc::new(Served {
+            stream: Held::new(),
             server: Arc::clone(server),
             scope: Lazy::new(),
             held: OnceLock::new(),
@@ -158,6 +185,20 @@ impl RequestContext {
             owner: Owner::Served(Arc::clone(&served)),
         };
         (context, RequestEnd(served))
+    }
+
+    /// Asks for the place a streaming response needs under the server's limit, before doing anything that a refusal
+    /// would leave done. The server holds it until the response ends; asking again takes no second place. It succeeds
+    /// where there is no limit, and on a host that keeps none. A request that is over gets no place under a limit.
+    pub fn reserve_stream(&self) -> Result<(), StreamsFull> {
+        match &self.owner {
+            Owner::Lent { .. } => Ok(()),
+            #[cfg(feature = "hyper")]
+            Owner::Served(served) => match &served.server.streams {
+                Some(places) if !served.stream.take(places) => Err(StreamsFull),
+                _ => Ok(()),
+            },
+        }
     }
 
     /// Spawns a task owned by the request.

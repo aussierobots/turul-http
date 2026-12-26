@@ -330,3 +330,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-25 | Accepted by the maintainer. |
 | 2026-12-26 | D7, approved by the maintainer and set out in ADR-005 D7: the server drops a connection whose socket takes nothing for `Config::write_timeout` (30 s, provisional; `None` disables), and at shutdown drops one still in its TLS handshake. |
 | 2026-12-26 | D4, approved by the maintainer: `RequestContext::task` spawns on the request's scope with a turul-rt `TaskClass`, cancelled as `spawn`'s tasks are. HTTP does not classify: the frameworks do. |
+| 2026-12-27 | D4, D8 and D9, on the maintainer's instruction, as ADR-005 sets out: `RequestContext::reserve_stream`; optional limits on handlers, streaming responses and client connections, and a client connect timeout; `HttpError::Saturated` and `StreamsFull`; a zero timeout is refused at build. |

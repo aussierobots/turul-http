@@ -28,6 +28,22 @@ impl<K: Eq + Hash, T> Pool<K, T> {
         self.locked().get_mut(key)?.pop()
     }
 
+    /// The value, of any key, that `age` puts first, which is then the caller's alone.
+    pub(crate) fn take_oldest<A: Ord>(&self, age: impl Fn(&T) -> A) -> Option<T> {
+        let mut idle = self.locked();
+        let (_, at, values) = idle
+            .values_mut()
+            .filter_map(|values| {
+                let (at, value) = values
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, value)| age(value))?;
+                Some((age(value), at, values))
+            })
+            .min_by(|a, b| a.0.cmp(&b.0))?;
+        Some(values.remove(at))
+    }
+
     /// Keeps `value` under `key` unless the key already has `limit`. First every value of every key that `keep` refuses
     /// is dropped, and every key left empty, so that keys not used again hold neither values nor memory.
     pub(crate) fn put(&self, key: K, value: T, limit: usize, keep: impl Fn(&T) -> bool) {

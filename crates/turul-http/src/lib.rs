@@ -17,6 +17,8 @@ mod io;
 mod lazy;
 mod limits;
 #[cfg(any(feature = "hyper", loom))]
+mod places;
+#[cfg(any(feature = "hyper", loom))]
 mod pool;
 #[cfg(all(
     target_arch = "wasm32",
@@ -45,7 +47,7 @@ pub use body::{Body, BodySender};
 pub use bytes::Bytes;
 pub use client::{HttpClient, SendOptions};
 pub use context::{RequestContext, RequestId};
-pub use error::{BodyError, HttpError};
+pub use error::{BodyError, HttpError, StreamsFull};
 pub use handler::Handler;
 pub use http::{self, HeaderMap, Method, Request, Response, StatusCode, Uri};
 pub use io::{Acceptor, ConnectionInfo, Connector, TcpConnector};
@@ -58,6 +60,6 @@ pub mod prelude {
     pub use crate::{
         Body, BodyError, BodySender, Bytes, Handler, HeaderMap, HttpClient, HttpError, Limits,
         Method, Request, RequestContext as HttpRequestContext, RequestId, Response, SendOptions,
-        StatusCode, TcpConnector, Uri,
+        StatusCode, StreamsFull, TcpConnector, Uri,
     };
 }

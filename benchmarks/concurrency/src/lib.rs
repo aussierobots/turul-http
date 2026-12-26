@@ -335,6 +335,7 @@ impl Failure {
         let class = match error {
             HttpError::Connect(source) => format!("connect/{:?}", source.kind()),
             HttpError::Timeout => "timeout".to_owned(),
+            HttpError::Saturated => "saturated".to_owned(),
             HttpError::Cancelled => "cancelled".to_owned(),
             HttpError::Protocol(_) => "protocol".to_owned(),
             HttpError::Body(_) => "body".to_owned(),

@@ -84,6 +84,20 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D6, D7 | One `wstd`; `anyhow` only under it | `ci-gates.sh` (one wstd), `cargo deny` | **Verified** |
 | Confirmation | Client and conformance checks reused on a host, or listed as impossible there | none | **Not done** |
 
+## ADR-005, admission limits (Proposed)
+
+Each on native and Tokio through the public API, `tests/limits.rs` unless named.
+
+| Clause | Contract | Test | State |
+| --- | --- | --- | --- |
+| D1 | `max_connections` | `connection_cap_*` | **Verified** |
+| D2 | `max_handlers`: `503` without the handler; place back at the head, a panic, a disconnect, the deadline | `handlers_are_limited_and_their_places_come_back`, `a_handlers_place_comes_back_after_a_panic_and_a_disconnect` | **Verified** |
+| D3 | `reserve_stream`; unreserved `503`; whole bodies take none; place back when the client leaves, a body fails, a handler panics, the request is over | `streaming_responses_are_limited_and_their_places_come_back`, `a_streams_place_comes_back_however_the_stream_ends`, loom `places::model` | **Partial**: release at shutdown not asserted |
+| D4, D7 | Handshake under `header_read_timeout`; stalled writes | `tls.rs`, `stalls.rs` | **Partial**: that the timeout closes a stalled handshake is not asserted |
+| D5 | Per authority and in all; fails at once; an idle connection makes way; an expired one frees its place | `a_client_holds_no_more_connections_than_its_limit_for_an_authority`, `a_client_closes_an_idle_connection_to_make_way`, `an_expired_connection_leaves_its_place_free`, loom `places::model` | **Verified** |
+| D6 | `connect_timeout`; a cancelled or expired connect frees its place | `a_connect_that_never_completes_gives_its_place_back` | **Verified** |
+| Validation | A zero timeout is refused | `a_timeout_of_no_time_is_refused` | **Verified** |
+
 ## Unverified or deferred
 
 Unverified: public-API independence by tool; the undetected-disconnect cases; a framework taking its sockets from an application (ADR-002).
