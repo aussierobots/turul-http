@@ -707,3 +707,18 @@ Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=
 - Pinned, neither form of the bound differs measurably from unbounded on those two, though intervals reaching 1.25 do not show them equal.
 - Against unbounded, `=32` with the wake fails one ratio in each placement here: `mcp-long` release p50 (1.42×) under the mask and `combined` stream p50 (1.15×) pinned. Both were inconclusive in the validation.
 - **Held-stream events end to end**, from due to read, the two added event by event, for the three hand-off settings. p50 is far lower than on `event_interval` 7 in both placements (0.11 to 0.13 ms against 0.77 to 0.79 ms on `combined`, 0.06 against 0.85 ms on `a2a-live`). p99 on `combined` is lower under the mask (medians 2.6 to 2.9 ms against 11 ms, ratios 0.24 to 0.26×) but not shown to be pinned, where `event_interval` 7 ranged from 1.6 to 12 ms between rounds and every interval takes in 1. The delivery figure alone leaves out Tokio's later send.
+
+## Linux, twenty rounds of slots with and without a bound (`linux-settle-*.tsv`, turul-rt `8ecbd84`)
+
+2026-12-26, turul-http `b92a4e4`; command and scorer in `linux-settle.env`. `worker-local-slots` with `TURN=tasks:7`, unbounded and `BUSY_EVENTS=32`, beside Tokio with `event_interval` 7: fresh rows, not pooled with the validation's. 73 judged ratios a comparison (computing calls left out, as above; `busy` p99 on `combined` is over for both under the mask, 1.14× and 1.16×), pass / fail / inconclusive:
+
+| | cpu-mask | pinned |
+| --- | --- | --- |
+| `=32` over unbounded | 60 / 0 / 13 | 48 / 0 / 25 |
+| `=32` over `event_interval` 7 | 52 / 8 / 13 | 64 / 4 / 5 |
+| unbounded over `event_interval` 7 | 51 / 11 / 11 | 64 / 4 / 5 |
+
+- **Neither is within every limit.** Pinned, `=32` fails on `a2a-live` 100k control p99 (1.24×), stream p99 (1.18×) and release p99 (1.18×) and on `combined` held-stream delivery p99 (1.26×). Under the mask it fails eight: send, poll and stream p99 on `a2a-live` 50k (1.36× to 1.58×), send, poll, control and stream p99 at 100k (1.15× to 1.49×) and `combined` delivery p99 (2.15×).
+- Under the mask the bound takes `a2a-live` send, poll and stream p99 down to 0.53× to 0.67× of unbounded, and control p99 to 0.76× to 0.84×. Pinned it does little: at 100,000/s poll p99 0.92× and send p99 0.95×, control p99 worse (1.06×), and no difference shown at 50,000/s. The two also fail different ratios there: unbounded poll p99 (1.14×), `=32` release p99.
+- **Held-stream events end to end**, from due to read, are ahead of `event_interval` 7 with or without the bound. p99 on `combined`: `=32` 0.30× [0.22, 0.42] under the mask and 0.25× [0.20, 0.33] pinned (medians 2.4 to 2.5 ms against 11 ms), unbounded 0.32× and 0.25×; on `a2a-live` 100k `=32` 0.61× and 0.68×. p50 is 0.14× to 0.15× on `combined`, 0.07× on `a2a-live`. Tokio still ranged from 1.5 to 15 ms on `combined` p99 over both placements and was ahead in 3 of 20 rounds under the mask and 1 of 20 pinned. The hand-off settings, which six pinned rounds left open on this metric, were not run again.
+- These rows leave out events still on their way at the end of a run, which can understate a server that is behind; the delivered rate was 1,997 to 2,002 a second against 2,000.
