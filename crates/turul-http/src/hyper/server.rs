@@ -22,7 +22,7 @@ use super::race::{Either, race};
 use super::timer::ConnectionTimer;
 use crate::context::{RequestEnd, ServerScopes};
 use crate::drain::{Connection, Connections};
-use crate::io::runtime_for;
+use crate::io::{Known, runtime_for};
 use crate::{Acceptor, ConnectionInfo};
 use crate::{Body, BodyError, Handler, Limits, RequestContext, RequestId};
 
@@ -35,6 +35,15 @@ pub struct Config {
     pub request_timeout: Option<Duration>,
     /// Time allowed for a client to send a request head after connecting or after its previous response.
     pub header_read_timeout: Option<Duration>,
+    /// Time a connection's socket may take nothing while the server has bytes waiting for it, after which the
+    /// connection is dropped and its requests cancelled. `None` leaves it unbounded. It bounds a peer that has stopped
+    /// reading, not a response with nothing to send, and not a TLS handshake under `tls::TlsListener`, which
+    /// `header_read_timeout` bounds. The server sees what the socket takes, not what the peer reads, so a reader so
+    /// slow that the socket takes nothing for this long is dropped too. Under another [`Acceptor`] that does its own
+    /// TLS only a completed write or flush can be seen, and its slow readers need a longer time.
+    ///
+    /// The default, 30 seconds, is provisional.
+    pub write_timeout: Option<Duration>,
     pub keep_alive: bool,
     /// The most connections served at once. A connection that arrives while the server is at the limit is accepted
     /// and closed at once, so it holds no descriptor for long and its client sees the close, not a status; one that
@@ -53,6 +62,7 @@ impl Default for Config {
             limits: Limits::default(),
             request_timeout: Some(Duration::from_secs(30)),
             header_read_timeout: Some(Duration::from_secs(30)),
+            write_timeout: Some(Duration::from_secs(30)),
             keep_alive: true,
             max_connections: Some(1024),
         }
@@ -270,6 +280,20 @@ async fn serve<I, H>(
     let abort = CancellationToken::new();
     let limits = shared.config.limits;
     let timer = ConnectionTimer::new(shared.runtime.clone());
+    // `TlsListener` reports what its socket does; for any other connection the stream given here is watched.
+    let beneath = info.known().cloned();
+    let watched =
+        (beneath.is_none() && shared.config.write_timeout.is_some()).then(Arc::<Known>::default);
+    let mut stall = shared
+        .config
+        .write_timeout
+        .zip(beneath.clone().or_else(|| watched.clone()))
+        .map(|(limit, known)| Stall {
+            limit,
+            known,
+            timer: timer.clone(),
+            waiting: None,
+        });
     let service = Service {
         handler,
         shared: Arc::clone(&shared),
@@ -284,7 +308,7 @@ async fn serve<I, H>(
         .max_headers(limits.max_headers)
         .max_header_size(limits.max_header_bytes)
         .keep_alive(shared.config.keep_alive)
-        .serve_connection(Io::new(io), service);
+        .serve_connection(Io::watching(io, watched), service);
     let mut connection = pin!(connection);
     let mut shutdown = pin!(shared.scopes.shutdown.cancelled());
     let mut aborted = pin!(abort.cancelled());
@@ -293,14 +317,54 @@ async fn serve<I, H>(
     let _ = poll_fn(|cx| {
         if !shutting_down && shutdown.as_mut().poll(cx).is_ready() {
             shutting_down = true;
+            // A peer still in its TLS handshake has asked for nothing, and closing gracefully would wait on it.
+            let handshaking = beneath
+                .as_ref()
+                .is_some_and(|known| known.handshaking.load(Ordering::Relaxed));
+            if handshaking {
+                return Poll::Ready(Ok(()));
+            }
             connection.as_mut().graceful_shutdown();
         }
         if aborted.as_mut().poll(cx).is_ready() {
             return Poll::Ready(Ok(()));
         }
-        connection.as_mut().poll(cx)
+        let polled = connection.as_mut().poll(cx);
+        // Dropped, not shut down: shutting down would first write what the socket will not take.
+        if polled.is_pending()
+            && let Some(stall) = &mut stall
+            && stall.poll(cx).is_ready()
+        {
+            return Poll::Ready(Ok(()));
+        }
+        polled
     })
     .await;
+}
+
+/// Ready once a connection's socket has taken nothing for `limit` while bytes waited for it. The connection's own task
+/// polls it, after the connection.
+struct Stall {
+    limit: Duration,
+    known: Arc<Known>,
+    timer: ConnectionTimer,
+    /// The wait under way, and what the socket had taken when it began.
+    waiting: Option<(usize, super::timer::Sleep)>,
+}
+
+impl Stall {
+    fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        if !self.known.writes.blocked() || self.known.handshaking.load(Ordering::Relaxed) {
+            self.waiting = None;
+            return Poll::Pending;
+        }
+        let taken = self.known.writes.taken();
+        let (_, sleep) = match &mut self.waiting {
+            Some(waiting) if waiting.0 == taken => waiting,
+            waiting => waiting.insert((taken, self.timer.after(self.limit))),
+        };
+        Pin::new(sleep).poll(cx)
+    }
 }
 
 struct Service<H> {

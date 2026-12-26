@@ -13,6 +13,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::task::{Context, Poll, ready};
 
 use bytes::Bytes;
@@ -27,7 +28,7 @@ use futures_rustls::pki_types::ServerName;
 use futures_rustls::rustls::{ClientConfig, ServerConfig};
 use futures_rustls::{Accept, client, server};
 
-use crate::io::authority;
+use crate::io::{Known, authority};
 use crate::{Acceptor, ConnectionInfo, Connector};
 
 /// The configuration may offer HTTP/1.1 by ALPN, or nothing: a peer that chose another protocol would be answered in
@@ -69,6 +70,9 @@ impl<L: Listener> Acceptor for TlsListener<L> {
         Box::pin(async {
             let (io, peer) = self.inner.accept().await?;
             let info = ConnectionInfo::new();
+            let known = Arc::clone(info.known().expect("made to report"));
+            known.handshaking.store(true, Ordering::Relaxed);
+            let io = Watched { io, known };
             let stream = ServerStream {
                 state: State::Handshaking(Box::new(self.acceptor.accept(io))),
                 info: info.clone(),
@@ -94,15 +98,22 @@ pub struct ServerStream<Io> {
 }
 
 enum State<Io> {
-    Handshaking(Box<Accept<Io>>),
-    Open(Box<server::TlsStream<Io>>),
+    Handshaking(Box<Accept<Watched<Io>>>),
+    Open(Box<server::TlsStream<Watched<Io>>>),
     Failed,
 }
 
 impl<Io: AsyncRead + AsyncWrite + Unpin> ServerStream<Io> {
-    fn poll_open(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<&mut server::TlsStream<Io>>> {
+    fn poll_open(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Poll<io::Result<&mut server::TlsStream<Watched<Io>>>> {
         if let State::Handshaking(handshake) = &mut self.state {
-            match ready!(Pin::new(handshake).poll(cx)) {
+            let done = ready!(Pin::new(handshake).poll(cx));
+            if let Some(known) = self.info.known() {
+                known.handshaking.store(false, Ordering::Relaxed);
+            }
+            match done {
                 Ok(stream) => {
                     // The handshake has verified them.
                     if let Some(certificates) = stream.get_ref().1.peer_certificates() {
@@ -163,6 +174,57 @@ impl<Io: AsyncRead + AsyncWrite + Unpin> AsyncWrite for ServerStream<Io> {
             State::Open(stream) => Pin::new(stream).poll_close(cx),
             _ => Poll::Ready(Ok(())),
         }
+    }
+}
+
+/// The socket beneath TLS, which reports what becomes of writes. Above TLS they cannot be told: it takes what it is
+/// given into a buffer of its own.
+struct Watched<Io> {
+    io: Io,
+    known: Arc<Known>,
+}
+
+impl<Io: AsyncRead + Unpin> AsyncRead for Watched<Io> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut [u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.io).poll_read(cx, buf)
+    }
+}
+
+impl<Io: AsyncWrite + Unpin> AsyncWrite for Watched<Io> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let outcome = Pin::new(&mut self.io).poll_write(cx, buf);
+        self.known.writes.saw(&outcome);
+        outcome
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let outcome = Pin::new(&mut self.io).poll_write_vectored(cx, bufs);
+        self.known.writes.saw(&outcome);
+        outcome
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let outcome = Pin::new(&mut self.io).poll_flush(cx);
+        self.known.writes.saw(&outcome);
+        outcome
+    }
+
+    fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let outcome = Pin::new(&mut self.io).poll_close(cx);
+        self.known.writes.saw(&outcome);
+        outcome
     }
 }
 

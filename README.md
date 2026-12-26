@@ -112,7 +112,7 @@ There is no browser example yet, and the `fetch` client has not been run in a wo
 
 ## Status
 
-The native server and client are HTTP/1.1 only, with or without TLS; [HTTP/2](docs/adr/ADR-004-http2.md) is planned and not built. `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
+The native server and client are HTTP/1.1 only, with or without TLS; [HTTP/2](docs/adr/ADR-004-http2.md) is planned and not built. A server drops a client that has stopped reading after 30 s (`Config::write_timeout`, a provisional default). `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Learn more
 

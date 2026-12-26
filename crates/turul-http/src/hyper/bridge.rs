@@ -3,23 +3,39 @@
 
 use std::io;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use futures_io::{AsyncRead, AsyncWrite};
 use hyper::rt::{Read, ReadBufCursor, Write};
+
+use crate::io::Known;
 
 const MAX_READ: usize = 64 * 1024;
 
 pub(crate) struct Io<T> {
     inner: T,
     scratch: Vec<u8>,
+    /// Where what becomes of writes is noted, when it is noted here.
+    watched: Option<Arc<Known>>,
 }
 
 impl<T> Io<T> {
     pub(crate) fn new(inner: T) -> Self {
+        Self::watching(inner, None)
+    }
+
+    pub(crate) fn watching(inner: T, watched: Option<Arc<Known>>) -> Self {
         Self {
             inner,
             scratch: Vec::new(),
+            watched,
+        }
+    }
+
+    fn saw<R>(&self, outcome: &Poll<io::Result<R>>) {
+        if let Some(watched) = &self.watched {
+            watched.writes.saw(outcome);
         }
     }
 }
@@ -49,14 +65,20 @@ impl<T: AsyncWrite + Unpin> Write for Io<T> {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.inner).poll_write(cx, buf)
+        let outcome = Pin::new(&mut self.inner).poll_write(cx, buf);
+        self.saw(&outcome);
+        outcome
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.inner).poll_flush(cx)
+        let outcome = Pin::new(&mut self.inner).poll_flush(cx);
+        self.saw(&outcome);
+        outcome
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.inner).poll_close(cx)
+        let outcome = Pin::new(&mut self.inner).poll_close(cx);
+        self.saw(&outcome);
+        outcome
     }
 }

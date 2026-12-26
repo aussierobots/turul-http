@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed (2026-12-26). Design only: nothing here is built |
+| Status | Proposed (2026-12-26). D7 is built, with the maintainer's approval, and so is the fix for a silent TLS peer; D2, D3, D5 and D6 are design only |
 | Date | 2026-12-26 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-005-admission-limits.md` |
@@ -31,8 +31,8 @@ Read at `de80308`.
 
 | Finding | How it was found |
 | --- | --- |
-| The server has no write timeout. Only a body whose producer fails it drops its connection, so a peer that stops reading any other response holds its connection until it gives up or shutdown ends: 1,024 such peers fill the server (D7) | Reproduced on native, 2026-12-26: with `max_connections` 1, a peer that asked for 64 MiB and read nothing still held the place 3 s later, past both timeouts, set to 300 ms |
-| A peer that connects to a TLS server and sends nothing makes `shutdown` take its whole grace: closing flushes first, and the flush waits on the handshake (`ServerStream::poll_flush`), while the header timer is no longer polled. It is a defect against ADR-001 D7, not a limit | Reproduced on native, 2026-12-26: `shutdown` with 3 s of grace took 3.001 s |
+| The server had no write timeout: a peer that stopped reading held its connection until it gave up or shutdown ended, so 1,024 such peers filled the server | Reproduced on native, then fixed by D7 (`tests/stalls.rs`) |
+| A peer that connected to a TLS server and sent nothing made `shutdown` take its whole grace, since closing flushes first and the flush waits on the handshake. It was a defect against ADR-001 D7 | Reproduced on native (3.001 s of 3 s), then fixed: at shutdown a connection still in its handshake is dropped (`tests/stalls.rs`) |
 | `Config.limits.max_frame_bytes` and `max_sse_event_bytes`, and the same two in `ClientConfig`, do nothing in the hyper server and client. A channel body takes its frame limit from `Body::channel`, and an event stream its event limit from its own configuration. ADR-001 D8 does not say so | By search |
 
 ### Internal tasks
@@ -55,12 +55,12 @@ turul-rt states that the task limit it will propose counts only work that reserv
 
 1. A limit refuses before work is done, or says what was done.
 2. Cancelling and asking for status must still be possible when a limit is full.
-3. No default changes. A new limit is off until it is set.
+3. No default changes but D7's: a new admission limit is off until it is set.
 4. Nothing is added that a limit already held elsewhere gives.
 
 ## Decision outcome
 
-Proposed. Every new limit is an `Option`, `None` by default, and `Some(0)` admits none.
+Proposed. Every new admission limit is an `Option`, `None` by default, and `Some(0)` admits none.
 
 | | Setting | Default | At the limit |
 | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ Proposed. Every new limit is an `Option`, `None` by default, and `Some(0)` admit
 | D4 TLS handshakes | none of their own; `header_read_timeout` | 30 s | The connection is closed |
 | D5 Outbound connections | `ClientConfig::max_connections_per_authority` and `max_connections`, new | `None` | The send fails at once; at the total, after closing an idle connection if there is one |
 | D6 Connecting | `ClientConfig::connect_timeout`, new | `None` | The send fails |
-| D7 Stalled writes | `Config::write_timeout`, new | the maintainer's to choose; `None` until then | The connection is closed |
+| D7 Stalled writes | `Config::write_timeout` | 30 s, provisional; `None` disables | The connection is closed |
 
 ### D1. Server connections
 
@@ -123,6 +123,10 @@ Progress is measured **beneath TLS**. TLS buffers what it is given, so above it 
 
 It covers the server's writes only: a client's request is bounded by its `deadline` up to the response head.
 
+Built as described, with no task of its own: the connection's task looks after each poll of the connection, on the timer the connection already has.
+
+**Shutdown.** A connection whose `TlsListener` handshake is not done when shutdown begins is dropped: it has asked for nothing. Another `Acceptor` that handshakes in its own stream is not seen to be handshaking, and can still hold shutdown until the grace ends.
+
 ### D8. Frame and event limits
 
 `Limits` is enforced by whatever makes the body. `max_frame_bytes` applies where it is passed to `Body::channel`, and to what the `fetch` and `wasi:http` adapters read; `max_sse_event_bytes` applies through an event stream's `StreamConfig.limits`. **The hyper server and client apply neither**: setting them in `Config.limits` or `ClientConfig.limits` changes nothing there, and their documentation is to say so.
@@ -163,18 +167,14 @@ That a new connection is closed at `max_connections` is true today. With `max_st
 
 ## Consequences
 
-- With nothing set, behaviour is as it is now.
+- With nothing set, the one change of behaviour is D7: a connection whose socket takes nothing for 30 s is now dropped.
 - `Config` and `ClientConfig` gain fields and `HttpError` a variant. A caller that names every field or matches every variant must change.
 - The handler count, the stream count and the client's counts are new concurrent protocols: each needs a loom model on the code itself, a reservation racing the request's end among them. If `turul-rt-core` gains a semaphore with owned permits, which turul-rt is proposing, they use it instead.
 - The `fetch` and `wasi:http` hosts own their connections. These limits are the hyper server's and client's.
 
-## Open for the maintainer
+## Decided by the maintainer
 
-1. Should a handler limit take an exemption the application supplies on the request head (`ServerBuilder`), so that control paths a head can name, such as a REST cancel, get through? It cannot help a JSON-RPC binding.
-2. Should a send at the client's limit fail, as here, or wait until its deadline?
-3. Should `max_streams` have a default? None is proposed, since no default changes; out of the box, 1,024 streams still fill a server.
-4. What is `write_timeout`'s default? `None` changes nothing and leaves a server open to peers that stop reading; a finite one closes them and changes behaviour.
-5. An unreserved stream over the limit: refuse with `503`, as here, or let it through and count only what asked?
+On 2026-12-26: handler and stream limits stay optional, with no default; a send at the client's limit fails at once; a stream over the limit that reserved no place is answered `503` before its head is sent; an exemption for control requests is the frameworks' affair, not this crate's; and `write_timeout` is 30 s, provisionally.
 
 ## Confirmation
 
@@ -194,3 +194,4 @@ When built, each through the public API on both backends:
 | --- | --- |
 | 2026-12-26 | Proposed. |
 | 2026-12-26 | Following a review: an optional handler limit (D2) in place of none, a client total across authorities (D5), a write-stall timeout (D7) and what `max_frame_bytes` and `max_sse_event_bytes` bound (D8); the stalled write and the silent TLS peer reproduced. |
+| 2026-12-26 | D7 built with a provisional 30 s default, and a connection still in its TLS handshake is dropped at shutdown, both approved by the maintainer, who also decided what was open. |

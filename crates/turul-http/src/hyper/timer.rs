@@ -45,6 +45,11 @@ impl ConnectionTimer {
         }
     }
 
+    /// Completes `duration` from now.
+    pub(crate) fn after(&self, duration: Duration) -> Sleep {
+        self.until(self.0.runtime.now() + duration)
+    }
+
     fn poll_until(&self, deadline: Instant, cx: &mut Context<'_>) -> Poll<()> {
         let mut armed = self.0.armed.lock().unwrap_or_else(PoisonError::into_inner);
         loop {

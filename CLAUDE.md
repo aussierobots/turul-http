@@ -11,7 +11,7 @@ This file provides guidance to Claude Code when working in this repository.
 
 turul-http holds the HTTP and SSE transport for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework): `crates/turul-http` and `crates/turul-sse`. It runs on the runtime crates of turul-rt, a sibling checkout at `../turul-rt`: the libraries on the contract, `turul-rt-core`, and the examples, harnesses and tests on the application facade, `turul-rt`. Protocol flows, headers and task lifecycles belong to the frameworks. Licensed under MIT OR Apache-2.0.
 
-The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), with [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md) for the public surface and backend selection, [ADR-003](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) for the browser and WASI adapters, [ADR-004](docs/adr/ADR-004-http2.md) for HTTP/2 and [ADR-005](docs/adr/ADR-005-admission-limits.md) for admission limits, the last two not built. Read them before changing structure.
+The governing design is [ADR-001](docs/adr/ADR-001-http-streaming-contract.md), with [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md) for the public surface and backend selection, [ADR-003](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) for the browser and WASI adapters, [ADR-004](docs/adr/ADR-004-http2.md) for HTTP/2 and [ADR-005](docs/adr/ADR-005-admission-limits.md) for admission limits, of which only the write timeout is built; HTTP/2 is not. Read them before changing structure.
 
 ## Status
 

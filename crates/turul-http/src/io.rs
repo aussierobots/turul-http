@@ -1,6 +1,8 @@
 use std::io;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
+use std::task::Poll;
 
 use bytes::Bytes;
 use futures_io::{AsyncRead, AsyncWrite};
@@ -39,7 +41,49 @@ pub trait Connector: MaybeSend + MaybeSync + 'static {
 /// turul_http::ConnectionInfo::default().set_peer_certificates(Vec::new());
 /// ```
 #[derive(Clone, Default, Debug)]
-pub struct ConnectionInfo(Option<Arc<OnceLock<Vec<Bytes>>>>);
+pub struct ConnectionInfo(Option<Arc<Known>>);
+
+/// What a connection's stream tells the server that serves it, and the handlers of its requests.
+#[cfg_attr(not(feature = "hyper"), allow(dead_code))]
+#[derive(Default, Debug)]
+pub(crate) struct Known {
+    certificates: OnceLock<Vec<Bytes>>,
+    /// Set while a TLS handshake is under way.
+    pub(crate) handshaking: AtomicBool,
+    pub(crate) writes: Writes,
+}
+
+/// What a socket has done with what was written to it. Whoever writes it and whoever reads this are one task.
+#[derive(Default, Debug)]
+pub(crate) struct Writes {
+    blocked: AtomicBool,
+    taken: AtomicUsize,
+}
+
+#[cfg_attr(not(feature = "hyper"), allow(dead_code))]
+impl Writes {
+    /// Notes how a write, a flush or a close came out.
+    pub(crate) fn saw<T>(&self, outcome: &Poll<io::Result<T>>) {
+        match outcome {
+            Poll::Pending => self.blocked.store(true, Ordering::Relaxed),
+            Poll::Ready(Ok(_)) => {
+                self.blocked.store(false, Ordering::Relaxed);
+                self.taken.fetch_add(1, Ordering::Relaxed);
+            }
+            Poll::Ready(Err(_)) => {}
+        }
+    }
+
+    /// Whether the socket refused the last thing it was given.
+    pub(crate) fn blocked(&self) -> bool {
+        self.blocked.load(Ordering::Relaxed)
+    }
+
+    /// Changes whenever the socket takes something.
+    pub(crate) fn taken(&self) -> usize {
+        self.taken.load(Ordering::Relaxed)
+    }
+}
 
 impl ConnectionInfo {
     /// For a connection that may have something to tell. [`ConnectionInfo::default`] is for one that never will, and
@@ -53,8 +97,8 @@ impl ConnectionInfo {
     /// has verified them.
     #[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
     pub(crate) fn set_peer_certificates(&self, certificates: Vec<Bytes>) {
-        if let Some(held) = &self.0 {
-            let _ = held.set(certificates);
+        if let Some(known) = &self.0 {
+            let _ = known.certificates.set(certificates);
         }
     }
 
@@ -62,8 +106,14 @@ impl ConnectionInfo {
     pub fn peer_certificates(&self) -> &[Bytes] {
         self.0
             .as_ref()
-            .and_then(|held| held.get())
+            .and_then(|known| known.certificates.get())
             .map_or(&[], Vec::as_slice)
+    }
+
+    /// What the stream reports, where the acceptor made the connection one that can.
+    #[cfg_attr(not(feature = "hyper"), allow(dead_code))]
+    pub(crate) fn known(&self) -> Option<&Arc<Known>> {
+        self.0.as_ref()
     }
 }
 

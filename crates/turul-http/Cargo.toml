@@ -102,6 +102,10 @@ name = "tls"
 required-features = ["hyper", "tls"]
 
 [[test]]
+name = "stalls"
+required-features = ["hyper", "tls"]
+
+[[test]]
 name = "two_runtimes"
 required-features = ["hyper"]
 

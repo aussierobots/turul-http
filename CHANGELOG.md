@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Config::write_timeout`: a server drops a connection whose socket takes nothing for this long while bytes wait for it. The default is 30 s, provisionally, and `None` disables it. Code that names every field of `Config` must add it.
 - RPC benchmark: streams held open for a whole run (`live`, `POST /rpc/live`), the `a2a-live` and `combined` cases, and the Linux evaluation of a default and workload profiles (`benchmarks/rpc/results/linux-eval-*`).
 - Linux benchmark results with pinned cores (`benchmarks/rpc/results/linux-*`). `ceiling.py` takes `WORKER_CPUS`, one worker a core, and `CONTROL_RATE`, names an unexpected status in `errors` and allows 30,000 connections in `TIME_WAIT` on Linux.
 - TLS for the native server and client: `turul_http::tls`, behind the `tls` feature, over `futures-rustls`. The application supplies the `rustls` configuration and crypto provider.
@@ -17,6 +18,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A client that stopped reading held its connection for good.
+- A TLS peer that had not finished its handshake made `shutdown` take its whole grace.
 - `Body::limited` lets nothing follow its `TooLarge` error; trailers used to.
 - A client send that was already cancelled or past its deadline could still reach the server over a pooled connection. It now sends nothing.
 
