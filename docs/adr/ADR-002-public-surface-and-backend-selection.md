@@ -94,7 +94,7 @@ ADR-001 rejected I/O traits in the contract (its I/O option A): turul-rt kept I/
 
 ### D2. Preludes
 
-`turul_http::prelude` exports `Body`, `BodyError`, `BodySender`, `Bytes`, `Handler`, `HeaderMap`, `HttpClient`, `HttpError`, `Limits`, `Method`, `Request`, `HttpRequestContext` (the crate's `RequestContext`, renamed here), `RequestId`, `Response`, `SendOptions`, `StatusCode`, `TcpConnector` and `Uri`, the same under every feature set. The `hyper` items are behind a feature, and `Listener` and `Connector` are for adapter authors, so they are imported by path. None collides with a name in `turul_rt::prelude`.
+`turul_http::prelude` exports `Body`, `BodyError`, `BodySender`, `Bytes`, `Handler`, `HeaderMap`, `HttpClient`, `HttpError`, `Limits`, `Method`, `Request`, `HttpRequestContext` (the crate's `RequestContext`, renamed here), `RequestId`, `Response`, `SendOptions`, `StatusCode`, `StreamsFull`, `TcpConnector` and `Uri`, the same under every feature set. The `hyper` items are behind a feature, and `Listener` and `Connector` are for adapter authors, so they are imported by path. None collides with a name in `turul_rt::prelude`.
 
 ### D3. Sockets
 
@@ -196,3 +196,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-24 | Noted, no decision changed: `turul_rt::prelude` also exports `TcpListener` and `TcpStream` (turul-rt `7a86038`), so D5's example and the examples no longer import them. The server and client are still imported from `turul_http::hyper`, which exists only with that feature. |
 | 2026-12-24 | Approved by the maintainer: `ServerBuilder::listener` takes an `Acceptor` (ADR-001 D6). Every `Listener` is one, so calls that pass a listener to the builder are unchanged. `TlsListener` is an `Acceptor` and not a `Listener`, so it does not satisfy a `Listener` bound in code of another's. The blanket `impl<L: Listener> Acceptor for L` differs from `Connector`'s named adapter: a listener with more to tell implements `Acceptor` in place of `Listener` and loses nothing. `Acceptor` shares method names with `Listener` and is not in the prelude. |
 | 2026-12-25 | Inventory, no decision changed: D1's table lists `Acceptor`, `ConnectionInfo` and the optional `tls`, `wasi` and `fetch` modules. |
+| 2026-12-27 | D1: the prelude also exports `StreamsFull`, what `RequestContext::reserve_stream` returns (ADR-001 D4). The limit settings stay with `hyper::Config` and `hyper::ClientConfig`, imported by path, and `TaskClass` is turul-rt's to export. |

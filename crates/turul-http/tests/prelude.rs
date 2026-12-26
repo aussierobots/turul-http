@@ -23,7 +23,7 @@ struct Names {
         Uri,
         HeaderMap,
     ),
-    context: (HttpRequestContext, RequestId, Limits),
+    context: (HttpRequestContext, RequestId, Limits, StreamsFull),
     runtime: (Runtime, RuntimeHandle, CancellationToken, Net),
     sockets: (TcpListener, TcpStream),
 }
