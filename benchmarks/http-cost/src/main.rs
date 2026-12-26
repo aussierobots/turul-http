@@ -256,6 +256,7 @@ fn main() {
                 if turul == "turul-notimeouts" {
                     config.request_timeout = None;
                     config.header_read_timeout = None;
+                    config.write_timeout = None;
                 }
                 let ask = match turul {
                     "turul" | "turul-notimeouts" => 0,

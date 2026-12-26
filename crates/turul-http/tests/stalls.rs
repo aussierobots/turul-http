@@ -206,7 +206,8 @@ fn a_peer_that_stops_reading_gives_up_its_place() {
     })
 }
 
-/// A reader that pauses, but never for as long as the limit, gets all of a response that takes longer than the limit.
+/// A reader fast enough that the socket takes more within the limit, though it pauses, gets all of a response that takes
+/// longer than the limit.
 #[test]
 fn a_slow_reader_is_not_cut_off() {
     run(|handle| async move {
@@ -276,7 +277,7 @@ fn a_cut_off_request_is_cancelled() {
                     let (sender, body) = Body::channel(1, 64 * 1024);
                     timer.spawn(async move {
                         while sender.send(Bytes::from(vec![0; 64 * 1024])).await.is_ok() {}
-                        let _request = cx;
+                        cx.cancelled().await;
                         seen.store(true, Ordering::SeqCst);
                     });
                     Response::new(body)

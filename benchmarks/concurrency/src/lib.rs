@@ -885,6 +885,7 @@ pub async fn start(
     if !deadlines {
         config.request_timeout = None;
         config.header_read_timeout = None;
+        config.write_timeout = None;
     }
     let server = turul_http::hyper::Server::builder()
         .listener(listener)

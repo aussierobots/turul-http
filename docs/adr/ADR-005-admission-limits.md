@@ -117,7 +117,7 @@ The place belongs to the connection as the client holds it, and is released when
 
 With `write_timeout` set, a connection that has bytes waiting and whose raw socket accepts none of them for that long is dropped, not shut down gracefully, since that would flush first. Its places are released. A stream with nothing to send is not stalled. It bounds a peer that has stopped reading, which neither `max_connections` nor `max_streams` can.
 
-The server sees what the socket accepts, not what the peer reads, so a reader slow enough that the socket accepts nothing for that long is closed too.
+The server sees what the socket accepts, not what the peer reads, so a reader slow enough that the socket accepts nothing for that long is closed too. This sets a lowest rate a peer must keep up on a large response, well above nothing: a kernel reports a full socket writable only after a good part of its buffer has drained. On macOS with a 1 s limit a steady reader of about 200 KB/s was dropped. At 30 s that is of the order of tens of kilobytes a second, not measured, which the provisional default has to be weighed against.
 
 Progress is measured **beneath TLS**. TLS buffers what it is given, so above it a slow reader looks stalled, and a flush waiting on a handshake looks like a stalled write; the handshake stays with `header_read_timeout` (D4). `TlsListener` therefore reports its socket's progress to the server. For another `Acceptor` that does its own TLS, only a completed write or flush counts, so its slow readers need a longer limit.
 
@@ -186,7 +186,7 @@ When built, each through the public API on both backends:
 - D5: connecting and in-use connections counted; the send over the limit fails at once; at a limit of one, a send after an expired, closed or cancelled connection succeeds.
 - D5 also: at the total, an idle connection to another authority gives up its place.
 - D6: a connect that never completes ends and releases its place.
-- D7: over plain TCP and TLS, a peer that stops reading is dropped after `write_timeout` and its places released; a reader that frees socket space within it, a silent stream and a peer still in its handshake are not.
+- D7: over plain TCP and TLS, a peer that stops reading is dropped after `write_timeout` and its places released; a reader fast enough that the socket becomes writable within it, a silent stream and a peer still in its handshake are not.
 
 ## Revision log
 

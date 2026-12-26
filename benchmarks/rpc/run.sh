@@ -23,7 +23,7 @@
 # that two versions of the code are compared in one interleaved study; the load stays this tree's. A study cannot say
 # from which sources they came: record that beside the rows.
 #
-# A server name ending in `+notimeouts` serves with no request and no header read timeout.
+# A server name ending in `+notimeouts` serves with no request, header read or write timeout.
 #
 # A server name ending in `+reactor-home` serves with that native driver, chosen at run time.
 #

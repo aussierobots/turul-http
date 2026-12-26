@@ -284,16 +284,11 @@ async fn serve<I, H>(
     let beneath = info.known().cloned();
     let watched =
         (beneath.is_none() && shared.config.write_timeout.is_some()).then(Arc::<Known>::default);
-    let mut stall = shared
-        .config
-        .write_timeout
-        .zip(beneath.clone().or_else(|| watched.clone()))
-        .map(|(limit, known)| Stall {
-            limit,
-            known,
-            timer: timer.clone(),
-            waiting: None,
-        });
+    let mut stall = Stall::new(
+        shared.config.write_timeout,
+        beneath.clone().or_else(|| watched.clone()),
+        &timer,
+    );
     let service = Service {
         handler,
         shared: Arc::clone(&shared),
@@ -353,6 +348,20 @@ struct Stall {
 }
 
 impl Stall {
+    /// None without a limit, or without a socket that is watched.
+    fn new(
+        limit: Option<Duration>,
+        known: Option<Arc<Known>>,
+        timer: &ConnectionTimer,
+    ) -> Option<Self> {
+        limit.zip(known).map(|(limit, known)| Self {
+            limit,
+            known,
+            timer: timer.clone(),
+            waiting: None,
+        })
+    }
+
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
         if !self.known.writes.blocked() || self.known.handshaking.load(Ordering::Relaxed) {
             self.waiting = None;
@@ -586,7 +595,43 @@ impl http_body::Body for Guarded {
 
 #[cfg(test)]
 mod tests {
-    use super::Config;
+    use std::future::poll_fn;
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+    use std::task::Poll;
+    use std::time::Duration;
+
+    use turul_rt::Runtime;
+
+    use super::{Config, ConnectionTimer, Known, Stall};
+
+    /// Whether a refused write ends the wait within 300 ms under a limit of 50 ms.
+    fn stalls(limit: Option<Duration>, handshaking: bool) -> bool {
+        let runtime = Runtime::builder().build().expect("runtime builds");
+        let handle = runtime.handle();
+        runtime.block_on(async {
+            let known = Arc::<Known>::default();
+            known.handshaking.store(handshaking, Ordering::Relaxed);
+            known.writes.saw::<()>(&Poll::Pending);
+            let timer = ConnectionTimer::new(handle.clone());
+            let Some(mut stall) = Stall::new(limit, Some(known), &timer) else {
+                return false;
+            };
+            handle
+                .clone()
+                .timeout(Duration::from_millis(300), poll_fn(|cx| stall.poll(cx)))
+                .await
+                .is_ok()
+        })
+    }
+
+    #[test]
+    fn a_refused_write_stalls_unless_there_is_no_limit_or_a_handshake_is_under_way() {
+        let limit = Some(Duration::from_millis(50));
+        assert!(stalls(limit, false));
+        assert!(!stalls(None, false));
+        assert!(!stalls(limit, true));
+    }
 
     #[test]
     fn a_server_is_bounded_by_default() {

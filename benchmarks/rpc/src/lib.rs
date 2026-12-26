@@ -631,6 +631,7 @@ pub async fn start(
     if !timeouts {
         config.request_timeout = None;
         config.header_read_timeout = None;
+        config.write_timeout = None;
     }
     Ok((
         Server::builder()

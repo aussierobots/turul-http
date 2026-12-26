@@ -14,7 +14,7 @@
 //!
 //! `serve-with-load SECONDS WORKERS TARGET WORKLOAD ACTIVE` serves, and on the same runtime loads the server at TARGET.
 //!
-//! `serve SECONDS WORKERS nodeadlines` also leaves out the request and header-read timeouts (two timers a request).
+//! `serve SECONDS WORKERS nodeadlines` also leaves out the request, header-read and write timeouts.
 //!
 //! `timers SECONDS TASKS together|random` runs TASKS tasks that only sleep, with no HTTP: the sleeps completed and per
 //! second, and how late they woke (median, 99th percentile, largest, microseconds). `together` puts every expiry on
