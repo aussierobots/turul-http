@@ -748,3 +748,16 @@ Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=
 - Watched is over on `a2a-live` 100k request and control tails (control p99 2.1× to 2.7×), several p50s (1.06× to 1.26×) and held-stream delivery p99 (3.4× to 3.7× on `a2a-live`, 27× to 40× on `combined`), with and without the cap.
 - **End to end, every native arm is ahead** of `event_interval` 7 on held-stream p99: 0.49× to 0.68× on `a2a-live`, 0.23× to 0.25× on `combined`. On `a2a-live` watched is ahead of slots (slots over watched 1.17× under the mask, 1.24× pinned).
 - The cap on watched: under the mask `a2a-live` 100k poll p99 0.87× [0.76, 0.98] and send p99 0.85×, `combined` control p50 worse (1.12×); pinned, no difference shown. 26 against 27 over is a tie.
+
+## Linux, the write timeout and handshake tracking (`linux-overhead-*.tsv`, turul-rt `2dc6f69`)
+
+2026-12-26, turul-http `99ab989` (after) over `a9fc849` (before), native default, cpu mask, 10 alternated rounds, 60 rows, no failures; commands, reading rule and scorer in `linux-overhead.env`. "After" serves with the default 30 s write timeout. Ratios are geometric means of same-round after/before with t 95% intervals; an interval wholly above 1 reads "costs more".
+
+| after over before | echo, 100,000/s | `a2a-live` 50k | `mcp-long` 60k |
+| --- | --- | --- | --- |
+| CPU a request | 1.000 [0.993, 1.008] | 0.999 [0.997, 1.000] | 1.000 [0.998, 1.002] |
+
+- **No CPU difference is shown**, and the intervals leave less than 1% of one.
+- **Latency after warm-up:** no difference is shown on echo (p50 0.99 [0.98, 1.01], p99 1.00 [0.98, 1.03]) or on any `a2a-live` p50 or p99, though several p99 intervals there are wide (stream p99 0.67 to 1.25, release p99 0.74 to 2.22) and do not show the two equal. On `mcp-long`, one of 14 reads "costs more": notify p50, 1.05 [1.00, 1.10].
+- **Latency over the whole run**, which takes in the opening of the connections and the last half second (`run_p99_us`): on `mcp-long` notify p99 is 1.57 [1.18, 2.10], call 1.11 [1.00, 1.23] and progress 1.10 [1.01, 1.20]; list, control and tool have points of 1.45, 1.38 and 1.06 with intervals taking in 1, and echo's p99 is 1.00 [0.98, 1.02]. Notify's median of rounds went from 2.1 to 3.7 ms. The cause was not looked into. No rise is shown on `a2a-live`, though its intervals are wide.
+- **Not measured:** TLS, which the harness has no case for, so the handshake tracking under `TlsListener` has no figure here; and a peer that stops reading.
