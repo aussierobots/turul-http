@@ -6,8 +6,8 @@
 | Date | 2026-12-26 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-005-admission-limits.md` |
-| Scope | What the hyper server and client admit: connections, active handlers, streaming responses, TLS handshakes and outbound connections |
-| Amends, if accepted | ADR-001 D4 (`reserve_stream`), D6 (`Acceptor::accept`), D7 (server) and D9 (client) |
+| Scope | What the hyper server and client admit: connections, active handlers, streaming responses, TLS handshakes and outbound connections; and how long a server's write may stall |
+| Amends, if accepted | ADR-001 D4 (`reserve_stream`), D6 (`Acceptor::accept`), D7 (server), D8 (limits) and D9 (client) |
 
 ## Context
 
@@ -31,8 +31,8 @@ Read at `de80308`.
 
 | Finding | How it was found |
 | --- | --- |
-| The server has no write timeout. Only a body whose producer fails it drops its connection, so a peer that stops reading any other response holds its connection until it gives up or shutdown ends: 1,024 such peers fill the server | By reading. Not reproduced |
-| A peer that connects to a TLS server and sends nothing makes `shutdown` take its whole grace: closing flushes first, and the flush waits on the handshake (`ServerStream::poll_flush`), while the header timer is no longer polled | By reading. Not reproduced |
+| The server has no write timeout. Only a body whose producer fails it drops its connection, so a peer that stops reading any other response holds its connection until it gives up or shutdown ends: 1,024 such peers fill the server (D7) | Reproduced on native, 2026-12-26: with `max_connections` 1, a peer that asked for 64 MiB and read nothing still held the place 3 s later, past both timeouts, set to 300 ms |
+| A peer that connects to a TLS server and sends nothing makes `shutdown` take its whole grace: closing flushes first, and the flush waits on the handshake (`ServerStream::poll_flush`), while the header timer is no longer polled. It is a defect against ADR-001 D7, not a limit | Reproduced on native, 2026-12-26: `shutdown` with 3 s of grace took 3.001 s |
 | `Config.limits.max_frame_bytes` and `max_sse_event_bytes`, and the same two in `ClientConfig`, do nothing in the hyper server and client. A channel body takes its frame limit from `Body::channel`, and an event stream its event limit from its own configuration. ADR-001 D8 does not say so | By search |
 
 ### Internal tasks
@@ -65,19 +65,22 @@ Proposed. Every new limit is an `Option`, `None` by default, and `Some(0)` admit
 | | Setting | Default | At the limit |
 | --- | --- | --- | --- |
 | D1 Server connections | `Config::max_connections`, as it is | 1,024 | Accepted and closed at once |
-| D2 Active handlers | none | — | — |
+| D2 Active handlers | `Config::max_handlers`, new, optional | `None` | Refused with `503` before the handler |
 | D3 Streaming responses | `Config::max_streams`, new | `None` | Refused with `503` |
 | D4 TLS handshakes | none of their own; `header_read_timeout` | 30 s | The connection is closed |
-| D5 Outbound connections | `ClientConfig::max_connections_per_authority`, new | `None` | The send fails at once |
+| D5 Outbound connections | `ClientConfig::max_connections_per_authority` and `max_connections`, new | `None` | The send fails at once |
 | D6 Connecting | `ClientConfig::connect_timeout`, new | `None` | The send fails |
+| D7 Stalled writes | `Config::write_timeout`, new | the maintainer's to choose; `None` until then | The connection is closed |
 
 ### D1. Server connections
 
 Unchanged. Connections in a TLS handshake count. When each place is released is in the table below.
 
-### D2. No handler limit
+### D2. Active handlers
 
-`max_connections` already bounds handlers running at once. A lower figure would do something only where many connections are idle between requests and few handlers should run together, and it would refuse by arrival order: it cannot tell a cancel from a new task, since a JSON-RPC method is in the body and HTTP does not read it. Which work to refuse is the framework's quota.
+Optional and off. A handler holds a place from dispatch until it returns its response head; a streaming body holds none. Over the limit the server answers `503` without calling the handler, so nothing has happened and the request is safe to send again. The place is released when the handler returns or panics, or its request ends first: a disconnect, a deadline or shutdown.
+
+It does something `max_connections` does not only where many connections are idle between requests and few handlers should run together. Its cost is that it refuses by arrival order. A JSON-RPC method is in the body, which HTTP does not read, so **a full limit refuses cancel and status requests too**, and a framework's quota, which runs inside the handler, cannot undo that. A blocking send that waits for its task holds a place while the cancel that would end it is refused, until `request_timeout`. An application that sets this limit and needs control serves it on a second listener with its own `Server`.
 
 ### D3. Streaming responses
 
@@ -88,7 +91,7 @@ A streaming response is one whose body has no exact size when the head is ready.
 - A handler that returns a streaming body without asking is given a place then. If none is left, the server answers `503` without `Retry-After` and drops the body, so its producer sees the consumer gone, and the request's scope is cancelled. **What the handler already did stays done**: the client sees `503` for a request that may have created a task, and a client that retries it may create another. Asking first is the only way to avoid that.
 - A place reserved for a response that is not streaming is released when the handler returns.
 
-The limit leaves short requests alone. It is how a server keeps streams from taking every connection.
+The limit leaves short requests alone. It is how a server keeps streams from taking every connection. The headroom it leaves for everything else is `max_connections` less `max_streams`; there is no second setting for it, so that it is stated in one place.
 
 A place is only as free as its connection. A close is seen while hyper is reading or writing; it is missed where ADR-001 D5 says (a pipelined request already buffered, a request body the handler has not read) and where the handler dropped a large unread body. A peer that vanishes is found only when a write fails, which `Body::heartbeat` brings about on a quiet stream. **A live peer that has stopped reading is not bounded**: hyper stops polling the body, so neither heartbeat nor `Body::until` runs. Its place is held until the producer fails the body, as `EventStream` does when a later send waits past `send_grace`, or until shutdown.
 
@@ -104,11 +107,19 @@ The limit counts connecting, in use and idle connections of one scheme, host and
 
 The place belongs to the connection as the client holds it, and is released when the client gives it up, not when its socket has closed. So an expired or dead connection that `checkout` discards, a request retried because a dead connection handed it back unsent, and a send that follows a cancelled one all find the place free. A socket may outlive its place by as long as its task takes to end.
 
-There is no limit across authorities: the application chooses which it calls.
+`max_connections` bounds the same connections across every authority. At that total a send first closes the longest-idle connection, whichever authority it is for, and takes its place; it fails only when none is idle. Without that, idle connections to one authority would refuse sends to another.
 
 ### D6. Connecting
 
 `connect_timeout` bounds connecting, TLS included, apart from the request's `deadline`. It stops a connect that no one bounded from holding its place for ever. Its failing is `HttpError::Connect` with kind `TimedOut`.
+
+### D7. Stalled writes
+
+With `write_timeout` set, a connection that has bytes waiting and whose socket takes none of them for that long is closed, and its places are released. A stream with nothing to send is not stalled. It bounds a peer that has stopped reading, which neither `max_connections` nor `max_streams` can. It covers the server's writes only: a client's request is bounded by its `deadline` up to the response head.
+
+### D8. Frame and event limits
+
+`Limits` is enforced by whatever makes the body. `max_frame_bytes` applies where it is passed to `Body::channel`, and to what the `fetch` and `wasi:http` adapters read; `max_sse_event_bytes` applies through an event stream's `StreamConfig.limits`. **The hyper server and client apply neither**: setting them in `Config.limits` or `ClientConfig.limits` changes nothing there, and their documentation is to say so.
 
 ## When a place is released
 
@@ -127,8 +138,10 @@ There is no limit across authorities: the application chooses which it calls.
 | `max_streams` | Yes, when answered with a body of known size. A cancel answered as a stream is refused like any other, after it has taken effect unless the handler asked first, and a status request that resubscribes is a stream. Frameworks must answer control with a whole body |
 | `max_connections_per_authority`, client | Through a second `Client` kept for control, which has its own pool and count |
 | `max_connections`, server | On a connection already open and between requests, yes; by default such a connection lasts 30 s idle. **A new connection is closed**, and HTTP cannot tell at accept what it will ask |
+| `max_handlers` | **No**, on the same `Server`: see D2 |
+| `write_timeout` | It refuses nothing |
 
-The last is true today. With `max_streams` well under `max_connections`, streams alone cannot fill the server, but idle and slow connections still can: it is headroom, not a guarantee. An application that needs a guarantee serves control on a second listener with its own `Server` and limits, which takes no change here.
+That a new connection is closed at `max_connections` is true today. With `max_streams` well under `max_connections`, streams alone cannot fill the server, but idle and slow connections still can: it is headroom, not a guarantee. An application that needs a guarantee serves control on a second listener with its own `Server` and limits, which takes no change here.
 
 ## Considered and not chosen
 
@@ -137,34 +150,40 @@ The last is true today. With `max_streams` well under `max_connections`, streams
 - **Queueing sends at the client's limit**, bounded by the deadline: unbounded without one, and a cancel queues behind the streams it should end.
 - **A handshake count limit**: D4.
 - **A per-request flag to pass the client's limit**: a second `Client` does the same with no new API.
+- **A second setting for stream headroom**: it is `max_connections` less `max_streams`.
+- **Splitting frames in the hyper adapters to enforce `max_frame_bytes`**: the handler's frames are its own, and no need for it has been shown.
 - **Moving the failure watcher into the connection's task**, so that a task limit could not refuse it: the limit turul-rt describes does not refuse spawns, so there is no reason to.
 
 ## Consequences
 
 - With nothing set, behaviour is as it is now.
 - `Config` and `ClientConfig` gain fields and `HttpError` a variant. A caller that names every field or matches every variant must change.
-- The stream count and the client's per-authority count are new concurrent protocols: each needs a loom model on the code itself, a reservation racing the request's end among them. If `turul-rt-core` gains a semaphore with owned permits, which turul-rt is proposing, both use it instead.
+- The handler count, the stream count and the client's counts are new concurrent protocols: each needs a loom model on the code itself, a reservation racing the request's end among them. If `turul-rt-core` gains a semaphore with owned permits, which turul-rt is proposing, they use it instead.
 - The `fetch` and `wasi:http` hosts own their connections. These limits are the hyper server's and client's.
 
 ## Open for the maintainer
 
-1. Is D2 right, or is a handler limit wanted with an exemption the application supplies on the request head?
+1. Should a handler limit take an exemption the application supplies on the request head (`ServerBuilder`), so that control paths a head can name, such as a REST cancel, get through? It cannot help a JSON-RPC binding.
 2. Should a send at the client's limit fail, as here, or wait until its deadline?
 3. Should `max_streams` have a default? None is proposed, since no default changes; out of the box, 1,024 streams still fill a server.
-4. Is a write-stall timeout wanted: `Config::write_timeout`, `None`, closing a connection whose write makes no progress for that long? Without it neither `max_connections` nor `max_streams` is safe against a peer that stops reading.
+4. What is `write_timeout`'s default? `None` changes nothing and leaves a server open to peers that stop reading; a finite one closes them and changes behaviour.
 5. An unreserved stream over the limit: refuse with `503`, as here, or let it through and count only what asked?
 
 ## Confirmation
 
 When built, each through the public API on both backends:
 
+- D2: the send over the limit answered `503` without the handler running; the place released after a response, a panic, a disconnect and a deadline.
 - D3: a reservation refused before any side effect; an unreserved stream refused with `503` and its producer told; the place released after completion, a failed body, a handler panic, a client leaving and shutdown; a context kept past its request holds nothing; a short request served while streams are full.
 - D4: a peer that stalls its handshake is closed at `header_read_timeout` and delays no other.
 - D5: connecting and in-use connections counted; the send over the limit fails at once; at a limit of one, a send after an expired, closed or cancelled connection succeeds.
+- D5 also: at the total, an idle connection to another authority gives up its place.
 - D6: a connect that never completes ends and releases its place.
+- D7: a peer that stops reading is closed after `write_timeout` and its places released; a slow reader that keeps taking bytes and a silent stream are not.
 
 ## Revision log
 
 | Date | Change |
 | --- | --- |
 | 2026-12-26 | Proposed. |
+| 2026-12-26 | Following a review: an optional handler limit (D2) in place of none, a client total across authorities (D5), a write-stall timeout (D7) and what `max_frame_bytes` and `max_sse_event_bytes` bound (D8); the stalled write and the silent TLS peer reproduced. |
