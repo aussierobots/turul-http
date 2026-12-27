@@ -545,21 +545,23 @@ async fn handle(
     };
     match path.as_str() {
         // As a framework would: what it knows to compute is dispatched as such, in the request's scope.
-        "/rpc" if let Some(class) = service.class_of(body) => {
-            let (body, dispatching) = (body.to_owned(), Arc::clone(&service));
-            let task = cx.task().class(class).spawn(async move {
-                let _in_flight = in_flight;
-                dispatching.methods.handle_batch(&body).await
-            });
-            match task.await {
-                Ok(Some(reply)) => with_type(Body::from(reply), "application/json"),
-                Ok(None) => refused(StatusCode::ACCEPTED),
-                Err(_) => refused(StatusCode::INTERNAL_SERVER_ERROR),
+        "/rpc" => match service.class_of(body) {
+            Some(class) => {
+                let (body, dispatching) = (body.to_owned(), Arc::clone(&service));
+                let task = cx.task().class(class).spawn(async move {
+                    let _in_flight = in_flight;
+                    dispatching.methods.handle_batch(&body).await
+                });
+                match task.await {
+                    Ok(Some(reply)) => with_type(Body::from(reply), "application/json"),
+                    Ok(None) => refused(StatusCode::ACCEPTED),
+                    Err(_) => refused(StatusCode::INTERNAL_SERVER_ERROR),
+                }
             }
-        }
-        "/rpc" => match service.methods.handle_batch(body).await {
-            Some(reply) => with_type(Body::from(reply), "application/json"),
-            None => refused(StatusCode::ACCEPTED),
+            None => match service.methods.handle_batch(body).await {
+                Some(reply) => with_type(Body::from(reply), "application/json"),
+                None => refused(StatusCode::ACCEPTED),
+            },
         },
         "/rpc/stream" | "/rpc/ticks" => {
             let ticking = path == "/rpc/ticks";
