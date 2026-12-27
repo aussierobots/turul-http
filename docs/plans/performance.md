@@ -770,14 +770,18 @@ Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=
 
 2026-12-27, turul-http `6584b46`; command and scorer in `linux-remeasure.env`. `a2a-live` and `combined` at 100,000/s, 10 paired rounds, each placement. `live` here is delivery timed, not comparable with rows before `525ff28`. No failure in 200 rows. The counts below were scored twice, by the scorer in the `.env` and by a second implementation of its rule; no Opus check was made. Pass / fail / inconclusive of 34 ratios:
 
-| | cpu-mask | pinned |
-| --- | --- | --- |
-| native default over Tokio default | 14 / 15 / 5 | 17 / 13 / 4 |
-| `worker-local-slots`, `TURN=tasks:7`, over `event_interval` 7 | 24 / 7 / 3 | 23 / 2 / 9 |
-| the same with `BUSY_EVENTS=32` | 20 / 5 / 9 | 21 / 3 / 10 |
+A held stream's events are timer-scheduled, so from the campaigns after 2026-12-26 they are judged from when they were due (turul-rt's ADR-001, the maintainer's adoption), this one included. The first two columns count that way; the last two time them from creation, as the scorer in the `.env` does.
 
-- **Every comparison still fails.** Default against default, `combined` held-stream delivery p99 is 7.60× under the mask and 3.68× pinned, `a2a-live` stream p50 2.26× and 2.59×, and `combined` control p50 2.04× and 2.34×.
-- **Tuned**, what fails is mostly A2A tail latency: under the mask `a2a-live` stream p99 2.43× and poll p99 2.14× without the busy bound; pinned, `combined` delivery p99 1.39× and `a2a-live` stream p99 1.15×.
+| | judged: cpu-mask | judged: pinned | from creation: cpu-mask | from creation: pinned |
+| --- | --- | --- | --- | --- |
+| native default over Tokio default | 17 / 12 / 5 | 19 / 12 / 3 | 14 / 15 / 5 | 17 / 13 / 4 |
+| `worker-local-slots`, `TURN=tasks:7`, over `event_interval` 7 | 26 / 6 / 2 | 25 / 1 / 8 | 24 / 7 / 3 | 23 / 2 / 9 |
+| the same with `BUSY_EVENTS=32` | 22 / 4 / 8 | 23 / 2 / 9 | 20 / 5 / 9 | 21 / 3 / 10 |
+
+No server here had a compute pool: computing ran on the serving workers, `a2a-live`'s in slices that yield, `combined`'s both yielding and not.
+
+- **Every comparison still fails.** Default against default, `a2a-live` stream p50 is 2.26× under the mask and 2.59× pinned, and `combined` control p50 2.04× and 2.34×.
+- **Tuned**, under the mask `a2a-live` stream p99 is 2.43× and poll p99 2.14× without the busy bound, and pinned stream p99 1.15×. With the busy bound, every ratio that fails is in `a2a-live`: control p99 1.38× under the mask and 1.20× pinned.
 - Only these two loads at 100,000/s were run. The runtime pin has since moved on; nothing was repeated on it.
 
 ### Held-stream delivery from two starting points
@@ -796,6 +800,6 @@ The same rows. The handler waits on the runtime's timer for each event's due tim
 | `combined`, pinned, busy32 / e7 | 2,541 / 9,919 | 0.26 | 28 / 22 | 1.30 | 2,524 / 9,908 |
 
 - **Why they disagree.** Tokio's timer works in milliseconds (its `sleep` documentation), and its median lateness here is about 0.8 ms against native's 0.04 to 0.10 ms. In `combined` its p99 lateness is about 10 ms: these Tokio servers run the computing calls on their I/O workers, which would delay timers, though no trace shows it. Creation to receipt starts after all of that, so it shows only the path from stamp to client, where native's p99 is higher in `combined` by tens of microseconds. That part is not explained.
-- **What each qualifies.** Due to receipt is what a subscriber waits, timer included: a claim about delivery time uses it. Creation to receipt isolates the write and read path: it stays the `live` ratio counted in the verdicts above, so a regression there still fails. A lead is claimed only with both reported.
+- **What each qualifies.** Due to receipt is what a subscriber waits, timer included: it is the ratio that is judged. Creation to receipt isolates the write and read path and is reported beside it, to explain; native's higher `combined` p99 there is a cost that the judged ratio does not show.
 - **Not yet against Tokio's best arrangement.** No Tokio server here had a separate compute pool, so the `combined` due-to-receipt lead is over computation on I/O workers only.
 
