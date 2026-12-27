@@ -780,3 +780,22 @@ Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=
 - **Tuned**, what fails is mostly A2A tail latency: under the mask `a2a-live` stream p99 2.43× and poll p99 2.14× without the busy bound; pinned, `combined` delivery p99 1.39× and `a2a-live` stream p99 1.15×.
 - Only these two loads at 100,000/s were run. The runtime pin has since moved on; nothing was repeated on it.
 
+### Held-stream delivery from two starting points
+
+The same rows. The handler waits on the runtime's timer for each event's due time, then stamps the event. **Due to receipt** runs from the due time, **creation to receipt** from the stamp, and the difference is how late the timer woke the handler. Figures are medians of 10 runs, native then Tokio; ratios are paired. A percentile of the sum is not the sum of percentiles.
+
+| Load, placement, comparison | Due to receipt p99, µs | ratio | Creation to receipt p99, µs | ratio | Timer late p99, µs |
+| --- | --- | --- | --- | --- | --- |
+| `a2a-live`, cpu-mask, default | 816 / 1,488 | 0.55 | 34 / 26 | 1.49 | 798 / 1,471 |
+| `a2a-live`, cpu-mask, busy32 / e7 | 993 / 1,569 | 0.63 | 23 / 25 | 0.92 | 977 / 1,556 |
+| `a2a-live`, pinned, default | 880 / 1,513 | 0.56 | 23 / 25 | 0.91 | 864 / 1,498 |
+| `a2a-live`, pinned, busy32 / e7 | 1,022 / 1,566 | 0.65 | 22 / 25 | 0.88 | 1,008 / 1,552 |
+| `combined`, cpu-mask, default | 2,137 / 10,457 | 0.27 | 123 / 23 | 7.60 | 1,979 / 10,447 |
+| `combined`, cpu-mask, busy32 / e7 | 2,534 / 12,314 | 0.24 | 46 / 22 | 1.98 | 2,517 / 12,304 |
+| `combined`, pinned, default | 1,961 / 10,054 | 0.30 | 86 / 23 | 3.68 | 1,908 / 10,036 |
+| `combined`, pinned, busy32 / e7 | 2,541 / 9,919 | 0.26 | 28 / 22 | 1.30 | 2,524 / 9,908 |
+
+- **Why they disagree.** Tokio's timer works in milliseconds (its `sleep` documentation), and its median lateness here is about 0.8 ms against native's 0.04 to 0.10 ms. In `combined` its p99 lateness is about 10 ms: these Tokio servers run the computing calls on their I/O workers, which would delay timers, though no trace shows it. Creation to receipt starts after all of that, so it shows only the path from stamp to client, where native's p99 is higher in `combined` by tens of microseconds. That part is not explained.
+- **What each qualifies.** Due to receipt is what a subscriber waits, timer included: a claim about delivery time uses it. Creation to receipt isolates the write and read path: it stays the `live` ratio counted in the verdicts above, so a regression there still fails. A lead is claimed only with both reported.
+- **Not yet against Tokio's best arrangement.** No Tokio server here had a separate compute pool, so the `combined` due-to-receipt lead is over computation on I/O workers only.
+
