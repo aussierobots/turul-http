@@ -765,3 +765,18 @@ Hand-off with `tasks:7`: unbounded, `BUSY_EVENTS=32`, and `=32` with `BUSY_WAKE=
 - **Latency after warm-up:** no difference is shown on echo (p50 0.99 [0.98, 1.01], p99 1.00 [0.98, 1.03]) or on any `a2a-live` p50 or p99, though several p99 intervals there are wide (stream p99 0.67 to 1.25, release p99 0.74 to 2.22) and do not show the two equal. On `mcp-long`, one of 14 reads "costs more": notify p50, 1.05 [1.00, 1.10].
 - **Latency over the whole run**, which takes in the opening of the connections and the last half second (`run_p99_us`): on `mcp-long` notify p99 is 1.57 [1.18, 2.10], call 1.11 [1.00, 1.23] and progress 1.10 [1.01, 1.20]; list, control and tool have points of 1.45, 1.38 and 1.06 with intervals taking in 1, and echo's p99 is 1.00 [0.98, 1.02]. Notify's median of rounds went from 2.1 to 3.7 ms. The cause was not looked into. No rise is shown on `a2a-live`, though its intervals are wide.
 - **Not measured:** TLS, which the harness has no case for, so the handshake tracking under `TlsListener` has no figure here; and a peer that stops reading.
+
+## Linux, the failing comparisons again (`linux-remeasure-*.tsv`, turul-rt `694f766`)
+
+2026-12-27, turul-http `6584b46`; command and scorer in `linux-remeasure.env`. `a2a-live` and `combined` at 100,000/s, 10 paired rounds, each placement. `live` here is delivery timed, not comparable with rows before `525ff28`. No failure in 200 rows. The counts below were scored twice, by the scorer in the `.env` and by a second implementation of its rule; no Opus check was made. Pass / fail / inconclusive of 34 ratios:
+
+| | cpu-mask | pinned |
+| --- | --- | --- |
+| native default over Tokio default | 14 / 15 / 5 | 17 / 13 / 4 |
+| `worker-local-slots`, `TURN=tasks:7`, over `event_interval` 7 | 24 / 7 / 3 | 23 / 2 / 9 |
+| the same with `BUSY_EVENTS=32` | 20 / 5 / 9 | 21 / 3 / 10 |
+
+- **Every comparison still fails.** Default against default, `combined` held-stream delivery p99 is 7.60× under the mask and 3.68× pinned, `a2a-live` stream p50 2.26× and 2.59×, and `combined` control p50 2.04× and 2.34×.
+- **Tuned**, what fails is mostly A2A tail latency: under the mask `a2a-live` stream p99 2.43× and poll p99 2.14× without the busy bound; pinned, `combined` delivery p99 1.39× and `a2a-live` stream p99 1.15×.
+- Only these two loads at 100,000/s were run. The runtime pin has since moved on; nothing was repeated on it.
+
