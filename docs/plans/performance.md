@@ -544,7 +544,7 @@ turul-rt has since built reactor drivers of its own in safe Rust (`mio`, `mio-pe
 
 On Linux with pinned cores, at turul-rt `7a86038`, the criteria are not met either. No native setting taken to ten runs is inside 1.05× of stable tokio on every `a2a` p50 and p99 (nearest: `DRIVER=mio`, one worker a core, at 50,000/s, out only on control p50 at 1.06), and the one compared on echo, `worker-local` with `TURN=tasks:200`, is not at any fixed rate. On `mcp-long` native is far ahead at level CPU, which is the metric chosen beforehand. CPU a request is within 1.03× of stable tokio for those settings on echo and the agent-shaped loads.
 
-The maintainer then split the question (a default, and a profile for each workload), and under those criteria at turul-rt `be68808` the MCP-shaped profile passes, the A2A-shaped profile does not and the native default does not: see Default and profiles below.
+The maintainer then split the question (a default, and a profile for each workload), and under those criteria at turul-rt `be68808` the MCP-shaped profile passed, the A2A-shaped profile did not and the native default did not: see Default and profiles below. The MCP pass is superseded by Linux, qualification of each workload, at the end.
 
 ## Linux, default and profiles (`linux-eval-*.tsv`, turul-rt `be68808`)
 
@@ -802,4 +802,13 @@ The same rows. The handler waits on the runtime's timer for each event's due tim
 - **Why they disagree.** Tokio's timer works in milliseconds (its `sleep` documentation), and its median lateness here is about 0.8 ms against native's 0.04 to 0.10 ms. In `combined` its p99 lateness is about 10 ms: these Tokio servers run the computing calls on their I/O workers, which would delay timers, though no trace shows it. Creation to receipt starts after all of that, so it shows only the path from stamp to client, where native's p99 is higher in `combined` by tens of microseconds. That part is not explained.
 - **What each qualifies.** Due to receipt is what a subscriber waits, timer included: it is the ratio that is judged. Creation to receipt isolates the write and read path and is reported beside it, to explain; native's higher `combined` p99 there is a cost that the judged ratio does not show.
 - **Against a compute pool.** No Tokio server in these rows had one. The later runs that did, at `turul-http` `8119498`, keep the `combined` due-to-receipt lead: turul-rt's `traces/fairness/`.
+
+## Linux, qualification of each workload
+
+2026-12-27, `turul-http` `b87b0e7`, turul-rt `a4c50e3` for the confirmation runs. turul-rt ran and owns them: candidates, rule, rows and scores are in its `benchmarks/runtime-contract/traces/qualification/`. Each side had the same number of candidates, tuned per workload, then ten paired rounds at two loads under a four-CPU mask and again with one worker pinned to each CPU.
+
+- **No profile qualifies.** `mixed-compute` (`worker-local-slots`, `TURN=adaptive:50`, not the shipped preset) is ahead of the best stable Tokio on `mcp-long` control p99 at 60,000/s but no masked case meets every limit; `io-responsive` qualifies nowhere. Tokio's arrangements included `block_in_place` and computing on 4 workers of its own.
+- **Defaults against defaults,** native leads on `mcp-long` and is behind on `a2a-live` request latency. Held-stream delivery from when due is ahead on `a2a-live` in every comparison that has it.
+- **Capacity of this set-up** (generator and server on one machine) does not differ between the runtimes: `mcp-long`, every server held 80,000/s and none 100,000; `a2a-live`, all held 300,000/s, the highest offered, limit not found. CPU per request is 2% to 3% higher on native on `a2a-live`, inside the 1.03 limit except one inconclusive case, and within about 1% on `mcp-long`. Past capacity on `mcp-long`, native's control p99 is far worse than Tokio's; three rounds, not scored, cause not yet found.
+- **Gap:** the compute-worker arm did not run pinned, because the RPC harness refuses to pin a server with 8 worker threads.
 
