@@ -105,7 +105,7 @@ CPU is inside 1.03× at every rate. No rate has both p50 and p99 inside 1.05×.
 
 ### Mixed load (`linux-mixed.tsv`)
 
-**Superseded in part (2026-12-27).** The harness behind these rows sampled CPU after the burst had ended, so no CPU figure here (`server_cores`, "cores after") is the burst's, and its ticking streams ran as fast as each backend's timer let them, so the backends did not send the same events and their CPU does not compare. The harness is corrected; the study has not been repeated.
+**Superseded in part (2026-12-27).** The harness behind these rows sampled CPU after the burst had ended, so no CPU figure here (`server_cores`, "cores after") is the burst's, and its ticking streams ran as fast as each backend's timer let them, so the backends did not send the same events and their CPU does not compare. Latencies other than the short requests' span the whole run, not the burst. The harness is corrected; the study has not been repeated.
 
 The same pair, short requests at 30,000/s beside handlers of the kind named, 5 runs. Ratios native over tokio.
 
@@ -437,7 +437,7 @@ mio-few uses no more CPU a request than tokio at any of these rates, and less at
 
 ## Mixed load (`mixed.tsv`)
 
-**Superseded in part (2026-12-27).** The harness behind these rows sampled CPU after the burst had ended, so no CPU figure here (`server_cores`, "cores after") is the burst's, and its ticking streams ran as fast as each backend's timer let them, so the backends did not send the same events and their CPU does not compare. The harness is corrected; the study has not been repeated.
+**Superseded in part (2026-12-27).** The harness behind these rows sampled CPU after the burst had ended, so no CPU figure here (`server_cores`, "cores after") is the burst's, and its ticking streams ran as fast as each backend's timer let them, so the backends did not send the same events and their CPU does not compare. Latencies other than the short requests' span the whole run, not the burst. The harness is corrected; the study has not been repeated.
 
 One server with 4 workers at once serves: short echo requests offered at 30,000 a second on 256 connections; 200 clients reading streams of 16 events 2 ms apart; 100 clients cancelling requests; 4 connections sending 100 control requests a second; and, from second 2 to 6, long computing requests on connections of their own. 7 runs, medians, p99 in ms of the short requests while the long ones run:
 

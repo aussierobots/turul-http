@@ -29,7 +29,9 @@ the connections, which the listen backlog spreads over seconds, is not in it; `r
 `mixed` runs short requests, ticking streams, cancellations, long computing requests and a trickle of small control
 requests against one server at once. The short requests come from oha at a fixed rate, and their latency is reported
 for each second of the run. The `yield` cases are the `long` ones with a handler that yields every 100 µs or so.
-The ticking streams and the cancellations are held to a rate, so both backends send the same events. `server_cores` is
+The ticking streams and the cancellations are held to a rate, so both backends send the same events. The `_during_` and
+`_after_` columns of the control requests, streams and cancellations are cut to the short requests' windows; their other
+latency columns span the whole run. `server_cores` is
 CPU over the burst, `recovery_cores` from the last long answer to the end of the run (`-` where under half a second is
 left), and `burst_cpu_s` all of it from the burst's start to that last answer, `backlog_s` after the burst ended.
 `long_compute_ms` is what one long call took with the server idle. The latencies measure different things:
@@ -265,8 +267,10 @@ def sample(server_pids, load_pids, span):
     return cores[0], cores[1], idle, kernel
 
 
-def harness(addr, workload, active, threads, rate=0, seconds=DURATION, long_env=None):
+def harness(addr, workload, active, threads, rate=0, seconds=DURATION, long_env=None, samples=None):
     env = environment("tokio")
+    if samples:
+        env["TURUL_RPC_SAMPLES"] = samples
     env["TURUL_RPC_CONNECT_MS"] = "1500"
     command = [load_binary, "load", addr, workload, str(seconds), str(active), str(threads)]
     if rate:
@@ -473,10 +477,16 @@ def mixed(name, spec, scratch):
         post(addr, message("work", {"rounds": rounds, "slice": slice_rounds}))
         computes.append(time.monotonic() - began)
     # The streams and cancellations run around the whole of the measured traffic.
-    ticks = harness(addr, "ticks", 200, 2, TICK_RATE, seconds=RUN_FOR + 2)
-    cancel = harness(addr, "cancel", 100, 2, seconds=RUN_FOR + 2)
+    tick_samples, cancel_samples, control_record = (os.path.join(scratch, f) for f in ("ticks.txt", "cancel.txt", "control.db"))
+    if os.path.exists(control_record):
+        os.remove(control_record)
+    ticks = harness(addr, "ticks", 200, 2, TICK_RATE, seconds=RUN_FOR + 2, samples=tick_samples)
+    cancel = harness(addr, "cancel", 100, 2, seconds=RUN_FOR + 2, samples=cancel_samples)
     time.sleep(2)
-    control = oha(addr, 4, CONTROL_RATE, RUN_FOR, body=ECHO.replace('"echo"', '"status"'), threads=1)
+    control = oha(addr, 4, CONTROL_RATE, RUN_FOR, body=ECHO.replace('"echo"', '"status"'), threads=1,
+                  record=control_record)
+    # The short requests' seconds are counted from here, and so are every other stream's.
+    began_ns = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
     short = oha(addr, 256, SHORT_RATE, RUN_FOR, output="csv", wait=False)
     # CPU is sampled where the burst starts and ends, where the last of its calls is answered, and where the run ends.
     time.sleep(LONG_AT)
@@ -502,6 +512,21 @@ def mixed(name, spec, scratch):
     during = sorted(v for s in range(LONG_AT, LONG_AT + LONG_FOR) for v in windows.get(s, []))
     recovered = LONG_AT + LONG_FOR + int(backlog) + 1
     after = sorted(v for s in range(recovered, RUN_FOR) for v in windows.get(s, []))
+    with sqlite3.connect(control_record) as rows:
+        controls = [(began_ns + int(start * 1e9), took * 1e6) for start, took in rows.execute(
+            "SELECT COALESCE(start_latency_correction, start), duration FROM oha")]
+    taken = {"control": controls}
+    for label, path in (("tick", tick_samples), ("cancel", cancel_samples)):
+        with open(path, encoding="ascii") as lines:
+            for kind, at_ns, micros in (line.split() for line in lines):
+                stream = label if kind == "op" else f"{label}_delivery" if kind == "delivery" else "release"
+                taken.setdefault(stream, []).append((int(at_ns), float(micros)))
+    windows_s = {"during": (LONG_AT, LONG_AT + LONG_FOR), "after": (recovered, RUN_FOR)}
+    cut = {}
+    for stream, samples in taken.items():
+        for label, (start, end) in windows_s.items():
+            values = sorted(v for t, v in samples if start <= (t - began_ns) / 1e9 < end)
+            cut.update({f"{stream}_{label}_p50_us": at(values, 0.5), f"{stream}_{label}_p99_us": at(values, 0.99)})
     def cores(start, end):
         return round((end[1] - start[1]) / (end[0] - start[0]), 2) if end[0] - start[0] > 500_000 else "-"
     row = {
@@ -527,6 +552,8 @@ def mixed(name, spec, scratch):
                control_p999_us=control_row["p999_us"], control_failures=control_row["failures"])
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
     row.update(tick_delivery_p99_us=ticks_row["delivery_p99_us"], release_p99_us=cancel_row["release_p99_us"])
+    # The figures above this line that are not the short requests' span the whole run; these are cut as theirs are.
+    row.update(cut)
     return row
 
 

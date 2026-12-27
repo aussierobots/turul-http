@@ -1212,6 +1212,8 @@ pub struct Report {
     pub micros: Vec<u64>,
     /// The same operations timed from when each was sent.
     pub service_micros: Vec<u64>,
+    /// What was measured, each with when, so that a study can cut every stream of a load to one window.
+    pub samples: Vec<Sample>,
     /// Operations completed and checked in the whole run, the warm-up included.
     pub passed: u64,
     /// Failures of the whole run, the warm-up included.
@@ -1286,8 +1288,20 @@ impl Report {
     }
 }
 
+/// One measurement of a load.
+#[derive(Clone, Copy, Debug)]
+pub struct Sample {
+    /// `op`, an operation's latency; `delivery`, one event's time on its way; `release`, from a client leaving to the
+    /// server letting go.
+    pub kind: &'static str,
+    /// When the operation began, or the client left, by [`monotonic_ns`].
+    pub at_ns: u64,
+    pub micros: u64,
+}
+
 #[derive(Default)]
 struct Seen {
+    samples: Vec<Sample>,
     micros: Vec<u64>,
     service_micros: Vec<u64>,
     frames: u64,
@@ -1327,6 +1341,20 @@ impl Seen {
             return;
         }
         let micros = |from: Instant, to: Instant| to.saturating_duration_since(from).as_micros();
+        let ago = now.saturating_duration_since(began).as_nanos() as u64;
+        let at_ns = monotonic_ns().saturating_sub(ago);
+        let sample = |kind, micros| Sample {
+            kind,
+            at_ns,
+            micros,
+        };
+        self.samples.push(sample("op", micros(began, now) as u64));
+        self.samples.extend(
+            observed
+                .deliveries
+                .iter()
+                .map(|delivery| sample("delivery", *delivery)),
+        );
         self.micros.push(micros(began, now) as u64);
         self.service_micros.push(micros(sent, now) as u64);
         self.frames += u64::from(observed.frames);
@@ -1632,6 +1660,7 @@ pub async fn drive(
     for client in clients {
         match client.await {
             Ok(seen) => {
+                report.samples.extend(seen.samples);
                 report.micros.extend(seen.micros);
                 report.service_micros.extend(seen.service_micros);
                 report.first_micros.extend(seen.first_micros);
@@ -1691,7 +1720,15 @@ pub async fn drive(
         let released = releases(&runtime, &net, addr).await.unwrap_or_default();
         for (key, left, measured) in gave_up {
             match released.get(&key) {
-                Some(at) if measured => report.release_micros.push(at.saturating_sub(left) / 1_000),
+                Some(at) if measured => {
+                    let micros = at.saturating_sub(left) / 1_000;
+                    report.release_micros.push(micros);
+                    report.samples.push(Sample {
+                        kind: "release",
+                        at_ns: left,
+                        micros,
+                    });
+                }
                 Some(_) => {}
                 None => report.unreleased += 1,
             }

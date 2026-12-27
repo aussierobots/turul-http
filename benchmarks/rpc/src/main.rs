@@ -133,6 +133,14 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         Duration::from_secs(1),
         Duration::from_secs(seconds),
     ));
+    if let Ok(path) = std::env::var("TURUL_RPC_SAMPLES") {
+        let lines: String = report
+            .samples
+            .iter()
+            .map(|sample| format!("{} {} {}\n", sample.kind, sample.at_ns, sample.micros))
+            .collect();
+        std::fs::write(path, lines)?;
+    }
     let server = |count: fn(turul_http_rpc::Stats) -> u64| {
         report
             .server
