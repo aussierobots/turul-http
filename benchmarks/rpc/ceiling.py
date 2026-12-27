@@ -315,13 +315,13 @@ def oha_row(process, ok="200"):
             "errors": ";".join(f"{k}:{v}" for k, v in {**errors, **refused}.items()) or "-", "aborted": aborted}
 
 
-def steady(record):
+def steady(record, ok="200"):
     """p50, p99 and p99.9 in µs of the requests in `record` scheduled within the window CPU is sampled over: after the
-    first WARM seconds, and before the last half second."""
+    first WARM seconds, and before the last half second. Only replies with the status `ok` count: a refusal is quick."""
     with sqlite3.connect(record) as rows:
         took = sorted(d for (d,) in rows.execute(
             "SELECT duration FROM oha WHERE COALESCE(start_latency_correction, start) >= ?"
-            " AND COALESCE(start_latency_correction, start) < ?", (WARM, DURATION - 0.5)))
+            " AND COALESCE(start_latency_correction, start) < ? AND status = ?", (WARM, DURATION - 0.5, int(ok))))
     os.remove(record)
     micros = [d * 1e6 for d in took]
     return {key: at(micros, fraction) for key, fraction in (("p50_us", 0.5), ("p99_us", 0.99), ("p999_us", 0.999))}
@@ -514,7 +514,7 @@ def mixed(name, spec, scratch):
     after = sorted(v for s in range(recovered, RUN_FOR) for v in windows.get(s, []))
     with sqlite3.connect(control_record) as rows:
         controls = [(began_ns + int(start * 1e9), took * 1e6) for start, took in rows.execute(
-            "SELECT COALESCE(start_latency_correction, start), duration FROM oha")]
+            "SELECT COALESCE(start_latency_correction, start), duration FROM oha WHERE status = 200")]
     taken = {"control": controls}
     for label, path in (("tick", tick_samples), ("cancel", cancel_samples)):
         with open(path, encoding="ascii") as lines:
@@ -664,7 +664,7 @@ def agent(name, loads, scratch, live_case=False):
     after, sched_after = stats(addr), scheduling(process.pid)
     seen = {label: oha_row(running[label], loads[label]["ok"]) for label in loads}
     for label, got in seen.items():
-        got.update(run_p99_us=got["p99_us"], **steady(records[label]))
+        got.update(run_p99_us=got["p99_us"], **steady(records[label], loads[label]["ok"]))
     cancelled = harness_row(cancel)
     streamed = harness_row(live) if live else None
     # Nothing is offered now: what is still running or was never released has been left behind.
