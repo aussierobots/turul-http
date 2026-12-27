@@ -504,7 +504,7 @@ One machine over loopback. Absolute capacity is not measured here.
 
 ## Computation on separate workers (`agent-isolation.tsv`)
 
-The same agent-shaped loads, with the computing calls run on a second runtime of the same backend (4 or 2 workers of its own) in place of the 4 that serve. Only the benchmark application does this, the same for every server; a dropped call aborts its computation, which takes effect where the computation yields or before it starts. A screen of 3 runs each, no interval. **With computation isolated, no lead of native over tuned stable tokio shows**, so no paired validation followed.
+The same agent-shaped loads, with the computing calls run on a second runtime of the same backend (4 or 2 workers of its own) in place of the 4 that serve. Only the benchmark application does this, the same for every server; a dropped call aborts its computation, which takes effect where the computation yields or before it starts. A screen of 3 runs each, no interval. This screen showed no lead of native over tuned stable tokio with computation isolated. For `mcp-long` and the combined load later runs of 8 rounds supersede that (turul-rt `1ea2946`, `benchmarks/runtime-contract/traces/fairness/`): native with computing on its serving workers is ahead of stable tuned tokio with 2 or 4 computing workers of its own. On `a2a-live` it is behind.
 
 Median of control-request p99, ms, inline and then with 4 computing workers:
 
@@ -801,5 +801,5 @@ The same rows. The handler waits on the runtime's timer for each event's due tim
 
 - **Why they disagree.** Tokio's timer works in milliseconds (its `sleep` documentation), and its median lateness here is about 0.8 ms against native's 0.04 to 0.10 ms. In `combined` its p99 lateness is about 10 ms: these Tokio servers run the computing calls on their I/O workers, which would delay timers, though no trace shows it. Creation to receipt starts after all of that, so it shows only the path from stamp to client, where native's p99 is higher in `combined` by tens of microseconds. That part is not explained.
 - **What each qualifies.** Due to receipt is what a subscriber waits, timer included: it is the ratio that is judged. Creation to receipt isolates the write and read path and is reported beside it, to explain; native's higher `combined` p99 there is a cost that the judged ratio does not show.
-- **Not yet against Tokio's best arrangement.** No Tokio server here had a separate compute pool, so the `combined` due-to-receipt lead is over computation on I/O workers only.
+- **Against a compute pool.** No Tokio server in these rows had one. The later runs that did, at `turul-http` `8119498`, keep the `combined` due-to-receipt lead: turul-rt's `traces/fairness/`.
 
