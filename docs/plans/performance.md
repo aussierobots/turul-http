@@ -522,7 +522,7 @@ Median of control-request p99, ms, inline and then with 4 computing workers:
 - **The computing pool must hold the load.** With 2 workers for `mcp-heavy`, which needs about 3, at least one load fell to about a tenth of its rate on every server and calls waited seconds, while control p99 stayed at 1 to 2 ms.
 - Not covered: blocking work (no load blocks a thread), memory (not recorded), and cancellation of computation under load.
 
-**For a framework that migrates:** nothing in `turul-http` or a handler has to change. A framework that knows a call computes can spawn it on another runtime's handle and abort it when the request is dropped. turul-rt's facade offers no execution-class or blocking call, so that second runtime is the application's to size and own.
+**For a framework that migrates:** a handler that names no class needs no change. A framework that knows a call computes spawns it with `RequestContext::task` and a turul-rt `TaskClass`, cancelled with the request; computing workers are the native backend's `compute_workers` option, off by default. The second runtime measured above came before that option; what the classes do under load is measured in turul-rt (`benchmarks/runtime-contract/traces/compute-separation`).
 
 ## Two machines
 
