@@ -5,7 +5,8 @@ Usage: ceiling.py ceiling|fixed|mixed|agent OUT.tsv LOAD_BINARY NAME=SERVER_BINA
 
 A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
 (reactor-home), or, with DRIVER `default`, on native with no setting at all, which is its default. Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server (a KEY starting TURUL_ is
-set as written, as TURUL_RPC_COMPUTE_WORKERS): `CANDIDATE=reference`,
+set as written, as TURUL_RPC_COMPUTE_WORKERS; TURUL_RPC_TASK_CLASSES=1 spawns `work` calls with the computing class and
+TURUL_RPC_CONTROL_CLASS=1 the control probe's `status` calls with the control class, both off otherwise): `CANDIDATE=reference`,
 `TURN=adaptive:1000`, `EVENT_INTERVAL=7` (which needs a tokio binary built with turul-rt-tokio's `tuning`).
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
 load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (6), CASES (a
@@ -475,7 +476,7 @@ def mixed(name, spec, scratch):
     ticks = harness(addr, "ticks", 200, 2, TICK_RATE, seconds=RUN_FOR + 2)
     cancel = harness(addr, "cancel", 100, 2, seconds=RUN_FOR + 2)
     time.sleep(2)
-    control = oha(addr, 4, CONTROL_RATE, RUN_FOR, threads=1)
+    control = oha(addr, 4, CONTROL_RATE, RUN_FOR, body=ECHO.replace('"echo"', '"status"'), threads=1)
     short = oha(addr, 256, SHORT_RATE, RUN_FOR, output="csv", wait=False)
     # CPU is sampled where the burst starts and ends, where the last of its calls is answered, and where the run ends.
     time.sleep(LONG_AT)
@@ -552,7 +553,7 @@ LIST = message("echo", {"tools": [{"name": f"tool-{n}", "description": "Look up 
                                                    "required": ["id"]}} for n in range(24)]})
 NOTIFY = json.dumps({"jsonrpc": "2.0", "method": "notify", "params": {"progressToken": "p-1", "progress": 1}})
 # A run's p99 rests on a hundredth of its control requests: CONTROL_RATE offers more of them where that decides.
-CONTROL = load(int(os.environ.get("CONTROL_RATE", "100")), 4, message("echo", {}))
+CONTROL = load(int(os.environ.get("CONTROL_RATE", "100")), 4, message("status", {}))
 MCP = {"call": load(4000, 128, work(50_000)), "list": load(4000, 64, LIST),
        "notify": load(5000, 64, NOTIFY, ok="202"), "progress": load(1000, 64, ECHO, path="/rpc/stream"),
        "control": CONTROL}

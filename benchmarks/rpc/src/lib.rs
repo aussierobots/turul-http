@@ -271,7 +271,8 @@ impl JsonRpcHandler for Methods {
         _session: Option<SessionContext>,
     ) -> Result<Value, RpcError> {
         match method {
-            "echo" => Ok(serde_json::to_value(params).expect("parameters serialise")),
+            // `status` is the control probe's: the same answer, told apart by its method.
+            "echo" | "status" => Ok(serde_json::to_value(params).expect("parameters serialise")),
             "work" => {
                 let params = serde_json::to_value(params).expect("parameters serialise");
                 let number = |name| params[name].as_u64().unwrap_or(0);
@@ -381,7 +382,7 @@ fn dispatcher(
 ) -> JsonRpcDispatcher<RpcError> {
     let mut methods = JsonRpcDispatcher::new();
     methods.register_methods(
-        ["echo", "work", "wait", "notify"]
+        ["echo", "work", "wait", "notify", "status"]
             .map(str::to_owned)
             .to_vec(),
         Methods {
@@ -410,10 +411,23 @@ struct Service {
     /// The most bytes of a stream's frames a server joins into one write, when it joins them.
     coalesce: Option<usize>,
     /// Whether computing calls are spawned with the computing class, as `TURUL_RPC_TASK_CLASSES` asks.
-    classes: bool,
+    computing_class: bool,
+    /// Whether control calls are spawned with the control class, as `TURUL_RPC_CONTROL_CLASS` asks.
+    control_class: bool,
 }
 
 impl Service {
+    /// The class to spawn the message's dispatch with, where one is asked for. Nothing is parsed when none is.
+    fn class_of(&self, body: &str) -> Option<TaskClass> {
+        if !self.computing_class && !self.control_class {
+            return None;
+        }
+        class_by_method(body).filter(|class| match class {
+            TaskClass::Control => self.control_class,
+            _ => self.computing_class,
+        })
+    }
+
     fn new(coalesce: Option<usize>, compute: Option<RuntimeHandle>) -> Arc<Self> {
         let counters = Arc::<Counters>::default();
         let mut streams = StreamingJsonRpcDispatcher::new();
@@ -425,7 +439,8 @@ impl Service {
             streams,
             counters,
             coalesce,
-            classes: std::env::var_os("TURUL_RPC_TASK_CLASSES").is_some(),
+            computing_class: std::env::var_os("TURUL_RPC_TASK_CLASSES").is_some(),
+            control_class: std::env::var_os("TURUL_RPC_CONTROL_CLASS").is_some(),
         })
     }
 
@@ -530,9 +545,9 @@ async fn handle(
     };
     match path.as_str() {
         // As a framework would: what it knows to compute is dispatched as such, in the request's scope.
-        "/rpc" if service.classes && computes(body) => {
+        "/rpc" if let Some(class) = service.class_of(body) => {
             let (body, dispatching) = (body.to_owned(), Arc::clone(&service));
-            let task = cx.task().class(TaskClass::Cpu).spawn(async move {
+            let task = cx.task().class(class).spawn(async move {
                 let _in_flight = in_flight;
                 dispatching.methods.handle_batch(&body).await
             });
@@ -609,9 +624,13 @@ async fn handle(
     }
 }
 
-/// Whether the message calls what computes, by the method it names.
-fn computes(body: &str) -> bool {
-    serde_json::from_str::<Value>(body).is_ok_and(|message| message["method"] == "work")
+/// The class of task a framework would give the message, by the method it names, where it is not the ordinary one.
+fn class_by_method(body: &str) -> Option<TaskClass> {
+    match serde_json::from_str::<Value>(body).ok()?["method"].as_str()? {
+        "work" => Some(TaskClass::Cpu),
+        "status" => Some(TaskClass::Control),
+        _ => None,
+    }
 }
 
 /// Puts the time of sending in a frame: beside the progress, or in the result.
@@ -1875,9 +1894,19 @@ async fn follow_one(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_computing_call_is_told_by_its_method_however_it_is_spaced() {
-        assert!(computes(r#"{"jsonrpc": "2.0", "id": 1, "method": "work"}"#));
-        assert!(!computes(r#"{"method":"echo","params":{"method":"work"}}"#));
+    fn a_call_is_classed_by_its_method_however_it_is_spaced() {
+        assert_eq!(
+            class_by_method(r#"{"jsonrpc": "2.0", "id": 1, "method": "work"}"#),
+            Some(TaskClass::Cpu)
+        );
+        assert_eq!(
+            class_by_method(r#"{"method": "status"}"#),
+            Some(TaskClass::Control)
+        );
+        assert_eq!(
+            class_by_method(r#"{"method":"echo","params":{"method":"work"}}"#),
+            None
+        );
     }
 
     use super::*;
