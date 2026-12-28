@@ -358,7 +358,7 @@ def harness_row(process):
     row = dict(f.split("=", 1) for f in said.strip().splitlines()[-1].split("\t") if "=" in f)
     if process.returncode:
         row["failures"] = str(max(1, int(row.get("failures", 0))))
-        row["errors"] = "driver: " + " ".join(complained.split())[-200:]
+        row["errors"] = row["failure_classes"] = "driver: " + " ".join(complained.split())[-300:]
     return row
 
 
@@ -881,6 +881,7 @@ def agent(name, loads, scratch, live_case=False):
     done = {key: int(done[f"done_{key}"]) for key in
             ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}
     invalid = [f"failures {row['failures']}"] if row["failures"] else []
+    invalid += [driver["errors"] for driver in (cancelled, streamed) if driver and "errors" in driver]
     if int(probed["failures"]):
         invalid.append(f"probe {probed['failures']}")
     invalid += verify.agreed(done, passed)
