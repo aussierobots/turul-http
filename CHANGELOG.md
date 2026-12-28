@@ -8,6 +8,9 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `RequestContext::spawn_blocking`: a blocking job on the request's scope. It is dropped with the request while it waits for a thread, and runs on once started.
+- `Decoder::last_event_id` changes at the blank line that ends a block, not when the `id` line is read, so a stream cut inside an event no longer reports that event's id.
+- `turul-sse` with `stream`: `EventReader`, which reads the events of a response body with `next().await`, and `EventStream::response`, a `200` event-stream response.
 - Workload guides in `docs/workloads/`, and two examples with `turul-rpc`: `rpc-tools` (calls, computation, cancellation, limits) and `rpc-stream` (streamed results over SSE, plain and over TLS).
 - Limits, all off by default: `Config::max_handlers` and `max_streams`, `ClientConfig::max_connections_per_authority`, `max_connections` and `connect_timeout`; `RequestContext::reserve_stream`; `HttpError::Saturated` and `StreamsFull`. A zero timeout is now refused at build. A `Config` or `ClientConfig` that names every field must change.
 - `RequestContext::task()`: a task on the request's scope with a class, as in `cx.task().class(TaskClass::Cpu).spawn(work)`. It is cancelled with the request.
@@ -21,8 +24,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- ADR-001 and the guides said less than happens when a client leaves with its request body unread: a silent stream is not ended by any deadline.
-- Examples bound their waits, `rpc-tools` parses a message once, and `rpc-stream` checks what a stream carried and in what order.
+- ADR-001 and the guides said less than happens when a client leaves with its request body unread, even one sent in full: a silent stream is not ended by any deadline.
+- Example tests bound their waits, `rpc-tools` parses a message once, and `rpc-stream` checks what a stream carried and in what order.
 - A client that stopped reading held its connection for good.
 - A TLS peer that had not finished its handshake made `shutdown` take its whole grace.
 - `Body::limited` lets nothing follow its `TooLarge` error; trailers used to.

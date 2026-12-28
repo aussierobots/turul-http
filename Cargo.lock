@@ -378,9 +378,9 @@ dependencies = [
  "async-trait",
  "futures-core",
  "futures-rustls",
- "http-body",
  "rcgen",
  "serde_json",
+ "thiserror",
  "turul-http",
  "turul-rpc",
  "turul-rt",
@@ -393,6 +393,7 @@ version = "0.0.1"
 dependencies = [
  "async-trait",
  "serde_json",
+ "thiserror",
  "turul-http",
  "turul-rpc",
  "turul-rt",
@@ -402,7 +403,6 @@ dependencies = [
 name = "example-sse-ticker"
 version = "0.0.1"
 dependencies = [
- "http-body",
  "turul-http",
  "turul-rt",
  "turul-sse",

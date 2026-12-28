@@ -11,7 +11,8 @@ use crate::error::StreamsFull;
 #[cfg(feature = "hyper")]
 use crate::places::{Held, Places};
 use turul_rt_core::{
-    CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle, TaskBuilder,
+    CancellationToken, CancelledFuture, Instant, JoinHandle, MaybeSend, ScopeHandle,
+    SpawnBlockingError, TaskBuilder,
 };
 
 use bytes::Bytes;
@@ -211,6 +212,22 @@ impl RequestContext {
             Owner::Lent { scope, .. } => scope.spawn(future),
             #[cfg(feature = "hyper")]
             Owner::Served(served) => served.scope().spawn(future),
+        }
+    }
+
+    /// Runs `job`, which blocks its thread, on the runtime's threads for blocking work, owned by the request's scope.
+    /// A job still waiting for a thread is dropped when the request ends. One that has started runs to its end, so a
+    /// long one looks at [`RequestContext::cancelled`], or a token of its own, and stops itself. The threads, their
+    /// limits and the refusals are the runtime's.
+    pub fn spawn_blocking<F, R>(&self, job: F) -> Result<JoinHandle<R>, SpawnBlockingError>
+    where
+        F: FnOnce() -> R + MaybeSend + 'static,
+        R: MaybeSend + 'static,
+    {
+        match &self.owner {
+            Owner::Lent { scope, .. } => scope.spawn_blocking(job),
+            #[cfg(feature = "hyper")]
+            Owner::Served(served) => served.scope().spawn_blocking(job),
         }
     }
 

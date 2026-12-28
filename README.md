@@ -130,9 +130,11 @@ The defaults need no setting. The [workload guides](docs/workloads/README.md) sa
 | Crate | Contains |
 | --- | --- |
 | [`turul-http`](crates/turul-http) | Handlers, bodies, server and client. Names no backend |
-| [`turul-sse`](crates/turul-sse) | Server-sent event encoder and decoder. Needs no runtime unless you enable `stream` |
+| [`turul-sse`](crates/turul-sse) | Server-sent event encoder and decoder, which need no runtime; with `stream`, `EventStream` writes a response and `EventReader` reads one |
 
 ## Examples
+
+Each native example is a short program, with what it checks in its `tests/`.
 
 | Example | Shows |
 | --- | --- |

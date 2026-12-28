@@ -1,6 +1,6 @@
 # Short calls beside computing ones
 
-Tool calls over JSON-RPC are the usual case: most answer at once, a few compute for milliseconds, and some are cancelled. [`rpc-tools`](../../examples/rpc-tools) serves this shape with `turul-rpc`, first with no configuration and then with limits.
+Tool calls over JSON-RPC are the usual case: most answer at once, a few compute for milliseconds, and some are cancelled. [`rpc-tools`](../../examples/rpc-tools) serves this shape with `turul-rpc`, on its defaults in the program and with limits in its tests.
 
 ```bash
 TURUL_RT_NATIVE_PROFILE=mixed-compute cargo run -p example-rpc-tools
@@ -10,7 +10,7 @@ TURUL_RT_NATIVE_PROFILE=mixed-compute cargo run -p example-rpc-tools
 
 A handler runs in its connection's task. Work it needs beside that goes on the request's scope, where it ends with the request: `cx.spawn(work)`, or with a class when it computes:
 
-<!-- snippet: examples/rpc-tools/src/main.rs#classify -->
+<!-- snippet: examples/rpc-tools/src/lib.rs#classify -->
 ```rust
 // On the request's scope, so it is cancelled with the request.
 let computed = cx

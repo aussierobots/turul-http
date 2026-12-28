@@ -29,6 +29,8 @@ pub struct Decoder {
     scanned: usize,
     started: bool,
     last_event_id: Option<String>,
+    /// The id read so far, which becomes the last event id at the blank line that ends its block.
+    id: Option<String>,
     event_type: String,
     data: String,
     has_data: bool,
@@ -57,7 +59,7 @@ impl Decoder {
     /// between its lines. A line or an event of exactly `limit` bytes is accepted and one more is refused, however the
     /// stream is cut into chunks, and the total over many events is not limited. After an error the decoder is
     /// finished: events completed in the same chunk are not returned, and a new decoder reads the next stream.
-    /// The decoder keeps at most four limits (a partial line, the data of the event, its type and the last event id)
+    /// The decoder keeps at most five limits (a partial line, the data of the event, its type, and an id read and the last one kept)
     /// plus the chunk being pushed, which is copied once before it is scanned, so a caller that wants a hard bound on
     /// memory bounds its chunks too. `usize::MAX` leaves
     /// it unbounded, which is only for streams you trust.
@@ -69,13 +71,14 @@ impl Decoder {
             scanned: 0,
             started: false,
             last_event_id: None,
+            id: None,
             event_type: String::new(),
             data: String::new(),
             has_data: false,
         }
     }
 
-    /// The last `id` seen, which a client sends back as `Last-Event-ID` when it reconnects.
+    /// The `id` of the last block that ended, with or without data, which a client sends back as `Last-Event-ID` when it reconnects.
     pub fn last_event_id(&self) -> Option<&str> {
         self.last_event_id.as_deref()
     }
@@ -159,7 +162,7 @@ impl Decoder {
                 self.data.push('\n');
                 self.has_data = true;
             }
-            "id" if !value.contains('\0') => self.last_event_id = Some(value.to_owned()),
+            "id" if !value.contains('\0') => self.id = Some(value.to_owned()),
             "retry" if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) => {
                 if let Ok(millis) = value.parse() {
                     items.push(Item::Retry(millis));
@@ -170,6 +173,7 @@ impl Decoder {
     }
 
     fn dispatch(&mut self, items: &mut Vec<Item>) {
+        self.last_event_id.clone_from(&self.id);
         let event_type = std::mem::take(&mut self.event_type);
         if !self.has_data {
             return;

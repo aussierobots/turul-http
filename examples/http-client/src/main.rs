@@ -1,35 +1,15 @@
-//! The client pools connections: two requests to one server share one. A deadline and a cancellation token each end
-//! a request the server never answers.
+//! The client pools connections, so two requests to one server share one, and a deadline ends a request the server
+//! never answers.
 
-use std::future::pending;
 use std::time::Duration;
 
+use example_http_client::serve;
 use turul_http::hyper::{Client, Server};
 use turul_http::prelude::*;
 use turul_rt::prelude::*;
 
-async fn serve(request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
-    if request.uri().path() == "/stuck" {
-        return pending().await;
-    }
-    Response::new(Body::from(
-        cx.remote_addr
-            .map(|addr| addr.port())
-            .unwrap_or(0)
-            .to_string(),
-    ))
-}
-
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Bounds every wait in `run`, so that a fault fails the run instead of hanging it.
-    RuntimeHandle::current()
-        .timeout(Duration::from_secs(60), run())
-        .await?
-}
-
-async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let handle = RuntimeHandle::current();
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let server = Server::builder()
         .listener(listener)
@@ -38,55 +18,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::builder()
         .connector(TcpConnector::new(Net::current()?))
         .build()?;
-    let at = |path: &str| format!("http://{}{path}", server.local_addr()).parse::<Uri>();
+    let get = |path: &str| {
+        Request::builder()
+            .uri(format!("http://{}{path}", server.local_addr()))
+            .body(Body::empty())
+    };
 
-    let mut ports = Vec::new();
     for _ in 0..2 {
-        let request = Request::builder().uri(at("/port")?).body(Body::empty())?;
-        let response = client.send(request, SendOptions::default()).await?;
-        ports.push(response.into_body().collect(64).await?);
+        let response = client.send(get("/port")?, SendOptions::default()).await?;
+        let port = response.into_body().collect(64).await?;
+        println!("came from client port {}", String::from_utf8_lossy(&port));
     }
-    println!(
-        "both requests came from client port {}",
-        String::from_utf8_lossy(&ports[0])
-    );
-    assert_eq!(ports[0], ports[1], "the pooled connection was reused");
-    assert_eq!(client.idle_connections(), 1);
 
-    let late = SendOptions {
+    let handle = RuntimeHandle::current();
+    let options = SendOptions {
         deadline: Some(handle.now() + Duration::from_millis(100)),
         cancel: None,
     };
-    let timed_out = client
-        .send(
-            Request::builder().uri(at("/stuck")?).body(Body::empty())?,
-            late,
-        )
-        .await;
-    assert!(matches!(timed_out, Err(HttpError::Timeout)));
-    println!("a stuck request ended with: {}", timed_out.unwrap_err());
-
-    let token = CancellationToken::new();
-    let stopper = token.clone();
-    let later = handle.clone();
-    handle.spawn(async move {
-        later
-            .sleep_until(later.now() + Duration::from_millis(50))
-            .await;
-        stopper.cancel();
-    });
-    let options = SendOptions {
-        deadline: None,
-        cancel: Some(token),
-    };
-    let cancelled = client
-        .send(
-            Request::builder().uri(at("/stuck")?).body(Body::empty())?,
-            options,
-        )
-        .await;
-    assert!(matches!(cancelled, Err(HttpError::Cancelled)));
-    println!("a stuck request ended with: {}", cancelled.unwrap_err());
+    if let Err(error) = client.send(get("/stuck")?, options).await {
+        println!("a stuck request ended with: {error}");
+    }
     server.shutdown(Duration::from_secs(1)).await;
     Ok(())
 }

@@ -6,18 +6,21 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Streamed JSON-RPC results as server-sent events, with the defaults and then over TLS with limits"
+description = "Streamed JSON-RPC results as server-sent events, on the defaults; its tests run over TLS with limits"
 publish = false
 
 [dependencies]
 turul-rt = { workspace = true }
-turul-http = { workspace = true, features = ["hyper", "tls"] }
+turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 turul-rpc = { workspace = true }
 async-trait = { workspace = true }
 serde_json = { workspace = true }
 futures-core = { workspace = true }
-http-body = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+turul-http = { workspace = true, features = ["hyper", "tls"] }
 futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 rcgen = { workspace = true }
 

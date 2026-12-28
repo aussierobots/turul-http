@@ -34,7 +34,7 @@ Both sides keep connections open without being asked. A client reuses one only a
 
 ## Zero configuration and overrides
 
-<!-- snippet: examples/rpc-tools/src/main.rs#server -->
+<!-- snippet: examples/rpc-tools/src/lib.rs#server -->
 ```rust
 let server = Server::builder()
     .listener(listener)
@@ -66,7 +66,7 @@ The host speaks HTTP, so the handler and body types carry over and the server do
 | Serve | `wasi::serve`, once for each request the host passes in | not possible |
 | Call | `wasi::WasiClient` | `fetch::FetchClient` |
 | TLS, connections, admission | the host's | the host's |
-| `Config` | the request timeout; the other limits are the host's | no server |
+| Server settings | `wasi::ServeConfig`: the request timeout and the body and frame limits; connections are the host's | no server |
 | A departed client | found only by a failed write, so a silent stream needs `Body::heartbeat` | not applicable |
 | Trailers | carried | a request's are dropped, a response's are not shown |
 

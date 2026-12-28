@@ -6,29 +6,16 @@ A stream is a response whose body is produced while it is sent. `turul-sse` fram
 
 After parsing the message, `rpc-stream`'s handler does this:
 
-<!-- snippet: examples/rpc-stream/src/main.rs#sse -->
+<!-- snippet: examples/rpc-stream/src/lib.rs#sse -->
 ```rust
 // Asked before the method runs, so a refusal leaves nothing done.
 if cx.reserve_stream().is_err() {
     return status(StatusCode::SERVICE_UNAVAILABLE);
 }
-let session = SessionContext {
-    session_id: String::new(),
-    metadata: Default::default(),
-    broadcaster: None,
-    timestamp: 0,
-    extensions: Default::default(),
-};
-let mut frames = service
-    .streams
-    .handle_request_streaming(message, session)
-    .await;
-let (events, body) = EventStream::channel(service.stream_config, cx.shutdown());
-service.producing.0.fetch_add(1, Ordering::SeqCst);
-let running = One(service.producing.clone());
+let mut frames = streams.handle_request_streaming(message, session()).await;
+let (events, response) = EventStream::response(stream, cx.shutdown());
 // On the request's scope: it ends when the response does, or when the client goes away.
 cx.spawn(async move {
-    let _running = running;
     let runtime = RuntimeHandle::current();
     while let Some(frame) = poll_fn(|cx| frames.as_mut().poll_next(cx)).await {
         let event = Event {
@@ -44,18 +31,14 @@ cx.spawn(async move {
             .await;
     }
 });
-let mut response = Response::new(body);
-response
-    .headers_mut()
-    .insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
 ```
 
 1. The handler returns the head and the body at once, so `request_timeout` does not bound the stream.
-2. The producer runs on the request's scope, and is cancelled when the client goes away. Read the request body before returning the stream, as here: a client that leaves with its body unfinished and unread is [not noticed](cancellation.md#a-body-left-unread) by a silent stream.
+2. The producer runs on the request's scope, and is cancelled when the client goes away. Read the request body before returning the stream, as here: a client that leaves with its body unread is [not noticed](cancellation.md#a-body-left-unread) by a silent stream.
 3. An idle stream sends a keep-alive comment.
 4. The stream ends when its sender is dropped, when the client leaves, or cleanly when the server shuts down.
 
-Set `Content-Type: text/event-stream` yourself. A client reads frames from the body and feeds them to `turul_sse::Decoder`. Reconnecting, and resuming from `Last-Event-ID`, are the application's: the transport replays nothing. [`rpc-stream`](../../examples/rpc-stream) runs the reservation, the client leaving and shutdown; [`sse-ticker`](../../examples/sse-ticker) reads events with their fields.
+`EventStream::response` sets `Content-Type: text/event-stream` and `Cache-Control: no-cache`; a handler that builds its own response takes the body from `EventStream::channel`. A client reads with `turul_sse::EventReader`: `events.next().await` gives each event, takes from the body only as it is asked, and returns a failed body as an error, not as an end. Without the `stream` feature, `turul_sse::Decoder` reads chunks from any source. Reconnecting is the application's, with `last_event_id()` and `retry()`: the transport replays nothing. [`rpc-stream`](../../examples/rpc-stream) runs the reservation, the client leaving and shutdown; [`sse-ticker`](../../examples/sse-ticker) reads events with their fields.
 
 ## Backpressure
 

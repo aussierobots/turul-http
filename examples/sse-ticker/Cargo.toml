@@ -13,7 +13,6 @@ publish = false
 turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
-http-body = { workspace = true }
 
 [lints]
 workspace = true

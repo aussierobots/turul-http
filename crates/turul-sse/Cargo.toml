@@ -14,11 +14,12 @@ documentation = "https://docs.rs/turul-sse"
 publish = false
 
 [features]
-# `EventStream`: server-sent events written into an HTTP response body.
-stream = ["dep:turul-http", "dep:turul-rt-core"]
+# `EventStream` writes server-sent events into an HTTP response body, and `EventReader` reads them from one.
+stream = ["dep:http-body", "dep:turul-http", "dep:turul-rt-core"]
 
 [dependencies]
 bytes = { workspace = true }
+http-body = { workspace = true, optional = true }
 thiserror = { workspace = true }
 turul-http = { workspace = true, optional = true }
 turul-rt-core = { workspace = true, optional = true }
@@ -38,6 +39,10 @@ futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 
 [[test]]
 name = "stream"
+required-features = ["stream"]
+
+[[test]]
+name = "reader"
 required-features = ["stream"]
 
 [lints]

@@ -33,6 +33,7 @@ run "test, TLS" cargo test -p turul-http --features hyper,tls --test tls
 run "test, soak harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-soak --features turul-rt/tokio
 run "test, concurrency harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-concurrency --features turul-rt/tokio
 run "test, RPC harness checks on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-http-rpc --features turul-rt/tokio
+run "test, SSE on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-sse --features stream
 run "test, the preludes with no feature" cargo test -p turul-http --test prelude
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
 run "clippy, plain hyper control" cargo clippy --manifest-path benchmarks/hyper-control/Cargo.toml --all-targets -- -D warnings

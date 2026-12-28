@@ -47,8 +47,8 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D5 scope tasks | Tasks on the request scope drop with the client | `disconnect_cancels_the_request` | ✓ | ✓ | **Verified** | Killed by the mutation of D3 |
 | D5 outside the scope | Work started with `RuntimeHandle::spawn` is not cancelled | `disconnect_leaves_work_outside_the_request_running` (the work's tick count keeps advancing after the disconnect) | ✓ | ✓ | **Verified** | |
 | D5 deadline | `503` and the handler dropped | `deadline_answers_503` | ✓ | ✓ | **Verified** | |
-| D5 unread body, handler running | The deadline ends a request whose client left with its body unfinished and unread, kept or dropped | `unread_body_disconnect_ends_at_the_deadline`; failed with `request_timeout: None` | ✓ | ✓ | **Verified** | |
-| D5 unread body, writing stream | The next write finds the client gone | `unread_body_disconnect_ends_a_writing_stream`; failed with the heartbeat removed | ✓ | ✓ | **Verified** | |
+| D5 unread body, handler running | The deadline ends a request whose client left with its body unread, kept or dropped | `unread_body_disconnect_ends_at_the_deadline`; failed with `request_timeout: None` | ✓ | ✓ | **Verified** | |
+| D5 unread body, writing stream | A following write finds the client gone | `unread_body_disconnect_ends_a_writing_stream`; failed with the heartbeat removed | ✓ | ✓ | **Verified** | |
 | D5 unread body, silent stream | Nothing ends it before shutdown | none; observed on both backends over 6 s | – | – | **Known gap** | A bound is not decided |
 | D5 pipelined request | Not detected until the handler or deadline ends the request | none | – | – | **Unverified** | |
 | D6 | `Listener` (turul-rt's), `Acceptor`, `Connector` over `futures_io`, `TcpConnector`, TLS (`tls::{TlsListener, TlsConnector}`), ALPN refusal | conformance in the clear and over TLS; `two_runtimes.rs`, `tls.rs` (mTLS, wrong name, untrusted, stalled handshake) | ✓ | ✓ | **Verified** |
@@ -56,6 +56,8 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D8 | Limits | `body_and_header_limits`, `head_field_limit_is_enforced_at_the_limit`, `head_size_limit_is_enforced_at_the_limit`; `body.rs`; `format.rs` | ✓ | ✓ | **Verified** | |
 | D9 | Client: pool keyed by scheme, host and port; reuse only when open; per-authority limit and idle timeout; retry only an unsent request; deadline and cancel; `HttpError` kinds | conformance `pool_reuses_connections`, `client_deadline_and_cancel`; `client.rs` (retry: `a_request_a_dead_pooled_connection_hands_back_is_sent_once`; several stale: `a_request_passes_over_every_dead_pooled_connection_and_arrives_once`; during a retry: `a_deadline_or_cancel_ends_a_retry_and_nothing_is_replayed`; a send already cancelled or expired: `a_send_already_cancelled_or_expired_sends_nothing`); `a_response_cut_short_fails_the_body_with_its_source`; loom `pool::model` | ✓ | ✓ | **Verified** | |
 | D10 | Encoder; decoder (splits, BOM, CR/LF/CRLF, limits); `EventStream` keep-alive, slow-client cut, shutdown end, `closed()` | `format.rs` (property tests), `stream.rs` (on each backend) | ✓ | ✓ | **Verified** | Keep-alive is timed on a real clock; the linear-time check is a wall-clock bound |
+| D4 | `spawn_blocking`: a waiting job dropped with its request, a started one runs on | `blocking.rs` (native and tokio) | ✓ | ✓ | **Verified** | |
+| D10 | `EventStream::response`; `EventReader`: order, ids and `retry`, a failed body and a decoder limit as errors, a wait given up, backpressure, a dropped reader | `reader.rs` (on the backend `TURUL_BACKEND` names), the examples' tests | ✓ | ✓ | **Verified** | |
 | D11 | One conformance table on every backend | `conformance.rs` (every check, every backend, both flavours) | ✓ | ✓ | **Verified** | |
 
 ### D12, execution, providers and frameworks

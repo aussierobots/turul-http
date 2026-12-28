@@ -59,7 +59,8 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | CI and pins | PASS at the revision given | pin turul-rt `7a86038`; every gate in one run from clean clones (macOS), and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `b5f036d` |
 | Shutdown with a TLS peer still in its handshake | PASS | `tests/stalls.rs`, on both backends; failed first with 3.001 s of 3 s on native | `d457714` |
 | A peer that stops reading | PASS | `tests/stalls.rs`, plain and TLS on both backends: dropped, its place reused and its request cancelled; a slow reader, a silent stream and a handshake are not. Cost ([performance.md](performance.md), turul-rt `2dc6f69`): no CPU difference shown; on `mcp-long` whole-run notify p99 1.57×, cause not looked into; TLS not measured | `d457714` |
-| A client that leaves with its request body unread | PARTIAL | bounded by `request_timeout` or the next write (two conformance checks on both backends); a stream that writes nothing is held until shutdown, a known gap (ADR-001 D5) | this change |
+| A client that leaves with its request body unread | PARTIAL | bounded by `request_timeout` or a following write (two conformance checks on both backends); a stream that writes nothing is held until shutdown, even after a 64 KiB body sent in full, a known gap (ADR-001 D5) | this change |
+| Adopt turul-rpc 0.2.6 in the RPC examples, once it is on crates.io: `turul_rpc::prelude`, `SessionContext::new`, `turul_rpc::batch`, typed-function handlers where they fit; no hand-built session or redundant imports. 0.2.5 until then | PENDING | | |
 
 ## Results
 

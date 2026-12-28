@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use thiserror::Error;
-use turul_http::{Body, BodyError, BodySender, Limits};
+use turul_http::http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderValue};
+use turul_http::{Body, BodyError, BodySender, Limits, Response};
 use turul_rt_core::{CancellationToken, RuntimeHandle};
 
 use crate::{EncodeError, Event, encode_comment};
@@ -55,6 +56,19 @@ impl EventStream {
             .heartbeat(config.keep_alive, encode_comment("keep-alive"))
             .until(shutdown);
         (EventSender { sender, config }, body)
+    }
+
+    /// [`EventStream::channel`] in a `200` response that says it is an event stream and is not to be cached.
+    pub fn response(
+        config: StreamConfig,
+        shutdown: &CancellationToken,
+    ) -> (EventSender, Response<Body>) {
+        let (sender, body) = Self::channel(config, shutdown);
+        let mut response = Response::new(body);
+        let headers = response.headers_mut();
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        (sender, response)
     }
 }
 

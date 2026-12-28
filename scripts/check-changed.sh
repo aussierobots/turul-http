@@ -82,6 +82,9 @@ else
   [ -n "$http$sse" ] && run cargo test -p turul-sse --features stream
   for harness in $(unique "$harnesses"); do run cargo test -p "turul-http-$harness"; done
   for example in $(unique "$examples"); do
+    run cargo test -q -p "example-$example"
+    run env TURUL_BACKEND=tokio cargo test -q -p "example-$example" --features turul-rt/tokio
+    [ -f "examples/$example/src/main.rs" ] || continue
     run cargo run -q -p "example-$example"
     run env TURUL_BACKEND=tokio cargo run -q -p "example-$example" --features turul-rt/tokio
   done
