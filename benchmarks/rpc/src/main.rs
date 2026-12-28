@@ -231,9 +231,10 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
         .map(|(class, count)| format!("{class}:{count}"))
         .collect();
     print!(
-        "\tservice_p50_us={}\tservice_p99_us={}\tconnect_ms={connect_ms}\tfailure_classes={}",
+        "\tservice_p50_us={}\tservice_p99_us={}\tconnect_ms={connect_ms}\tunstarted={}\tfailure_classes={}",
         at(&report.service_micros, 0.5),
         at(&report.service_micros, 0.99),
+        report.unstarted,
         if classes.is_empty() {
             "-".to_owned()
         } else {

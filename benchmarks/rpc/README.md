@@ -32,7 +32,7 @@ turul-rt's `rpc/` figures are a different measurement and are not this harness's
 
 - `turul-http-rpc check ADDR PATH BODY` asks once and holds the reply to the one correct answer, by the code that checks the workloads above. No `oha` load is offered to a server it has not passed against.
 - `oha` reports the bytes of all the replies it read, which must be the checked length times the number of replies. Where a study records each reply (`fixed`, the short requests of `mixed`, the loads of `agent`), each length is checked too. A reply of the right length with wrong content is found only by the probe's sample.
-- A load driver that fails its own verification fails the row.
+- A load driver that fails its own verification fails the row. A cancelling client of the unmeasured first second may leave before its request reaches a handler, while the loads are still opening their connections; those are counted (`cancel_unstarted`), and the handlers that ran and they must add up to the operations. A measured one fails the row.
 - `turul-http-rpc probe ADDR SECONDS PATH BODY ...` runs beside an `agent` load, asking 20 times a second in turn and checking each reply as `check` does.
 - The server prints what it did when it stops (`done_*`). `verify.py` holds that to what the clients saw in `agent`, `fixed`, `check` and the `oha` cases of `ceiling`. In `mixed` and the load-driver cases of `ceiling`, where the driver checks its own replies, the server must have refused nothing.
 - `workload_version` is the version of the load definitions in `ceiling.py`, to be raised whenever a request or a mix changes. `summary.py` never pools two versions, and leaves out a row that is not `validated=yes`, naming why (`invalid=`).

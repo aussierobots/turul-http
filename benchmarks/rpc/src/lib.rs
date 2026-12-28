@@ -1482,6 +1482,8 @@ pub struct Report {
     pub release_micros: Vec<u64>,
     /// Operations a client left whose handler the server did not report as dropped.
     pub unreleased: u64,
+    /// Operations a client left, in the unmeasured first second, before their request reached a handler.
+    pub unstarted: u64,
 }
 
 impl Report {
@@ -1522,10 +1524,10 @@ impl Report {
             Workload::Notify => server.notified,
             _ => return Ok(()),
         };
-        if handled != self.passed {
+        if handled + self.unstarted != self.passed {
             return Err(format!(
-                "handlers ran {handled} times for {} operations",
-                self.passed
+                "handlers ran {handled} times for {} operations, {} left before reaching one",
+                self.passed, self.unstarted
             ));
         }
         Ok(())
@@ -1974,7 +1976,9 @@ pub async fn drive(
                     });
                 }
                 Some(_) => {}
-                None => report.unreleased += 1,
+                None if measured => report.unreleased += 1,
+                // No handler ran for it, or the counts that `verify` compares would not add up.
+                None => report.unstarted += 1,
             }
         }
         report.release_micros.sort_unstable();
@@ -2445,6 +2449,19 @@ mod tests {
         for (what, report) in cases {
             assert!(report.verify(Workload::Cancel).is_err(), "{what}");
         }
+        // A client of the unmeasured first second that left before its request reached a handler: nothing to release,
+        // as long as the handlers that did run and these add up to the operations.
+        let early = |unstarted| Report {
+            unstarted,
+            server: Some(Stats {
+                entered: 3,
+                released: 3,
+                ..server
+            }),
+            ..good()
+        };
+        assert_eq!(early(1).verify(Workload::Cancel), Ok(()));
+        assert!(early(2).verify(Workload::Cancel).is_err(), "one too many");
         let lost = Report {
             server: Some(Stats {
                 notified: 3,

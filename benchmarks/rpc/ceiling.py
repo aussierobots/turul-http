@@ -865,7 +865,7 @@ def agent(name, loads, scratch, live_case=False):
                    live_outstanding=streamed["outstanding"],
                    # A stream that never sent all that was due has events in no other figure.
                    live_failures=int(streamed["failures"]) + int(streamed["unfinished"]))
-    row.update(release_p50_us=cancelled["release_p50_us"])
+    row.update(release_p50_us=cancelled["release_p50_us"], cancel_unstarted=cancelled.get("unstarted", "-"))
     row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
