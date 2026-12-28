@@ -41,7 +41,7 @@ cancelled computation stopped.
 
 `agent` offers traffic shaped like an A2A or MCP server's, every request load from oha at a fixed rate, so that every
 server does the same work and its CPU compares: `a2a` is message sends, streamed sends, task polls, short tool work and
-a control probe; `mcp` is tool calls, a large list reply, notifications, streamed progress and the probe; `mcp-busy`
+a control probe; `mcp` is tool calls, a large list reply, streamed progress and the probe; `mcp-busy`
 adds 10 ms tool calls that yield, and `mcp-long` and
 `mcp-heavy` ones that do not. Cancelling clients run beside each; `stranded` and `leaked` count what the server still
 holds after the load. `cores` is the server's CPU over one window of its own
@@ -740,15 +740,14 @@ def load(rate, connections, body, path="/rpc", ok="200"):
 LIST = message("echo", {"tools": [{"name": f"tool-{n}", "description": "Look up one record by its identifier.",
                                    "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}},
                                                    "required": ["id"]}} for n in range(24)]})
-NOTIFY = json.dumps({"jsonrpc": "2.0", "method": "notify", "params": {"progressToken": "p-1", "progress": 1}})
 # A run's p99 rests on a hundredth of its control requests: CONTROL_RATE offers more of them where that decides.
 # A request for a stream: the method decides how its frames come to the server's producer, and every one of them sends
 # the same sixteen events.
 STREAM = ECHO.replace('"echo"', '"stream"')
 CONTROL = load(int(os.environ.get("CONTROL_RATE", "100")), 4, message("status", {}))
-MCP = {"call": load(4000, 128, work(50_000)), "list": load(4000, 64, LIST),
-       "notify": load(5000, 64, NOTIFY, ok="202"), "progress": load(1000, 64, STREAM, path="/rpc/stream"),
-       "control": CONTROL}
+# No notification from the client: MCP 2026-07-28 has none over Streamable HTTP.
+MCP = {"call": load(6200, 160, work(50_000)), "list": load(6200, 80, LIST),
+       "progress": load(1600, 80, STREAM, path="/rpc/stream"), "control": CONTROL}
 AGENT = {
     "a2a": {"send": load(20_000, 128, ECHO), "stream": load(2000, 64, STREAM, path="/rpc/stream"),
             "poll": load(10_000, 64, message("echo", {"id": "task-0001", "historyLength": 0})),
@@ -762,8 +761,8 @@ AGENT = {
 CONNECTIONS, CANCELLING = 1000, 100
 # The version of the loads above. Raise it whenever a request or a mix changes: rows of two versions are not compared.
 # 1 is every `agent` row without it, whose `stream` and `progress` loads were answered with an error. 2 is those
-# whose cancel times ran on for seconds after the loads had ended.
-WORKLOAD_VERSION = 3
+# whose cancel times ran on for seconds after the loads had ended. 3 is those whose `mcp` shapes sent notifications.
+WORKLOAD_VERSION = 4
 
 
 def combined(total):
