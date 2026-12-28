@@ -106,6 +106,10 @@ name = "stalls"
 required-features = ["hyper", "tls"]
 
 [[test]]
+name = "unread"
+required-features = ["hyper", "tls"]
+
+[[test]]
 name = "two_runtimes"
 required-features = ["hyper"]
 
