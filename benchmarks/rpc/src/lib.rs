@@ -381,10 +381,10 @@ impl Stream for Frames {
                 result: json!({ "state": "completed" }),
             }
         } else {
-            JsonRpcFrame::Progress {
-                request_id,
-                progress: json!(this.sent),
-                progress_token: None,
+            // A notification has no id: the request it reports on is named by its token.
+            JsonRpcFrame::Notification {
+                method: "progress".into(),
+                params: Some(json!({ "progressToken": request_id, "progress": this.sent })),
             }
         })))
     }
@@ -727,7 +727,10 @@ fn class_by_method(body: &str) -> Option<TaskClass> {
 fn stamp(frame: &mut JsonRpcFrame) {
     let at = monotonic_ns();
     match frame {
-        JsonRpcFrame::Progress { progress, .. } => *progress = json!({ "seq": progress, "at": at }),
+        JsonRpcFrame::Notification {
+            params: Some(params),
+            ..
+        } => params["at"] = json!(at),
         JsonRpcFrame::FinalResult { result, .. } => result["at"] = json!(at),
         _ => {}
     }
@@ -910,7 +913,8 @@ fn frame(id: i64, number: u32) -> Value {
     if number == FRAMES {
         answered(id, json!({ "state": "completed" }))
     } else {
-        json!({ "jsonrpc": "2.0", "id": id, "_meta": { "progress": number } })
+        let params = json!({ "progressToken": id, "progress": number });
+        json!({ "jsonrpc": "2.0", "method": "progress", "params": params })
     }
 }
 
@@ -1142,13 +1146,13 @@ fn replied(got: &[u8], expected: &Template, id: i64) -> Result<(), Failure> {
 
 /// Takes the time of sending out of a stamped message.
 fn unstamp(mut message: Value) -> Option<(u64, Value)> {
-    if let Some(progress) = message.pointer_mut("/_meta/progress") {
-        let at = progress.get("at")?.as_u64()?;
-        *progress = progress.get("seq")?.clone();
-        return Some((at, message));
-    }
+    let stamped = if message.get("result").is_some() {
+        "result"
+    } else {
+        "params"
+    };
     let at = message
-        .get_mut("result")?
+        .get_mut(stamped)?
         .as_object_mut()?
         .remove("at")?
         .as_u64()?;
@@ -2267,7 +2271,7 @@ mod tests {
                 message["result"]["at"] = json!(monotonic_ns());
             } else {
                 let at = monotonic_ns();
-                message["_meta"]["progress"] = json!({ "seq": number, "at": at });
+                message["params"]["at"] = json!(at);
             }
             format!("data: {message}\n\n")
         };

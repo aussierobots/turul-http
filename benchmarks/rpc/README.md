@@ -38,6 +38,8 @@ turul-rt's `rpc/` figures are a different measurement and are not this harness's
 - `workload_version` is the version of the load definitions in `ceiling.py`, to be raised whenever a request or a mix changes. `summary.py` never pools two versions, and leaves out a row that is not `validated=yes`, naming why (`invalid=`).
 - `build.sh` builds the server with the revisions of this repository and `../turul-rt` in it (`+dirty` if a tree has changes); copies without `.git` pass `TURUL_HTTP_REV` and `TURUL_RT_REV`. A server built any other way reports `unknown`. The same line carries `rt_settings`, what the runtime says it runs with after precedence, so a preset's values are in the row.
 
+A progress frame is a JSON-RPC notification whose `progressToken` is the request's id. Stream figures from before that, whose frames were not notifications, are not comparable with later ones; `run.sh` rows carry no version to say so, only their date and revision.
+
 The `stream` loads of the `agent` study call one of three methods, which send the same bytes: `stream`, whose producer wakes itself before each frame; `stream-ready`, whose frames are all there when asked for; and `stream-woken`, whose frames another task hands over one at a time. The cases named `-ready` and `-woken` differ from their namesake in that alone.
 
 ## Kinds of load
