@@ -34,6 +34,21 @@ def unnamed(settings, binary):
     return [key for key in settings if key.startswith("TURUL_") and key.encode() not in binary]
 
 
+# What the runtime reports for each Tokio setting, given its value.
+TOKIO = {"EVENT_INTERVAL": "event_interval={}", "GLOBAL_QUEUE_INTERVAL": "global_queue_interval={}",
+         "BUSY_EVENTS": "busy_events={}", "EAGER_DRIVER_HANDOFF": "eager_driver_handoff=yes",
+         "DISABLE_LIFO_SLOT": "lifo_slot=no"}
+
+
+def ignored(settings, reported):
+    """The Tokio settings given that `reported`, what the runtime says it runs with, does not show. A binary built
+    without tuning names them and ignores them."""
+    used = reported.split(";")
+    prefix = "TURUL_RT_TOKIO_"
+    return [key for key, value in settings.items() if key.startswith(prefix)
+            and TOKIO.get(key.removeprefix(prefix), "unknown").format(value) not in used]
+
+
 def agreed(done, seen):
     """Reasons the server's counts (`done`) and the clients' (`seen`) do not agree. `seen` counts the replies that passed
     (`unary`, `notifications`, `streams`), the `events` read from held streams, and the requests a load generator gave up

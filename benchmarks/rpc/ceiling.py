@@ -277,6 +277,9 @@ def serve(name, scratch, index):
     # What the server says it made of its settings, and the TURUL_ settings it was given.
     given = ",".join(f"{k}={v}" for k, v in sorted(env.items()) if k.startswith("TURUL_") and k != "TURUL_BACKEND")
     configuration[name] = {**dict(f.split("=", 1) for f in said), "given": given or "-", "binary": binary}
+    if unused := verify.ignored(env, configuration[name].get("rt_settings", "")):
+        process.kill()
+        raise RuntimeError(f"{name} runs without {', '.join(unused)}")
     if WORKER_CPUS:
         try:
             pin_workers(process.pid)

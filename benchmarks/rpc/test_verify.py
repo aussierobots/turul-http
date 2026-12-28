@@ -1,7 +1,7 @@
 """The rules of `verify.py` reject what they must: `python3 -m unittest discover -s benchmarks/rpc`."""
 import unittest
 
-from verify import agreed, replies, unnamed, unplanned, within
+from verify import agreed, ignored, replies, unnamed, unplanned, within
 
 # 100 calls, 50 notifications and 20 streams, and one held stream's 30 events.
 SEEN = {"unary": 100, "notifications": 50, "streams": 20, "events": 30, "aborted": 0}
@@ -46,6 +46,15 @@ class Unnamed(unittest.TestCase):
         self.assertEqual(unnamed(["TURUL_RT_NATIVE_TURN", "TURUL_RPC_TASK_CLASSES", "OTHER"], binary), [])
         ignored = ["TURUL_RT_TOKIO_EVENT_INTERVAL", "TURUL_RPC_BLOCK_IN_PLACE"]
         self.assertEqual(unnamed(ignored, binary), ignored)
+
+
+class Ignored(unittest.TestCase):
+    def test_a_tokio_setting_the_runtime_does_not_report_is_found(self):
+        given = {"TURUL_RT_TOKIO_EVENT_INTERVAL": "7", "TURUL_RT_TOKIO_DISABLE_LIFO_SLOT": "1", "OTHER": "1"}
+        self.assertEqual(ignored(given, "workers=4;event_interval=7;lifo_slot=no"), [])
+        self.assertEqual(ignored(given, "workers=4;event_interval=default;lifo_slot=no"),
+                         ["TURUL_RT_TOKIO_EVENT_INTERVAL"])
+        self.assertEqual(ignored({"TURUL_RT_TOKIO_NEW_ONE": "1"}, "workers=4"), ["TURUL_RT_TOKIO_NEW_ONE"])
 
 
 class Agreed(unittest.TestCase):
