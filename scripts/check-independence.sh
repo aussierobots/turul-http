@@ -78,8 +78,19 @@ absent "SSE streams name no backend, facade or protocol" "^tokio$|$backends|$fac
 
 # Which backend runs is the facade's affair: an application selects nothing and names none.
 selection='cfg\(.*feature *= *"(native|tokio)"|turul[_-]rt[_-](native|tokio)|\.backend\("|backend *= *"|^turul-rt *=.*"(native|tokio)"'
-grep -rnE "$selection" examples benchmarks/rpc/src benchmarks/rpc/tests benchmarks/soak/src benchmarks/soak/tests benchmarks/concurrency/src benchmarks/concurrency/tests examples/*/Cargo.toml benchmarks/{rpc,soak,concurrency}/Cargo.toml
-case $? in
+# The one exception: the RPC benchmark's application-optimised Tokio arm, off unless its feature is built. Each entry is
+# a whole line of a named file, so anything else in those files is still found.
+excepted='^benchmarks/rpc/src/lib\.rs:[0-9]+: +turul_rt_tokio::block_in_place\(\|\| compute\(rounds\)\)$
+^benchmarks/rpc/tests/block_in_place\.rs:[0-9]+: +\.backend\("tokio"\)$
+^benchmarks/rpc/Cargo\.toml:[0-9]+:tokio-block-in-place = \["turul-rt/tokio", "dep:turul-rt-tokio"\]$
+^benchmarks/rpc/Cargo\.toml:[0-9]+:turul-rt-tokio = \{ workspace = true, optional = true \}$'
+found=$(grep -rnE "$selection" examples benchmarks/rpc/src benchmarks/rpc/tests benchmarks/soak/src benchmarks/soak/tests benchmarks/concurrency/src benchmarks/concurrency/tests examples/*/Cargo.toml benchmarks/{rpc,soak,concurrency}/Cargo.toml)
+status=$?
+if [ "$status" -eq 0 ]; then
+  printf '%s\n' "$found" | grep -vE "$excepted"
+  status=$?
+fi
+case $status in
   0) echo "FAIL: an example or harness selects or names a backend"; fail=1 ;;
   1) echo "ok   no example or harness selects or names a backend" ;;
   *) echo "FAIL: the examples and harnesses could not be read"; fail=1 ;;

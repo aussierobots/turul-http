@@ -57,7 +57,7 @@ Design: [ADR-002](docs/adr/ADR-002-public-surface-and-backend-selection.md).
 - An application chooses one backend for each runtime when it starts it, and native is the default. A scheduling policy is configuration of one backend, not a shared vocabulary or a feature for each policy.
 - Backend selection lives in turul-rt's facade (`Runtime::builder()`, `#[turul_rt::main]`). Examples and binaries use it as a downstream application would: none repeats `#[cfg]`, imports a backend or chooses one for itself.
 - No example-only crate or abstraction, and no dependency on another repository's examples.
-- One exception, approved by the maintainer: `benchmarks/rpc` has an off-by-default feature, `tokio-block-in-place`, that imports `turul_rt_tokio::block_in_place` under `#[cfg]` for the application-optimised Tokio arm (RT ADR-013 D11). No library, example or framework consumer does.
+- One exception, approved by the maintainer: `benchmarks/rpc` has an off-by-default feature, `tokio-block-in-place`, that imports `turul_rt_tokio::block_in_place` under `#[cfg]` for the application-optimised Tokio arm (RT ADR-013 D11). No library, example or framework consumer does, and `scripts/check-independence.sh` allows those lines alone.
 - A socket stays with the runtime that made it: a server or client takes its runtime from its listener or connector and refuses another. Nothing is taken from a process-wide default.
 - Design for any number of backends: adding one changes turul-rt's facade and nothing here. No registry, and no dynamic dispatch added to select one.
 - turul-rt never depends on turul-http.
