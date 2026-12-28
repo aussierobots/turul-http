@@ -19,4 +19,6 @@ HTTP/1.1 carries one request at a time, so **an open stream occupies a connectio
 
 Each connection holds up to 64 KiB of scratch buffer besides hyper's buffers. A stream's own buffering is on the [streaming](streaming.md) page.
 
+The profile **did not qualify** on the load it was chosen for, and costs more CPU than the default on very small requests. Measure the default on your load first.
+
 The runtime's side: [io-responsive](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/io-responsive.md). Measurements: [performance](../plans/performance.md). Many connections arriving at once: [connection bursts](../plans/connection-burst-investigation.md).

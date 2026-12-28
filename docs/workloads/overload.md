@@ -18,4 +18,4 @@ Nothing queues requests for later: a limit refuses at once, so a client should b
 
 **Past capacity, latency rises before anything is refused**, unless you have set a limit. A connection used again within a few milliseconds can wait behind the whole run queue. That was traced on one native setting; Tokio shows the wait too, at a lower cost, and its cause there was not traced ([performance](../plans/performance.md)). Limiting the work admitted keeps the queue short.
 
-The runtime's side: [overload](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/overload.md). The design: [ADR-005](../adr/ADR-005-admission-limits.md) (Proposed).
+The runtime's side: [refuse before accepting](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/overload.md#refuse-before-accepting), [overload](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/overload.md). The design: [ADR-005](../adr/ADR-005-admission-limits.md) (Proposed).

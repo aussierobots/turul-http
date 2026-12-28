@@ -25,4 +25,4 @@ The transport knows nothing of operation identifiers. A cancel *request*, naming
 
 `server.shutdown(grace)` stops accepting, lets requests in flight finish for up to `grace`, then cancels the rest.
 
-The runtime's side: [cancellation](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/cancellation.md).
+The runtime's side: [cancellation does not stop a computation](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/cancellation.md#cancellation-does-not-stop-a-computation), [cancellation](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/cancellation.md).
