@@ -72,6 +72,9 @@ class HandedOn(unittest.TestCase):
         self.assertIsNone(handed_on(self.ASKED, 100, 100))
         self.assertIn("99 of 100", handed_on(self.ASKED, 99, 100))
 
+    def test_the_rows_record_of_what_was_given_serves_as_the_settings(self):
+        self.assertIsNone(handed_on("TURUL_RPC_BLOCK_IN_PLACE=1,TURUL_RT_TOKIO_EVENT_INTERVAL=7", 40, 40))
+
     def test_none_is_run_in_place_unasked(self):
         self.assertIsNone(handed_on({}, 0, 100))
         self.assertIsNotNone(handed_on({}, 1, 100))

@@ -853,7 +853,7 @@ def check(name, loads, scratch, live_case=False):
     if in_flight or entered != released:
         reasons.append(f"stranded {in_flight} leaked {entered - released}")
     unyielding = STRICT * sum('"slice":0' in spec["body"] for spec in loads.values())
-    reasons += filter(None, [verify.handed_on(servers[name][1], int(done["done_in_place"]), unyielding)])
+    reasons += filter(None, [verify.handed_on(configuration[name]["given"], int(done["done_in_place"]), unyielding)])
     return {"done_in_place": int(done["done_in_place"]), "asked": STRICT * len(loads),
             **{f"passed_{kind}": passed[kind] for kind in ("unary", "notifications", "streams")},
             "live_events": passed["events"], "cancel_failures": cancelled["failures"], **judged(reasons)}
@@ -941,7 +941,7 @@ def agent(name, loads, scratch, live_case=False):
         invalid.append(f"probe {probed['failures']}")
     invalid += verify.agreed(done, passed)
     unyielding = sum(got["passed"] for label, got in seen.items() if '"slice":0' in loads[label]["body"])
-    invalid += filter(None, [verify.handed_on(servers[name][1], in_place, unyielding)])
+    invalid += filter(None, [verify.handed_on(configuration[name]["given"], in_place, unyielding)])
     if not releases:
         invalid.append("no cancellation in the window")
     invalid += filter(None, [verify.unplanned(row["aborted"], 0)])
