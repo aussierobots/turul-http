@@ -42,6 +42,13 @@ async fn ticker(_request: Request<Body>, cx: HttpRequestContext) -> Response<Bod
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Bounds every wait in `run`, so that a fault fails the run instead of hanging it.
+    RuntimeHandle::current()
+        .timeout(Duration::from_secs(60), run())
+        .await?
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let server = Server::builder()
         .listener(listener)

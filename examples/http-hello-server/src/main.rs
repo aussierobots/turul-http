@@ -25,7 +25,19 @@ async fn hello(request: Request<Body>, cx: HttpRequestContext) -> Response<Body>
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let asked = std::env::args().nth(1);
+    // A server asked for by address runs until it fails. The run that calls itself is bounded, so that a fault fails it
+    // instead of hanging it.
+    match std::env::args().nth(1) {
+        Some(address) => run(Some(address)).await,
+        None => {
+            RuntimeHandle::current()
+                .timeout(Duration::from_secs(60), run(None))
+                .await?
+        }
+    }
+}
+
+async fn run(asked: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
     let address = asked.as_deref().unwrap_or("127.0.0.1:0").parse()?;
     let listener = TcpListener::bind(address).await?;
     let mut server = Server::builder()

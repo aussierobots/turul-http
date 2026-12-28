@@ -111,6 +111,7 @@ scripts/check-changed.sh       # while working: fmt, clippy and tests of what di
 scripts/ci-gates.sh            # every gate: fmt, build, clippy, tests on both backends and every native candidate,
                                # MSRV, wasm32, cargo-deny, examples, safe Rust, independence, tokio rules.
                                # GATE='name' runs some of them
+scripts/check-snippets.sh      # the Rust in docs/workloads/ is the examples' own; --write copies it in
 scripts/check-independence.sh  # HTTP backend-independent, SSE runtime-independent, from the resolved trees
 scripts/check-tokio.sh         # tokio features only through turul-rt-tokio
 scripts/check-loom.sh          # loom models of the concurrent protocols

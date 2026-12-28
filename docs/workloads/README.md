@@ -10,7 +10,9 @@ This repository owns the transport: connections, requests, bodies, TLS, admissio
 | Short calls beside ones that compute | [mixed-compute](mixed-compute.md) | `mixed-compute` | `request_timeout`, the computing class and compute workers | [`rpc-tools`](../../examples/rpc-tools) |
 | Many connections held open, little computing | [io-responsive](io-responsive.md) | `io-responsive` | `max_connections`, the client's pool | [`rpc-stream`](../../examples/rpc-stream) |
 
-For any load: [streaming](streaming.md), [overload](overload.md) and [cancellation](cancellation.md).
+For any load: [streaming](streaming.md), [overload](overload.md) and [cancellation](cancellation.md). On WebAssembly, see [below](#webassembly-the-browser-and-wasi).
+
+The code in these pages is copied from examples that CI runs (`scripts/check-snippets.sh`).
 
 ## A request
 
@@ -32,9 +34,13 @@ Both sides keep connections open without being asked. A client reuses one only a
 
 ## Zero configuration and overrides
 
-```rust,ignore
-let server = Server::builder().listener(listener).handler(serve).build()?; // defaults
-let server = Server::builder().listener(listener).handler(serve).config(config).build()?;
+<!-- snippet: examples/rpc-tools/src/main.rs#server -->
+```rust
+let server = Server::builder()
+    .listener(listener)
+    .handler(handler)
+    .config(config) // left out, the defaults apply
+    .build()?;
 ```
 
 The transport is configured by `Config`, `ClientConfig` and `StreamConfig`, in code. The runtime is configured apart from it, in code or from the environment, and no handler changes:
@@ -49,4 +55,21 @@ Profiles are experimental: none has qualified, and none is recommended over the 
 
 ## TLS
 
-Wrap the listener in `TlsListener` and the connector in `TlsConnector`; the rest of the program is unchanged ([README](../../README.md#where-it-runs), and `rpc-stream` for a run of it). You supply the `rustls` configuration. A client without a TLS connector refuses `https`. Verified client certificates are read with `cx.peer_certificates()`; what they permit is yours to decide. On WebAssembly the host does TLS, and most of this page's server settings do not apply.
+Wrap the listener in `TlsListener` and the connector in `TlsConnector`; the rest of the program is unchanged ([README](../../README.md#where-it-runs), and `rpc-stream` for a run of it). You supply the `rustls` configuration. A client without a TLS connector refuses `https`. Verified client certificates are read with `cx.peer_certificates()`; what they permit is yours to decide.
+
+## WebAssembly: the browser and WASI
+
+The host speaks HTTP, so the handler and body types carry over and the server does not.
+
+| | WASI preview 2 | Browser |
+| --- | --- | --- |
+| Serve | `wasi::serve`, once for each request the host passes in | not possible |
+| Call | `wasi::WasiClient` | `fetch::FetchClient` |
+| TLS, connections, admission | the host's | the host's |
+| `Config` | the request timeout; the other limits are the host's | no server |
+| A departed client | found only by a failed write, so a silent stream needs `Body::heartbeat` | not applicable |
+| Trailers | carried | a request's are dropped, a response's are not shown |
+
+Not available on either: `hyper::Server` and `hyper::Client`, `tls`, worker threads, scheduling profiles, and blocking work (`spawn_blocking` returns `Unsupported`). A browser also collects a request body before sending it, and decides which headers and origins are allowed. Neither a browser worker scope nor a long streamed body through `WasiClient` has been tried ([ADR-003](../adr/ADR-003-browser-and-wasi-host-adapters.md)).
+
+Nothing in a handler chooses any of this: `turul-http`'s `wasi` or `fetch` feature and the build target do. [`wasi-http-server`](../../examples/wasi-http-server) is a component to run.

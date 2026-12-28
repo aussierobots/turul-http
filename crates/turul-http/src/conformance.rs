@@ -76,6 +76,8 @@ pub const CHECKS: &[Check] = checks![
     disconnect_during_handler,
     disconnect_during_request_body,
     disconnect_during_response_stream,
+    unread_body_disconnect_ends_at_the_deadline,
+    unread_body_disconnect_ends_a_writing_stream,
     disconnect_leaves_work_outside_the_request_running,
     handler_panic_answers_500_and_the_server_keeps_serving,
     panic_after_the_head_is_sent_ends_only_that_connection,
@@ -271,6 +273,27 @@ fn handler(state: Arc<State>, limits: Limits) -> Arc<dyn Handler> {
                     let _guard = Guard(Arc::clone(&state));
                     state.started.fetch_add(1, Ordering::SeqCst);
                     pending().await
+                }
+                "hold" | "discard" => {
+                    let _guard = Guard(Arc::clone(&state));
+                    state.started.fetch_add(1, Ordering::SeqCst);
+                    // Kept unread, or given up unread, for as long as the handler waits.
+                    let _held = (route == "hold").then(|| request.into_body());
+                    pending().await
+                }
+                "beating" => {
+                    let guard = Guard(Arc::clone(&state));
+                    state.started.fetch_add(1, Ordering::SeqCst);
+                    let (sender, body) = Body::channel(1, limits.max_frame_bytes);
+                    let unread = request.into_body();
+                    cx.spawn(async move {
+                        let _held = (guard, unread);
+                        sender.closed().await;
+                    });
+                    respond(
+                        StatusCode::OK,
+                        body.heartbeat(Duration::from_millis(50), Bytes::from_static(b".")),
+                    )
                 }
                 "watch" => {
                     state.started.fetch_add(1, Ordering::SeqCst);
@@ -1239,6 +1262,59 @@ pub async fn disconnect_during_request_body(transport: &dyn Transport) {
         "the handler read a truncated body as a complete one"
     );
     server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// A client that leaves before sending all of its body is not seen while the handler leaves that body unread, held or
+/// dropped: the request's deadline is what ends it.
+pub async fn unread_body_disconnect_ends_at_the_deadline(transport: &dyn Transport) {
+    for path in ["/hold", "/discard"] {
+        let state: Arc<State> = Arc::default();
+        let deadline = Config {
+            request_timeout: Some(Duration::from_millis(500)),
+            ..config()
+        };
+        let server = serve(transport, &state, deadline).await;
+        leave_part_way_through_the_body(transport, &state, server.local_addr(), path).await;
+        wait_until(
+            &transport.runtime(),
+            "the deadline to end the handler",
+            || state.dropped.load(Ordering::SeqCst) == 1,
+        )
+        .await;
+        server.shutdown(Duration::from_secs(1)).await;
+    }
+}
+
+/// With the head sent there is no deadline left, and the body still unread: a stream that writes finds the client gone
+/// at its next write. One that writes nothing does not find it.
+pub async fn unread_body_disconnect_ends_a_writing_stream(transport: &dyn Transport) {
+    let state: Arc<State> = Arc::default();
+    let server = serve(transport, &state, config()).await;
+    leave_part_way_through_the_body(transport, &state, server.local_addr(), "/beating").await;
+    wait_until(
+        &transport.runtime(),
+        "a write to find the client gone",
+        || state.dropped.load(Ordering::SeqCst) == 1,
+    )
+    .await;
+    server.shutdown(Duration::from_secs(1)).await;
+}
+
+/// Sends the head of a request and 3 of its 100 bytes, and leaves once the handler has started.
+async fn leave_part_way_through_the_body(
+    transport: &dyn Transport,
+    state: &State,
+    addr: SocketAddr,
+    path: &str,
+) {
+    let mut io = transport.connect(addr).await.expect("connects");
+    let request = format!("POST {path} HTTP/1.1\r\nHost: t\r\nContent-Length: 100\r\n\r\nabc");
+    raw_write(&mut io, request.as_bytes()).await.unwrap();
+    wait_until(&transport.runtime(), "the handler to start", || {
+        state.started.load(Ordering::SeqCst) == 1
+    })
+    .await;
+    assert_eq!(state.dropped.load(Ordering::SeqCst), 0);
 }
 
 /// A client that leaves part-way through a response stream ends the producer on the request scope before it has

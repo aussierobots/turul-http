@@ -48,6 +48,7 @@ run "test, the host adapters under wasmtime and in a browser" ./scripts/check-wa
 one_wstd() { [[ $(grep -c '^name = "wstd"$' Cargo.lock) == 1 ]]; }
 run "one wstd" one_wstd
 run "cargo-deny" cargo deny check
+run "guide snippets" ./scripts/check-snippets.sh
 run "examples" ./scripts/run-examples.sh
 run "packaging" ./scripts/check-package.sh
 run "loom models" ./scripts/check-loom.sh

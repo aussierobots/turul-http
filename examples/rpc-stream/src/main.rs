@@ -132,6 +132,7 @@ async fn serve(
     let Ok(JsonRpcMessage::Request(message)) = parse_json_rpc_message(body) else {
         return status(StatusCode::BAD_REQUEST);
     };
+    // snippet:begin sse
     // Asked before the method runs, so a refusal leaves nothing done.
     if cx.reserve_stream().is_err() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
@@ -172,6 +173,7 @@ async fn serve(
     response
         .headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
+    // snippet:end sse
     response
 }
 
@@ -234,6 +236,21 @@ async fn read_to_end(response: Response<Body>) -> Result<Vec<String>, Error> {
     }
 }
 
+fn parsed(events: &[String]) -> Result<Vec<Value>, serde_json::Error> {
+    events
+        .iter()
+        .map(|data| serde_json::from_str(data))
+        .collect()
+}
+
+fn progress(step: u64) -> Value {
+    json!({ "jsonrpc": "2.0", "id": 1, "_meta": { "progress": step } })
+}
+
+fn done() -> Value {
+    json!({ "jsonrpc": "2.0", "id": 1, "result": "done" })
+}
+
 async fn stopped(producing: &Producing) {
     let runtime = RuntimeHandle::current();
     while producing.0.load(Ordering::SeqCst) != 0 {
@@ -258,8 +275,11 @@ async fn defaults() -> Result<(), Error> {
     let url = format!("http://{}/rpc", server.local_addr());
 
     let events = read_to_end(call(&client, &url, "count").await?).await?;
-    println!("count: {} events, the last {}", events.len(), events[3]);
-    assert_eq!(events.len(), 4);
+    println!("count: {}", events.join(" "));
+    assert_eq!(
+        parsed(&events)?,
+        [progress(1), progress(2), progress(3), done()]
+    );
     assert_eq!(
         client.idle_connections(),
         1,
@@ -268,7 +288,8 @@ async fn defaults() -> Result<(), Error> {
 
     let watch = call(&client, &url, "watch").await?;
     let mut body = watch.into_body();
-    assert!(!next(&mut body, &mut Decoder::new()).await?.is_empty());
+    let first = parsed(&next(&mut body, &mut Decoder::new()).await?)?;
+    assert_eq!(first[0], progress(1));
     drop(body);
     stopped(&producing).await;
     println!("watch: the client left, and the producer stopped");
@@ -329,7 +350,8 @@ async fn overrides() -> Result<(), Error> {
 
     let mut body = watch.into_body();
     let mut decoder = Decoder::new();
-    assert!(!next(&mut body, &mut decoder).await?.is_empty());
+    let first = parsed(&next(&mut body, &mut decoder).await?)?;
+    assert_eq!(first[0], progress(1));
     let reading = RuntimeHandle::current().spawn(async move {
         while let Some(frame) = poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
             frame?;
@@ -346,6 +368,11 @@ async fn overrides() -> Result<(), Error> {
 
 #[turul_rt::main]
 async fn main() -> Result<(), Error> {
-    defaults().await?;
-    overrides().await
+    // Bounds every wait above, so that a fault fails the run instead of hanging it.
+    RuntimeHandle::current()
+        .timeout(Duration::from_secs(60), async {
+            defaults().await?;
+            overrides().await
+        })
+        .await?
 }

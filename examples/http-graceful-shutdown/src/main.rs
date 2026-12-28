@@ -38,6 +38,13 @@ async fn get(client: Arc<Client<TcpConnector<Net>>>, url: String) -> Result<Byte
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Bounds every wait in `run`, so that a fault fails the run instead of hanging it.
+    RuntimeHandle::current()
+        .timeout(Duration::from_secs(60), run())
+        .await?
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let handle = RuntimeHandle::current();
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let server = Server::builder()

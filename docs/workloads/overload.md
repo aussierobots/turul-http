@@ -14,7 +14,7 @@ What is refused when there is more load than room, and what a client sees.
 
 Nothing queues requests for later: a limit refuses at once, so a client should back off and retry. `spawn` is never refused, so an accepted request can always be cleaned up.
 
-**Control requests are not exempt.** `max_handlers` refuses by arrival, so a cancel or status call is refused with the rest. Set no handler limit, or serve control calls on a second listener.
+**Control requests are not exempt.** `max_handlers` refuses by arrival, before the body is read, so HTTP cannot know that a call is a cancel. A quota in your application cannot undo that refusal. The limit is off by default: leave it off, and reserve capacity for control operations where the method is known, or serve them on a second listener.
 
 **Past capacity, latency rises before anything is refused**, unless you have set a limit. A connection used again within a few milliseconds can wait behind the whole run queue. That was traced on one native setting; Tokio shows the wait too, at a lower cost, and its cause there was not traced ([performance](../plans/performance.md)). Limiting the work admitted keeps the queue short.
 

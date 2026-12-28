@@ -4,21 +4,54 @@ A stream is a response whose body is produced while it is sent. `turul-sse` fram
 
 ## A server-sent event stream
 
-```rust,ignore
-if cx.reserve_stream().is_err() { /* answer 503, having done nothing */ }
-let (events, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
+After parsing the message, `rpc-stream`'s handler does this:
+
+<!-- snippet: examples/rpc-stream/src/main.rs#sse -->
+```rust
+// Asked before the method runs, so a refusal leaves nothing done.
+if cx.reserve_stream().is_err() {
+    return status(StatusCode::SERVICE_UNAVAILABLE);
+}
+let session = SessionContext {
+    session_id: String::new(),
+    metadata: Default::default(),
+    broadcaster: None,
+    timestamp: 0,
+    extensions: Default::default(),
+};
+let mut frames = service
+    .streams
+    .handle_request_streaming(message, session)
+    .await;
+let (events, body) = EventStream::channel(service.stream_config, cx.shutdown());
+service.producing.0.fetch_add(1, Ordering::SeqCst);
+let running = One(service.producing.clone());
+// On the request's scope: it ends when the response does, or when the client goes away.
 cx.spawn(async move {
-    while let Some(event) = next().await {
+    let _running = running;
+    let runtime = RuntimeHandle::current();
+    while let Some(frame) = poll_fn(|cx| frames.as_mut().poll_next(cx)).await {
+        let event = Event {
+            data: frame.to_json().to_string(),
+            ..Event::default()
+        };
+        // Waits while the client is not keeping up.
         if events.send(&event).await.is_err() {
-            return; // the client left, or was too slow
+            return;
         }
+        runtime
+            .sleep_until(runtime.now() + Duration::from_millis(20))
+            .await;
     }
-    // Dropping `events` ends the stream.
 });
+let mut response = Response::new(body);
+response
+    .headers_mut()
+    .insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));
 ```
 
 1. The handler returns the head and the body at once, so `request_timeout` does not bound the stream.
-2. The producer runs on the request's scope, and is cancelled when the client goes away.
+2. The producer runs on the request's scope, and is cancelled when the client goes away. Read the request body before returning the stream, as here: a client that leaves with its body unfinished and unread is [not noticed](cancellation.md#a-body-left-unread) by a silent stream.
 3. An idle stream sends a keep-alive comment.
 4. The stream ends when its sender is dropped, when the client leaves, or cleanly when the server shuts down.
 

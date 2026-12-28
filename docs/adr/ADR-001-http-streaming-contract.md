@@ -116,6 +116,7 @@ A closure `Fn(Request<Body>, RequestContext) -> impl Future<Output = Response<Bo
 | --- | --- |
 | `request_id` | `RequestId(u64)`, unique within the server (a counter), or taken from the host |
 | `spawn`, `cancelled()` | The adapter owns the request's `TaskScope`, and `RequestContext` lends it: `cx.spawn(future)` spawns a task on it, and `cx.cancelled()` completes when the request is cancelled. The context holds no owning scope, so a handler that returns while its tasks (a producer feeding a streaming body) run does not cancel them |
+| `spawn_blocking(job)` | Delegates to the same request scope's `spawn_blocking` (turul-rt ADR-002), adding no pool, limit or classification of its own: the runtime's bounds and errors are what the handler sees. A request that ends drops a job still waiting for a thread; a job that has started runs to its end and reports its own result, so one that must stop early watches a token it was given. On WebAssembly it returns `SpawnBlockingError::Unsupported` |
 | `shutdown()` | A child of the server's shutdown token, one per request: cancelled when the server begins shutting down (level-triggered: a request that starts after it sees it cancelled). Long-lived streams watch it and end cleanly. Cancelling it ends only what watches it; the server is unaffected (`a_handler_cannot_cancel_the_servers_shutdown`) |
 | `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start. It bounds the time until the response head is produced; a streaming body is not subject to it |
 | `remote_addr` | `Option<SocketAddr>` |
@@ -129,7 +130,15 @@ The request scope, which the adapter owns, is cancelled when the first of these 
 
 When the deadline passes before the response head is produced, the adapter answers `503 Service Unavailable` itself and drops the handler's future. A streaming body has no deadline; the handler ends it, or the client or shutdown does.
 
-Disconnect is seen only while hyper is reading or writing the connection. Not detected until the handler or the deadline ends the request: a pipelined request already buffered behind the one being handled; a request body the handler has not read once hyper's body buffer is full. A client that half-closes after sending is treated as gone (hyper's default). The conformance table lists the detected cases by name and tests each.
+Disconnect is seen only while hyper is reading or writing the connection. A client that half-closes after sending is treated as gone (hyper's default). Two cases are not detected: a pipelined request already buffered behind the one being handled, and a request whose body has not all arrived while the handler leaves it unread, whether it keeps the body or drops it. What ends such a request then:
+
+| With the request body unfinished and unread | Ends when | Check |
+| --- | --- | --- |
+| the handler has not returned | `request_timeout`; with `None`, only the handler or shutdown | `unread_body_disconnect_ends_at_the_deadline` |
+| the response streams and keeps writing (an event stream's keep-alive does) | the next write fails | `unread_body_disconnect_ends_a_writing_stream` |
+| the response streams and writes nothing | **nothing before shutdown**: the request and what is on its scope are held | none; a known gap |
+
+A handler that reads or collects the body before a long wait, and before returning a stream, has none of these. The conformance table lists the detected cases by name and tests each.
 
 Expected behaviour, each case a named check of the conformance table:
 
@@ -258,7 +267,8 @@ Built shape that differs from the text above:
 
 Known gaps:
 
-- The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: the undetected-disconnect cases ending at the deadline, and the server closing an idle pooled connection. Retries of a request that dead pooled connections hand back unsent, one or several, and a deadline or cancellation during a retry, are tested in `turul-http/tests/client.rs`.
+- A client that leaves with its request body unfinished and unread, from a response stream that writes nothing, is not found until shutdown (D5): no configured deadline applies once the head is sent, and hyper is neither reading nor writing. Seen on native and tokio with a silent `Body::channel`. A bound would be a new server behaviour and is not decided.
+- The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: a pipelined request's client leaving, and the server closing an idle pooled connection. Retries of a request that dead pooled connections hand back unsent, one or several, and a deadline or cancellation during a retry, are tested in `turul-http/tests/client.rs`.
 - A producer that fails other than by panicking, and wants its client to see an error, must call `fail`; a producer that returns ends the body cleanly.
 - Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
 - The accept loop's retry list names raw OS errors 23 and 24, which are Unix numbers. Its delay between retries is not cut short by a shutdown, which therefore waits up to 50 ms for it.
@@ -351,3 +361,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-26 | D4, approved by the maintainer: `RequestContext::task` spawns on the request's scope with a turul-rt `TaskClass`, cancelled as `spawn`'s tasks are. HTTP does not classify: the frameworks do. |
 | 2026-12-27 | D4, D8 and D9, on the maintainer's instruction, as ADR-005 sets out: `RequestContext::reserve_stream`; optional limits on handlers, streaming responses and client connections, and a client connect timeout; `HttpError::Saturated` and `StreamsFull`; a zero timeout is refused at build. |
 | 2026-12-27 | D12 added, on the maintainer's instruction: protocol and execution-provider independence, what a request's end does and does not reach in each environment, and what a framework does on this contract. No API, crate or dependency. |
+| 2026-12-28 | D4: `RequestContext::spawn_blocking` delegates to the request's scope, approved by the maintainer. D5: what is not detected, and what bounds it, measured on native and tokio; two checks added, and a silent stream with an unread request body recorded as a known gap. |

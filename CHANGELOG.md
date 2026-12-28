@@ -21,6 +21,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- ADR-001 and the guides said less than happens when a client leaves with its request body unread: a silent stream is not ended by any deadline.
+- Examples bound their waits, `rpc-tools` parses a message once, and `rpc-stream` checks what a stream carried and in what order.
 - A client that stopped reading held its connection for good.
 - A TLS peer that had not finished its handshake made `shutdown` take its whole grace.
 - `Body::limited` lets nothing follow its `TooLarge` error; trailers used to.

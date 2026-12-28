@@ -82,13 +82,30 @@ impl JsonRpcHandler for Methods {
     }
 }
 
-/// The class a framework gives a call, from the method it names. The application that registers the methods says
-/// nothing to the transport.
-fn class_of(body: &str) -> Option<TaskClass> {
-    let Ok(JsonRpcMessage::Request(request)) = parse_json_rpc_message(body) else {
-        return None;
+/// Answers one message, parsing it once. A framework knows from the method which call computes, and says so where it
+/// dispatches: the application that registers the methods says nothing to the transport. A batch, or a body that is no
+/// message, goes to the dispatcher whole, unclassified.
+async fn dispatch(
+    methods: Arc<JsonRpcDispatcher<Unknown>>,
+    body: String,
+    cx: &HttpRequestContext,
+) -> Result<Option<String>, JoinError> {
+    let response = match parse_json_rpc_message(&body) {
+        Ok(JsonRpcMessage::Request(request)) if request.method == "sum" => {
+            // snippet:begin classify
+            // On the request's scope, so it is cancelled with the request.
+            let computed = cx
+                .task()
+                .class(TaskClass::Cpu)
+                .spawn(async move { methods.handle_request(request).await });
+            computed.await?
+            // snippet:end classify
+        }
+        // In the handler's own future, which is dropped if the request ends.
+        Ok(JsonRpcMessage::Request(request)) => methods.handle_request(request).await,
+        _ => return Ok(methods.handle_batch(&body).await),
     };
-    (request.method == "sum").then_some(TaskClass::Cpu)
+    Ok(serde_json::to_string(&response).ok())
 }
 
 async fn serve(
@@ -103,17 +120,8 @@ async fn serve(
     let Ok(body) = String::from_utf8(body.to_vec()) else {
         return status(StatusCode::BAD_REQUEST);
     };
-    let reply = match class_of(&body) {
-        // On the request's scope, so it is cancelled with the request.
-        Some(class) => {
-            let dispatch = async move { methods.handle_batch(&body).await };
-            match cx.task().class(class).spawn(dispatch).await {
-                Ok(reply) => reply,
-                Err(_) => return status(StatusCode::INTERNAL_SERVER_ERROR),
-            }
-        }
-        // In the handler's own future, which is dropped if the request ends.
-        None => methods.handle_batch(&body).await,
+    let Ok(reply) = dispatch(methods, body, &cx).await else {
+        return status(StatusCode::INTERNAL_SERVER_ERROR);
     };
     match reply {
         Some(reply) => Response::new(Body::from(reply)),
@@ -138,11 +146,14 @@ async fn start(config: Config, waiting: &Waiting) -> Result<Server, Error> {
     let methods = Arc::new(methods);
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     let handler = move |request, cx| serve(Arc::clone(&methods), request, cx);
-    Ok(Server::builder()
+    // snippet:begin server
+    let server = Server::builder()
         .listener(listener)
         .handler(handler)
-        .config(config)
-        .build()?)
+        .config(config) // left out, the defaults apply
+        .build()?;
+    // snippet:end server
+    Ok(server)
 }
 
 /// Sends one message and returns the status and the reply.
@@ -271,6 +282,11 @@ async fn overrides() -> Result<(), Error> {
 
 #[turul_rt::main]
 async fn main() -> Result<(), Error> {
-    defaults().await?;
-    overrides().await
+    // Bounds every wait above, so that a fault fails the run instead of hanging it.
+    RuntimeHandle::current()
+        .timeout(Duration::from_secs(60), async {
+            defaults().await?;
+            overrides().await
+        })
+        .await?
 }
