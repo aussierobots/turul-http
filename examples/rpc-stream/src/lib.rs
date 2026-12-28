@@ -13,13 +13,12 @@ use serde_json::json;
 use turul_http::Acceptor;
 use turul_http::hyper::{Config, Server};
 use turul_http::prelude::*;
-use turul_rpc::r#async::ToJsonRpcError;
 use turul_rpc::dispatch::parse_json_rpc_message;
-use turul_rpc::error::JsonRpcErrorObject;
-use turul_rpc::{
-    JsonRpcFrame, JsonRpcMessage, RequestId, RequestParams, SessionContext,
-    StreamingJsonRpcDispatcher, StreamingJsonRpcHandler,
+use turul_rpc::prelude::{
+    JsonRpcErrorObject, JsonRpcFrame, RequestParams, SessionContext, StreamingJsonRpcDispatcher,
+    StreamingJsonRpcHandler, ToJsonRpcError,
 };
+use turul_rpc::{JsonRpcMessage, RequestId as RpcRequestId};
 use turul_rt::prelude::*;
 use turul_sse::{Event, EventStream, StreamConfig};
 
@@ -37,7 +36,7 @@ type Frame = Result<JsonRpcFrame, Unknown>;
 
 /// Progress `1..last`, then the result. `watch` has no last.
 struct Frames {
-    id: RequestId,
+    id: RpcRequestId,
     sent: u64,
     last: Option<u64>,
 }
@@ -76,7 +75,7 @@ impl StreamingJsonRpcHandler for Streams {
         method: &str,
         _params: Option<RequestParams>,
         _session: Option<SessionContext>,
-        id: RequestId,
+        id: RpcRequestId,
     ) -> Pin<Box<dyn Stream<Item = Frame> + Send>> {
         Box::pin(Frames {
             id,
@@ -130,7 +129,9 @@ async fn answer(
     if cx.reserve_stream().is_err() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let mut frames = streams.handle_request_streaming(message, session()).await;
+    let mut frames = streams
+        .handle_request_streaming(message, SessionContext::new(""))
+        .await;
     let (events, response) = EventStream::response(stream, cx.shutdown());
     // On the request's scope: it ends when the response does, or when the client goes away.
     cx.spawn(async move {
@@ -151,17 +152,6 @@ async fn answer(
     });
     // snippet:end sse
     response
-}
-
-/// `turul-rpc` asks for a session; this application keeps none.
-fn session() -> SessionContext {
-    SessionContext {
-        session_id: String::new(),
-        metadata: Default::default(),
-        broadcaster: None,
-        timestamp: 0,
-        extensions: Default::default(),
-    }
 }
 
 fn status(code: StatusCode) -> Response<Body> {

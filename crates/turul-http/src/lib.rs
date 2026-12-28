@@ -33,6 +33,8 @@ mod socket;
 mod sync;
 #[cfg(all(feature = "tls", not(target_arch = "wasm32")))]
 pub mod tls;
+#[cfg(any(feature = "hyper", loom))]
+mod unread;
 
 #[cfg(feature = "conformance")]
 pub mod conformance;

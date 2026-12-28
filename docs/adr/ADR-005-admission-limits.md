@@ -71,6 +71,7 @@ Proposed. Every new admission limit is an `Option`, `None` by default, and `Some
 | D5 Outbound connections | `ClientConfig::max_connections_per_authority` and `max_connections`, new | `None` | The send fails at once; at the total, after closing an idle connection if there is one |
 | D6 Connecting | `ClientConfig::connect_timeout`, new | `None` | The send fails |
 | D7 Stalled writes | `Config::write_timeout` | 30 s, provisional; `None` disables | The connection is closed |
+| D9 Unread request bodies | `Config::unread_body_timeout`, new | 30 s, provisional; `None` disables | The connection is closed |
 
 ### D1. Server connections
 
@@ -93,7 +94,7 @@ A streaming response is one whose body has no exact size when the head is ready.
 
 The limit leaves short requests alone. It is how a server keeps streams from taking every connection. The headroom it leaves for everything else is `max_connections` less `max_streams`; there is no second setting for it, so that it is stated in one place.
 
-A place is only as free as its connection. A close is seen while hyper is reading or writing; it is missed where ADR-001 D5 says (a pipelined request already buffered, a request body the handler has not read) and where the handler dropped a large unread body. A peer that vanishes is found only when a write fails, which `Body::heartbeat` brings about on a quiet stream. **A live peer that has stopped reading is bounded only by `write_timeout`** (D7): hyper stops polling the body, so neither heartbeat nor `Body::until` runs. Without it the place is held until the producer fails the body, as `EventStream` does when a later send waits past `send_grace`, or until shutdown.
+A place is only as free as its connection. A close is seen while hyper is reading or writing; it is missed where ADR-001 D5 says (a pipelined request already buffered, a request body the handler has not read) and, with `unread_body_timeout` off, where the handler dropped a large unread body (D9). A peer that vanishes is found only when a write fails, which `Body::heartbeat` brings about on a quiet stream. **A live peer that has stopped reading is bounded only by `write_timeout`** (D7): hyper stops polling the body, so neither heartbeat nor `Body::until` runs. Without it the place is held until the producer fails the body, as `EventStream` does when a later send waits past `send_grace`, or until shutdown.
 
 ### D4. TLS handshakes
 
@@ -131,12 +132,17 @@ Built as described, with no task of its own: the connection's task looks after e
 
 `Limits` is enforced by whatever makes the body. `max_frame_bytes` applies where it is passed to `Body::channel`, and to what the `fetch` and `wasi:http` adapters read; `max_sse_event_bytes` applies through an event stream's `StreamConfig.limits`. **The hyper server and client apply neither**: setting them in `Config.limits` or `ClientConfig.limits` changes nothing there, and their documentation is to say so.
 
+### D9. Unread request bodies
+
+A request whose body nobody takes, under a streaming response that writes nothing, holds its connection, its stream place and its scope after its client has gone: hyper is not reading, so the close is not seen, and `write_timeout` needs bytes waiting. `unread_body_timeout` ends it. ADR-001 D5 says when the clock runs and what happens to a dropped body. It bounds only that: a stream whose request body is finished, or is being waited for, may be silent for as long as it likes. It does not tell a departed client from a present one, so a present client whose body its handler leaves unread for that long is cut too.
+
 ## When a place is released
 
 | | Connection (D1, D4) | Stream (D3) | Outbound connection (D5, D6) |
 | --- | --- | --- | --- |
 | Completion | The connection closes | The response body ends or is dropped | The client discards it: not reusable, over the idle limit, expired, found dead or evicted at the total. While idle it counts |
 | Write stalled past `write_timeout` | Dropped | With the connection | — |
+| Request body unread past `unread_body_timeout` | Dropped | With the connection | — |
 | Handler or producer panic | A handler's is answered `500` and the connection stays. A panic in the connection's task ends it | Released | A connect that panics releases it with its future |
 | The peer disconnects | When hyper reads the close or a write fails | With the connection | At the next checkout or eviction |
 | Cancellation or deadline | Ends the request, not the connection. A handshake ends at failure, timeout or close | Released if the request ends before the head | The connect or request is dropped, and the place with it |
@@ -150,7 +156,7 @@ Built as described, with no task of its own: the connection's task looks after e
 | `max_connections_per_authority` or `max_connections`, client | Through a second `Client` kept for control, which has its own pool and counts |
 | `max_connections`, server | On a connection already open and between requests, yes; by default such a connection lasts 30 s idle. **A new connection is closed**, and HTTP cannot tell at accept what it will ask |
 | `max_handlers` | **No**, on the same `Server`: see D2 |
-| `write_timeout` | It refuses nothing |
+| `write_timeout`, `unread_body_timeout` | They refuse nothing |
 
 That a new connection is closed at `max_connections` is true today. With `max_streams` well under `max_connections`, streams alone cannot fill the server, but idle and slow connections still can: it is headroom, not a guarantee. An application that needs a guarantee serves control on a second listener with its own `Server` and limits, which takes no change here.
 
@@ -167,10 +173,10 @@ That a new connection is closed at `max_connections` is true today. With `max_st
 
 ## Consequences
 
-- With nothing set, the one change of behaviour is D7: a connection whose socket takes nothing for 30 s is now dropped.
+- With nothing set, behaviour changes in two ways: a connection whose socket takes nothing for 30 s is dropped (D7), and so is one whose request body is left unread for 30 s under a response that is still being sent (D9).
 - `Config` and `ClientConfig` gain fields and `HttpError` a variant. A caller that names every field or matches every variant must change.
 - The handler count, the stream count and the client's counts are concurrent protocols, modelled with loom on the code itself (`places.rs`), a reservation racing the request's end among them. `turul-rt-core` offers no semaphore, so the counts are this crate's own.
-- A zero `request_timeout`, `header_read_timeout`, `write_timeout` or `connect_timeout` is refused when the server or client is built: each would refuse everything, and `None` is how a timeout is turned off. A zero count limit admits none.
+- A zero `request_timeout`, `header_read_timeout`, `write_timeout`, `unread_body_timeout` or `connect_timeout` is refused when the server or client is built: each would refuse everything, and `None` is how a timeout is turned off. A zero count limit admits none.
 - These limits admit HTTP work. What a handler may use of a computer, a device or another service is not limited here (ADR-001 D12).
 - The `fetch` and `wasi:http` hosts own their connections. These limits are the hyper server's and client's.
 
@@ -188,6 +194,7 @@ Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.r
 - D5: connecting and in-use connections counted; the send over the limit fails at once; at a limit of one, a send after an expired, closed or cancelled connection succeeds.
 - D5 also: at the total, an idle connection to another authority gives up its place.
 - D6: a connect that never completes ends and releases its place.
+- D9: over plain TCP and TLS, a silent stream over a held, unread body is closed and its places reused; an active reader, a waiting reader, a read body, a dropped body and no body are left alone.
 - D7: over plain TCP and TLS, a peer that stops reading is dropped after `write_timeout` and its places released; a reader fast enough that the socket becomes writable within it, a silent stream and a peer still in its handshake are not.
 
 ## Revision log
@@ -199,3 +206,4 @@ Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.r
 | 2026-12-26 | D7 built with a provisional 30 s default, and a connection still in its TLS handshake is dropped at shutdown, both approved by the maintainer, who also decided what was open. |
 | 2026-12-27 | D2, D3, D5 and D6 built, on the maintainer's instruction to expose configurable limits with validation; a zero timeout is refused at build. |
 | 2026-12-27 | Consequences: these limits do not limit computing or provider resources (ADR-001 D12). |
+| 2026-12-28 | D9: a limit on an unread request body once the response has begun, approved by the maintainer. |

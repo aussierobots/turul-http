@@ -2,60 +2,49 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
-use serde_json::{Value, json};
 use turul_http::hyper::{Config, Server};
 use turul_http::prelude::*;
-use turul_rpc::r#async::ToJsonRpcError;
+use turul_rpc::JsonRpcMessage;
 use turul_rpc::dispatch::parse_json_rpc_message;
-use turul_rpc::error::JsonRpcErrorObject;
-use turul_rpc::{JsonRpcDispatcher, JsonRpcHandler, JsonRpcMessage, RequestParams, SessionContext};
+use turul_rpc::prelude::{
+    JsonRpcDispatcher, JsonRpcErrorObject, ToJsonRpcError, TypedError, typed,
+};
 use turul_rt::TaskClass;
 use turul_rt::prelude::*;
 
+/// The error of methods that cannot fail. An application's own error type says which JSON-RPC error each failure is,
+/// by implementing `ToJsonRpcError`.
 #[derive(Debug, thiserror::Error)]
-#[error("unknown method")]
-pub struct Unknown;
+pub enum Failure {}
 
-impl ToJsonRpcError for Unknown {
+impl ToJsonRpcError for Failure {
     fn to_error_object(&self) -> JsonRpcErrorObject {
-        JsonRpcErrorObject::method_not_found("unknown")
+        match *self {}
     }
 }
 
-struct Methods;
+/// What the dispatcher of typed functions answers failures with.
+pub type Methods = JsonRpcDispatcher<TypedError<Failure>>;
 
-#[async_trait]
-impl JsonRpcHandler for Methods {
-    type Error = Unknown;
-
-    async fn handle(
-        &self,
-        method: &str,
-        _params: Option<RequestParams>,
-        _session: Option<SessionContext>,
-    ) -> Result<Value, Unknown> {
-        match method {
-            "status" => Ok(json!("ready")),
-            "sum" => Ok(json!((1..=1_000_000_u64).sum::<u64>())),
-            _ => Err(Unknown),
-        }
-    }
+async fn readiness(_: ()) -> Result<&'static str, Failure> {
+    Ok("ready")
 }
 
-/// `status` answers at once; `sum` computes.
-pub fn methods() -> JsonRpcDispatcher<Unknown> {
-    let mut methods = JsonRpcDispatcher::new();
-    methods.register_methods(["status", "sum"].map(str::to_owned).to_vec(), Methods);
+async fn sum(_: ()) -> Result<u64, Failure> {
+    Ok((1..=1_000_000).sum())
+}
+
+/// `status` answers at once; `sum` computes. Parameters a method does not take are answered `-32602`, and a method
+/// that is not registered `-32601`.
+pub fn methods() -> Methods {
+    let mut methods = Methods::new();
+    methods.register_method("status".into(), typed(readiness));
+    methods.register_method("sum".into(), typed(sum));
     methods
 }
 
 /// Serves `methods` on `listener`. `Config::default()` needs nothing said.
-pub fn serve(
-    listener: TcpListener,
-    methods: JsonRpcDispatcher<Unknown>,
-    config: Config,
-) -> std::io::Result<Server> {
+pub fn serve(listener: TcpListener, methods: Methods, config: Config) -> std::io::Result<Server> {
     let methods = Arc::new(methods);
     let handler = move |request, cx| answer(Arc::clone(&methods), request, cx);
     // snippet:begin server
@@ -69,7 +58,7 @@ pub fn serve(
 }
 
 async fn answer(
-    methods: Arc<JsonRpcDispatcher<Unknown>>,
+    methods: Arc<Methods>,
     request: Request<Body>,
     cx: HttpRequestContext,
 ) -> Response<Body> {
@@ -89,7 +78,7 @@ async fn answer(
 /// says so where it dispatches: whoever writes the methods says nothing to the transport. A batch, a notification or a
 /// body that is no message goes to the dispatcher whole, which parses it again, unclassified.
 async fn dispatch(
-    methods: Arc<JsonRpcDispatcher<Unknown>>,
+    methods: Arc<Methods>,
     body: String,
     cx: &HttpRequestContext,
 ) -> Result<Option<String>, JoinError> {

@@ -8,6 +8,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Config::unread_body_timeout` (30 s, provisionally; `None` disables): a connection whose request body nobody takes, under a streaming response, is dropped. A body the handler drops is read away while the response streams, so a handler that ignores a body keeps its stream. Code that names every field of `Config` must change.
+- `turul-rpc` 0.2.6. `rpc-tools` registers async functions with `typed`, so unknown methods and unfitting parameters are answered by the dispatcher (`-32601`, `-32602`); `rpc-stream` uses `SessionContext::new`. The RPC benchmark's frames are unchanged, and its published figures were measured with 0.2.5.
 - `RequestContext::spawn_blocking`: a blocking job on the request's scope. It is dropped with the request while it waits for a thread, and runs on once started.
 - `Decoder::last_event_id` changes at the blank line that ends a block, not when the `id` line is read, so a stream cut inside an event no longer reports that event's id.
 - `turul-sse` with `stream`: `EventReader`, which reads the events of a response body with `next().await`, and `EventStream::response`, a `200` event-stream response.
@@ -24,7 +26,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- ADR-001 and the guides said less than happens when a client leaves with its request body unread, even one sent in full: a silent stream is not ended by any deadline.
+- ADR-001 and the guides said less than happens when a client leaves with its request body unread, even one sent in full: a silent stream was not ended by any deadline until `unread_body_timeout`.
 - Example tests bound their waits, `rpc-tools` parses a message once, and `rpc-stream` checks what a stream carried and in what order.
 - A client that stopped reading held its connection for good.
 - A TLS peer that had not finished its handshake made `shutdown` take its whole grace.

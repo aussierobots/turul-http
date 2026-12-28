@@ -4,8 +4,8 @@ use std::io;
 use std::net::SocketAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::{Pin, pin};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -25,6 +25,7 @@ use crate::drain::{Connection, Connections};
 use crate::io::runtime_for;
 use crate::places::{Place, Places};
 use crate::socket::SocketState;
+use crate::unread::{Duty, Unread, poll_read};
 use crate::{Acceptor, ConnectionInfo};
 use crate::{Body, BodyError, Handler, Limits, RequestContext, RequestId};
 
@@ -46,6 +47,17 @@ pub struct Config {
     ///
     /// The default, 30 seconds, is provisional.
     pub write_timeout: Option<Duration>,
+    /// Time a request body may sit with nobody taking it once a streaming response has begun, after which the
+    /// connection is dropped and its requests cancelled. `None` leaves it unbounded, and a client that leaves such a
+    /// stream silent is then not noticed until shutdown.
+    ///
+    /// The clock runs while the body has not been read to its end and no reader is waiting for more of it, and starts
+    /// again each time the reader takes a frame. It is no limit on a stream's silence: a request without a body, or
+    /// whose body was read, has no clock. A body the handler drops is read and discarded, up to
+    /// `Limits::max_body_bytes`, so ignoring one costs a stream nothing.
+    ///
+    /// The default, 30 seconds, is provisional.
+    pub unread_body_timeout: Option<Duration>,
     pub keep_alive: bool,
     /// The most connections served at once. A connection that arrives while the server is at the limit is accepted
     /// and closed at once, so it holds no descriptor for long and its client sees the close, not a status; one that
@@ -73,6 +85,7 @@ impl Default for Config {
             request_timeout: Some(Duration::from_secs(30)),
             header_read_timeout: Some(Duration::from_secs(30)),
             write_timeout: Some(Duration::from_secs(30)),
+            unread_body_timeout: Some(Duration::from_secs(30)),
             keep_alive: true,
             max_connections: Some(1024),
             max_handlers: None,
@@ -159,6 +172,7 @@ impl<L: Acceptor, H: Handler> ServerBuilder<L, H> {
             self.config.request_timeout,
             self.config.header_read_timeout,
             self.config.write_timeout,
+            self.config.unread_body_timeout,
         ]
         .contains(&zero)
         {
@@ -310,14 +324,28 @@ async fn serve<I, H>(
     let timer = ConnectionTimer::new(shared.runtime.clone());
     // `TlsListener` reports what its socket does; for any other connection the stream given here is watched.
     let beneath = info.known().map(|known| Arc::clone(&known.socket));
-    let watched = (beneath.is_none() && shared.config.write_timeout.is_some())
-        .then(Arc::<SocketState>::default);
+    let watched = (beneath.is_none()
+        && (shared.config.write_timeout.is_some() || shared.config.unread_body_timeout.is_some()))
+    .then(Arc::<SocketState>::default);
     let mut stall = Stall::new(
         shared.config.write_timeout,
         beneath.clone().or_else(|| watched.clone()),
         &timer,
     );
+    let current = Current::default();
+    let mut unread = shared.config.unread_body_timeout.map(|limit| Watch {
+        limit,
+        current: Arc::clone(&current),
+        timer: timer.clone(),
+        socket: beneath.clone().or_else(|| watched.clone()),
+        of: None,
+        draining: None,
+        drained: 0,
+        max: limits.max_body_bytes,
+        clock: None,
+    });
     let service = Service {
+        current,
         handler,
         shared: Arc::clone(&shared),
         peer,
@@ -357,6 +385,12 @@ async fn serve<I, H>(
         if polled.is_pending()
             && let Some(stall) = &mut stall
             && stall.poll(cx).is_ready()
+        {
+            return Poll::Ready(Ok(()));
+        }
+        if polled.is_pending()
+            && let Some(unread) = &mut unread
+            && unread.poll(cx).is_ready()
         {
             return Poll::Ready(Ok(()));
         }
@@ -407,7 +441,92 @@ impl Stall {
     }
 }
 
+/// The body of the request the connection is serving, while it is watched.
+type Current = Arc<Mutex<Option<Arc<Unread<Incoming>>>>>;
+
+/// Ready once a request body has sat untaken for `limit` under a streaming response; meanwhile it reads away a body
+/// that was dropped. The connection's own task polls it, after the connection.
+struct Watch {
+    limit: Duration,
+    current: Current,
+    timer: ConnectionTimer,
+    /// What the socket takes. While it takes nothing of what the server has for it, the reader may be held back by the
+    /// client and not by choice, and the write timeout is what bounds that.
+    socket: Option<Arc<SocketState>>,
+    /// The request the rest is about.
+    of: Option<Arc<Unread<Incoming>>>,
+    draining: Option<Incoming>,
+    drained: usize,
+    max: usize,
+    clock: Option<(usize, super::timer::Sleep)>,
+}
+
+impl Watch {
+    fn poll(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(unread) = current.clone() else {
+            return Poll::Pending;
+        };
+        drop(current);
+        if !self.of.as_ref().is_some_and(|of| Arc::ptr_eq(of, &unread)) {
+            self.of = Some(Arc::clone(&unread));
+            (self.draining, self.drained, self.clock) = (None, 0, None);
+        }
+        loop {
+            if self.drain(&unread, cx).is_ready() {
+                return Poll::Ready(());
+            }
+            match unread.duty(cx.waker()) {
+                // Dropped by now, on whatever thread its reader ran: read it, and ask again.
+                Duty::Drain(body) => self.draining = Some(body),
+                Duty::Time(stirred) => {
+                    if self.socket.as_ref().is_some_and(|socket| socket.blocked()) {
+                        self.clock = None;
+                        return Poll::Pending;
+                    }
+                    let (_, sleep) = match &mut self.clock {
+                        Some(clock) if clock.0 == stirred => clock,
+                        clock => {
+                            let deadline = hyper::rt::Timer::now(&self.timer) + self.limit;
+                            clock.insert((stirred, self.timer.until(deadline)))
+                        }
+                    };
+                    return Pin::new(sleep).poll(cx);
+                }
+                Duty::Over => {
+                    (self.draining, self.clock) = (None, None);
+                    return Poll::Pending;
+                }
+                Duty::Rest => {
+                    self.clock = None;
+                    return Poll::Pending;
+                }
+            }
+        }
+    }
+
+    /// Reads what has arrived of a dropped body. Past the size limit it is let go, and counts as unread. Ready when the
+    /// body fails, as when its client leaves: no reader is left to hear of it, and hyper would write on.
+    fn drain(&mut self, unread: &Arc<Unread<Incoming>>, cx: &mut Context<'_>) -> Poll<()> {
+        while let Some(body) = &mut self.draining {
+            match poll_read(body, unread, cx) {
+                Poll::Ready(Some(Ok(frame))) => {
+                    self.drained += frame.data_ref().map_or(0, Bytes::len);
+                    if self.drained > self.max {
+                        self.draining = None;
+                    }
+                }
+                Poll::Ready(Some(Err(_))) => return Poll::Ready(()),
+                Poll::Ready(None) => self.draining = None,
+                Poll::Pending => break,
+            }
+        }
+        Poll::Pending
+    }
+}
+
 struct Service<H> {
+    current: Current,
     handler: Arc<H>,
     shared: Arc<Shared>,
     peer: SocketAddr,
@@ -449,7 +568,26 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
             .request_timeout
             .map(|timeout| self.shared.runtime.now() + timeout);
         let (parts, incoming) = request.into_parts();
-        let body = Body::wrap(Wire(incoming)).limited(limits.max_body_bytes);
+        // Only a body still to be read is watched, so a request without one costs nothing.
+        let unread = (self.shared.config.unread_body_timeout.is_some()
+            && !http_body::Body::is_end_stream(&incoming))
+        .then(|| {
+            Unread::new(
+                parts
+                    .headers
+                    .get(header::EXPECT)
+                    .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"100-continue")),
+            )
+        });
+        self.current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone_from(&unread);
+        let wire = Wire {
+            incoming: Some(incoming),
+            unread: unread.clone(),
+        };
+        let body = Body::wrap(wire).limited(limits.max_body_bytes);
         // The request lasts while the service future holds `request_end`, and then while the response body does. When
         // hyper drops them because the client went away, that cancels everything spawned on the request's scope.
         let (context, request_end) = RequestContext::served(
@@ -465,6 +603,8 @@ impl<H: Handler> hyper::service::Service<Request<Incoming>> for Service<H> {
             request_end: Some(request_end),
             abort: self.abort.clone(),
             place: handling,
+            // Held from the start, so that a request given up before its head still ends what is watched.
+            unread: unread.map(Answering),
         })
     }
 }
@@ -473,6 +613,7 @@ fn status_response(status: StatusCode, request: Option<RequestEnd>) -> Response<
     let mut response = Response::new(Guarded {
         body: Body::empty(),
         _request: request,
+        _unread: None,
     });
     *response.status_mut() = status;
     response
@@ -485,6 +626,35 @@ struct Handling {
     abort: CancellationToken,
     /// The handler's place under `Config::max_handlers`.
     place: Option<Place>,
+    unread: Option<Answering>,
+}
+
+impl Handling {
+    /// Says what the response is, and has the request's body told when it is over.
+    fn answer(&mut self, mut response: Response<Guarded>) -> Response<Guarded> {
+        if let Some(answering) = self.unread.take() {
+            let streaming = http_body::Body::size_hint(response.body())
+                .exact()
+                .is_none();
+            if answering.0.answered(streaming) {
+                response.headers_mut().insert(
+                    header::CONNECTION,
+                    header::HeaderValue::from_static("close"),
+                );
+            }
+            response.body_mut()._unread = Some(answering);
+        }
+        response
+    }
+}
+
+/// Held by a response body: dropping it says the response is over.
+struct Answering(Arc<Unread<Incoming>>);
+
+impl Drop for Answering {
+    fn drop(&mut self) {
+        self.0.over();
+    }
 }
 
 /// The response to one request: already decided, or waiting on the handler and the request's deadline. hyper keeps it
@@ -528,6 +698,7 @@ fn finish(
         Guarded {
             body,
             _request: Some(request_end),
+            _unread: None,
         },
     )
 }
@@ -548,17 +719,16 @@ impl Future for Responding {
                 .take()
                 .expect("polled after completion");
             handling.place = None;
-            return Poll::Ready(Ok(finish(response, request_end, handling.abort.clone())));
+            let response = finish(response, request_end, handling.abort.clone());
+            return Poll::Ready(Ok(handling.answer(response)));
         }
         if let Some(deadline) = &mut handling.deadline
             && Pin::new(deadline).poll(cx).is_ready()
         {
             let request_end = handling.request_end.take();
             handling.place = None;
-            return Poll::Ready(Ok(status_response(
-                StatusCode::SERVICE_UNAVAILABLE,
-                request_end,
-            )));
+            let response = status_response(StatusCode::SERVICE_UNAVAILABLE, request_end);
+            return Poll::Ready(Ok(handling.answer(response)));
         }
         Poll::Pending
     }
@@ -596,7 +766,11 @@ impl Future for Contained {
 }
 
 /// hyper's request body, as a turul body.
-struct Wire(Incoming);
+struct Wire {
+    /// Taken only when the wire is dropped.
+    incoming: Option<Incoming>,
+    unread: Option<Arc<Unread<Incoming>>>,
+}
 
 impl http_body::Body for Wire {
     type Data = Bytes;
@@ -606,17 +780,38 @@ impl http_body::Body for Wire {
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, BodyError>>> {
-        Pin::new(&mut self.0)
-            .poll_frame(cx)
-            .map_err(|error| BodyError::Source(Box::new(error)))
+        let this = &mut *self;
+        let Some(incoming) = &mut this.incoming else {
+            return Poll::Ready(None);
+        };
+        match &this.unread {
+            Some(unread) => poll_read(incoming, unread, cx),
+            None => Pin::new(incoming).poll_frame(cx),
+        }
+        .map_err(|error| BodyError::Source(Box::new(error)))
     }
 
     fn is_end_stream(&self) -> bool {
-        self.0.is_end_stream()
+        self.incoming
+            .as_ref()
+            .is_none_or(http_body::Body::is_end_stream)
     }
 
     fn size_hint(&self) -> SizeHint {
-        self.0.size_hint()
+        self.incoming
+            .as_ref()
+            .map_or_else(SizeHint::default, http_body::Body::size_hint)
+    }
+}
+
+impl Drop for Wire {
+    fn drop(&mut self) {
+        if let Some(unread) = &self.unread
+            && let Some(incoming) = self.incoming.take()
+            && !http_body::Body::is_end_stream(&incoming)
+        {
+            unread.dropped(incoming);
+        }
     }
 }
 
@@ -624,6 +819,7 @@ impl http_body::Body for Wire {
 struct Guarded {
     body: Body,
     _request: Option<RequestEnd>,
+    _unread: Option<Answering>,
 }
 
 impl http_body::Body for Guarded {

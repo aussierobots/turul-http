@@ -18,15 +18,15 @@ A blocking job is the runtime's to run, on threads apart from its workers and wi
 
 ## A body left unread
 
-When the handler leaves a request body unread, kept or dropped, and part of it has not arrived or it is larger than a few kilobytes, the server does not see the client leave. A body sent in full is no exception: at 64 KiB it is already too large.
+The server sees a client leave while it reads or writes the connection. A request body that the handler holds and does not read, unless it is very small, stops it reading:
 
 | The handler | The request ends |
 | --- | --- |
 | has not returned | at `request_timeout`; never by itself if that is `None` |
-| returned a stream that writes, as an event stream's keep-alive does | when a following write fails, usually the first or the second |
-| returned a stream that writes nothing | **not before shutdown**. A known gap |
+| returned a stream and still holds the body | at `unread_body_timeout`, 30 s by default, or sooner when a write fails |
+| returned a stream and dropped the body | when the client leaves, as usual: the server reads the body away |
 
-Read or collect the body before a long wait and before returning a stream. Then none of this applies.
+`unread_body_timeout` runs only while nobody is taking the body and the socket is taking the response: a handler held back by a slow client is `write_timeout`'s. A stream whose request body has been read, or is being waited for, may be silent for as long as it likes. It does not know whether the client is still there, so **a handler that keeps a body to read later, under a response it has already returned, must take from it within that time**, or raise the limit. `None` turns it off, and a silent stream is then held until shutdown after its client has gone.
 
 The transport knows nothing of operation identifiers. A cancel *request*, naming an earlier call, is an ordinary request: your application keeps a `CancellationToken` per operation and cancels it.
 

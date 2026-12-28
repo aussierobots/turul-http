@@ -12,7 +12,9 @@ After parsing the message, `rpc-stream`'s handler does this:
 if cx.reserve_stream().is_err() {
     return status(StatusCode::SERVICE_UNAVAILABLE);
 }
-let mut frames = streams.handle_request_streaming(message, session()).await;
+let mut frames = streams
+    .handle_request_streaming(message, SessionContext::new(""))
+    .await;
 let (events, response) = EventStream::response(stream, cx.shutdown());
 // On the request's scope: it ends when the response does, or when the client goes away.
 cx.spawn(async move {
@@ -34,7 +36,7 @@ cx.spawn(async move {
 ```
 
 1. The handler returns the head and the body at once, so `request_timeout` does not bound the stream.
-2. The producer runs on the request's scope, and is cancelled when the client goes away. Read the request body before returning the stream, as here: a client that leaves with its body unread is [not noticed](cancellation.md#a-body-left-unread) by a silent stream.
+2. The producer runs on the request's scope, and is cancelled when the client goes away. Read or drop the request body before returning the stream, as here: one that is [held and left unread](cancellation.md#a-body-left-unread) is cut off after `unread_body_timeout`.
 3. An idle stream sends a keep-alive comment.
 4. The stream ends when its sender is dropped, when the client leaves, or cleanly when the server shuts down.
 

@@ -132,11 +132,22 @@ When the deadline passes before the response head is produced, the adapter answe
 
 Disconnect is seen only while hyper is reading or writing the connection. A client that half-closes after sending is treated as gone (hyper's default). Two cases are not detected: a pipelined request already buffered behind the one being handled, and a request whose body hyper has not read to its end because the handler leaves it unread, whether it keeps the body or drops it: part of it has not arrived, or it is more than hyper takes in unasked. A 1 KiB body sent in full is noticed; a 64 KiB one is not. What ends such a request then:
 
-| With the request body left unread, as above | Ends when | Check |
-| --- | --- | --- |
-| the handler has not returned | `request_timeout`; with `None`, only the handler or shutdown | `unread_body_disconnect_ends_at_the_deadline` |
-| the response streams and keeps writing (an event stream's keep-alive does) | a following write fails, usually the first or the second | `unread_body_disconnect_ends_a_writing_stream` |
-| the response streams and writes nothing | **nothing before shutdown**: the request and what is on its scope are held | none; a known gap |
+| With the request body left unread, as above | Ends when |
+| --- | --- |
+| the handler has not returned | `request_timeout`; with `None`, only the handler or shutdown |
+| the handler has returned and still holds the body | `unread_body_timeout`, or a following write that fails |
+| the handler has returned and dropped the body | the server reads it away, and then sees the close as for any request |
+
+**Unread request bodies.** `Config::unread_body_timeout` (30 s, provisional; `None` disables; zero refused) bounds how long a request body may sit with nobody taking it once the response has begun. It is the hyper server's, and it is not a limit on a stream's silence.
+
+- *When the clock runs:* from when the server takes the response head from the handler, under a streaming response (one whose size is not known then, as for `max_streams`) while its body is neither ended nor dropped, the request body has not been read to its end, and no reader is waiting for more of it. A request without a body, or whose body was read, never has a clock.
+- *Progress:* each time the reader takes a frame the clock starts again. A reader waiting for the client stops it: the server is then reading the socket, so a client that leaves is seen. That keeps an upload that pauses, under a response that is streaming, for as long as its handler is asking. A wait that was given up counts as waiting only until something arrives for it. Bytes of the response, keep-alives included, are not progress.
+- *A slow client:* the clock does not run while the socket takes nothing of what the server has for it. A handler held back from reading by a slow reader of its response, as an echo is, is `write_timeout`'s; with that `None`, nothing bounds it.
+- *A dropped body* is read and discarded in the connection's task, up to `max_body_bytes`, so a handler that ignores a body keeps its stream: before the response head, so that a client that leaves part way is still noticed, and after it while a streaming response lives. A request that sent `Expect: 100-continue` is not read before the head, which would call for the body; until then a client that leaves it is seen only when the response is written. If a dropped body fails as it is read, no reader is left to hear of it and the connection is dropped; a body its handler is reading tells its reader, and what follows is the handler's. Past the size limit a dropped body is unread like any other. Under a response of known size, what is left of a dropped body is hyper's, and the response says `Connection: close` where hyper would have.
+- *At the limit:* the connection is dropped, not shut down. The client sees the response unfinished, the request's scope is cancelled and the request's places are released.
+- *Cost:* nothing for a request without a body. It takes no task: the connection's task looks after each poll, on the connection's timer.
+
+A handler that holds a request body to read it after its response has begun must take from it at least this often, or raise the limit or turn it off.
 
 A handler that reads or collects the body before a long wait, and before returning a stream, has none of these. The conformance table lists the detected cases by name and tests each.
 
@@ -276,7 +287,7 @@ Built shape that differs from the text above:
 
 Known gaps:
 
-- A client that leaves with its request body unread (D5), from a response stream that writes nothing, is not found until shutdown (D5): no configured deadline applies once the head is sent, and hyper is neither reading nor writing. Seen on native and tokio with a silent `Body::channel`. A bound would be a new server behaviour and is not decided.
+- With `unread_body_timeout: None`, a client that leaves with its request body unread, from a response stream that writes nothing, is not found until shutdown (D5).
 - The conformance table does not hold the SSE checks (they run in `turul-sse/tests/stream.rs` on both backends), and has no check for: a pipelined request's client leaving, and the server closing an idle pooled connection. Retries of a request that dead pooled connections hand back unsent, one or several, and a deadline or cancellation during a retry, are tested in `turul-http/tests/client.rs`.
 - A producer that fails other than by panicking, and wants its client to see an error, must call `fail`; a producer that returns ends the body cleanly.
 - Outside a runtime, `EventSender::send` waits with no grace and the heartbeat never fires.
@@ -284,7 +295,7 @@ Known gaps:
 - A request whose handler asks for its scope or its shutdown token makes each as a child of the server's, and `child_token` removes dead children from the parent's list under one mutex, so that cost grows with the requests in flight that asked (about 1.1 to 1.2 microseconds under the mutex at 1,000, measured with `benchmarks/concurrency` when every request made both). A request that asks for neither makes neither.
 - A `RuntimeHandle` that outlives its tokio runtime panics when it sleeps, where one that outlives a native runtime still works, because the `async-io` reactor belongs to the process. Spawning through either ends cancelled.
 - Each connection holds a scratch buffer of up to 64 KiB for the bridge from `futures_io` to hyper, besides hyper's own buffer, and a read is copied once.
-- The four hand-written concurrent protocols have loom models on their own code (`drain.rs`, `body.rs`, `pool.rs`, `lazy.rs`; `scripts/check-loom.sh`). Hyper, sockets and the accept loop's race with shutdown are not modelled: the conformance table and the soak cover them.
+- The hand-written concurrent protocols have loom models on their own code (`drain.rs`, `body.rs`, `pool.rs`, `lazy.rs`, `places.rs`, `unread.rs`; `scripts/check-loom.sh`). Hyper, sockets and the accept loop's race with shutdown are not modelled: the conformance table and the soak cover them.
 - Four places select between two futures (`hyper/race.rs`, `RuntimeHandle::timeout`, the client's deadline-or-cancel poll, `Body::until`), and the conformance and SSE tests each have a `raw_write`.
 
 ## Open questions for the maintainer
@@ -372,3 +383,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-27 | D12 added, on the maintainer's instruction: protocol and execution-provider independence, what a request's end does and does not reach in each environment, and what a framework does on this contract. No API, crate or dependency. |
 | 2026-12-28 | D4: `RequestContext::spawn_blocking` delegates to the request's scope, approved by the maintainer. D5: what is not detected, and what bounds it, measured on native and tokio; two checks added, and a silent stream with an unread request body, even one sent in full, recorded as a known gap. |
 | 2026-12-28 | D10, approved by the maintainer: `EventStream::response` and `EventReader` in `turul-sse`, behind `stream`. Additions; no existing API changes. |
+| 2026-12-28 | D5: `Config::unread_body_timeout` bounds a request body left unread once the response has begun, and a dropped body is read away while its response streams; approved by the maintainer. |

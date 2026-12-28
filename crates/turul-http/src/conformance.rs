@@ -1286,7 +1286,7 @@ pub async fn unread_body_disconnect_ends_at_the_deadline(transport: &dyn Transpo
 }
 
 /// With the head sent there is no deadline left, and the body still unread: a stream that writes finds the client gone
-/// at its next write. One that writes nothing does not find it.
+/// at a following write. One that writes nothing does not, and is `unread_body_timeout`'s to end.
 pub async fn unread_body_disconnect_ends_a_writing_stream(transport: &dyn Transport) {
     let state: Arc<State> = Arc::default();
     let server = serve(transport, &state, config()).await;

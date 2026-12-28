@@ -13,7 +13,6 @@ publish = false
 turul-rt = { workspace = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-rpc = { workspace = true }
-async-trait = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

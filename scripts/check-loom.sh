@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the loom models of turul-http's concurrent protocols: the server's connection count and shutdown wait, the
-# failure path of a body channel, the client's pool, the places under a limit, and a value made on demand. Loom replaces the synchronisation types, so this builds with
+# failure path of a body channel, the client's pool, the places under a limit, a value made on demand, and a request body
+# dropped while its connection looks. Loom replaces the synchronisation types, so this builds with
 # `--cfg loom` into its own target directory and leaves the normal build cache alone.
 # Usage: scripts/check-loom.sh
 set -euo pipefail

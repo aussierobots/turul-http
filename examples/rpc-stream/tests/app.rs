@@ -16,8 +16,9 @@ use serde_json::{Value, json};
 use turul_http::hyper::{Client, Config};
 use turul_http::prelude::*;
 use turul_http::tls::{TlsConnector, TlsListener};
-use turul_rpc::{
-    JsonRpcFrame, RequestId, RequestParams, SessionContext, StreamingJsonRpcDispatcher,
+use turul_rpc::RequestId as RpcRequestId;
+use turul_rpc::prelude::{
+    JsonRpcFrame, RequestParams, SessionContext, StreamingJsonRpcDispatcher,
     StreamingJsonRpcHandler,
 };
 use turul_rt::Runtime;
@@ -62,7 +63,7 @@ impl StreamingJsonRpcHandler for Watching {
         _method: &str,
         _params: Option<RequestParams>,
         _session: Option<SessionContext>,
-        _id: RequestId,
+        _id: RpcRequestId,
     ) -> Pin<Box<dyn Stream<Item = Result<JsonRpcFrame, Unknown>> + Send>> {
         (self.0).0.fetch_add(1, Ordering::SeqCst);
         Box::pin(Watched(self.0.clone(), 0))

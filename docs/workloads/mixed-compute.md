@@ -22,7 +22,7 @@ computed.await?
 
 A layer that dispatches by method knows which work computes, so it classifies there and the functions it calls say nothing. `rpc-tools` does this in `dispatch`, parsing a single call once. HTTP itself classifies nothing.
 
-**A JSON-RPC batch is not classified.** `rpc-tools` hands it whole to the dispatcher, so a computing call inside one runs with the rest. A framework that needs more dispatches a batch's members itself.
+**A JSON-RPC batch is not classified.** `rpc-tools` hands it whole to the dispatcher, so a computing call inside one runs with the rest. A framework that needs more dispatches a batch's members itself. `turul_rpc::batch::parse_json_rpc_batch` gives the members from one parse; the example leaves it, since assembling the batch's reply would then be the application's too.
 
 The class takes effect only where the runtime has workers for it (`compute_workers`, native only). Neither the default nor the `mixed-compute` profile starts any, and without them the task runs with the rest. To give it some:
 

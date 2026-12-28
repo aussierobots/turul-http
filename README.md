@@ -63,6 +63,7 @@ Set them in `hyper::Config` and `hyper::ClientConfig`, through the builders' `co
 | `request_timeout` | 30 s | `503` |
 | `header_read_timeout` | 30 s | the connection is closed; it covers the TLS handshake and each wait between requests |
 | `write_timeout` | 30 s, provisional | a client that has stopped reading is dropped |
+| `unread_body_timeout` | 30 s, provisional | a connection whose request body nobody takes, under a streaming response, is dropped |
 
 | Client setting | Default | When it is reached |
 | --- | --- | --- |

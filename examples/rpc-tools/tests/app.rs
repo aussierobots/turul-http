@@ -6,12 +6,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use async_trait::async_trait;
-use example_rpc_tools::{Unknown, methods, serve};
+use example_rpc_tools::{Failure, methods, serve};
 use serde_json::{Value, json};
 use turul_http::hyper::{Client, ClientConfig, Config, Server};
 use turul_http::prelude::*;
-use turul_rpc::{JsonRpcHandler, RequestParams, SessionContext};
+use turul_rpc::typed;
 use turul_rt::Runtime;
 use turul_rt::prelude::*;
 
@@ -30,27 +29,20 @@ impl Drop for One {
     }
 }
 
-struct Wait(Waiting);
-
-#[async_trait]
-impl JsonRpcHandler for Wait {
-    type Error = Unknown;
-
-    async fn handle(
-        &self,
-        _method: &str,
-        _params: Option<RequestParams>,
-        _session: Option<SessionContext>,
-    ) -> Result<Value, Unknown> {
-        (self.0).0.fetch_add(1, Ordering::SeqCst);
-        let _running = One(self.0.clone());
-        Ok(pending().await)
-    }
-}
-
 async fn start(config: Config, waiting: &Waiting) -> Result<Server, Error> {
     let mut methods = methods();
-    methods.register_methods(vec!["wait".into()], Wait(waiting.clone()));
+    let waiting = waiting.clone();
+    methods.register_method(
+        "wait".into(),
+        typed(move |(): ()| {
+            let waiting = waiting.clone();
+            async move {
+                waiting.0.fetch_add(1, Ordering::SeqCst);
+                let _running = One(waiting);
+                pending::<Result<Value, Failure>>().await
+            }
+        }),
+    );
     let listener = TcpListener::bind(([127, 0, 0, 1], 0).into()).await?;
     Ok(serve(listener, methods, config)?)
 }
@@ -113,6 +105,19 @@ fn the_defaults_answer_reuse_a_connection_and_drop_a_cancelled_call() -> Result<
             let reply: Value = serde_json::from_str(&reply)?;
             assert_eq!(reply["result"], serde_json::from_str::<Value>(result)?);
             assert_eq!(reply["id"], 1);
+        }
+        for (message, code) in [
+            (request("absent"), -32601),
+            (
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "sum", "params": [1] }),
+                -32602,
+            ),
+        ] {
+            let (_, reply) = call(&client, &server, message).await?;
+            assert_eq!(
+                serde_json::from_str::<Value>(&reply)?["error"]["code"],
+                code
+            );
         }
         let notification = json!({ "jsonrpc": "2.0", "method": "status" });
         let (status, _) = call(&client, &server, notification).await?;
