@@ -63,17 +63,16 @@ impl Stream for Frames {
             return Poll::Ready(None);
         }
         self.sent += 1;
-        let request_id = self.id.clone();
+        // Progress is a notification, which has no id; only the result answers the request.
         Poll::Ready(Some(Ok(if self.last == Some(self.sent) {
             JsonRpcFrame::FinalResult {
-                request_id,
+                request_id: self.id.clone(),
                 result: json!("done"),
             }
         } else {
-            JsonRpcFrame::Progress {
-                request_id,
-                progress: json!(self.sent),
-                progress_token: None,
+            JsonRpcFrame::Notification {
+                method: "progress".into(),
+                params: Some(json!({ "step": self.sent })),
             }
         })))
     }
@@ -244,7 +243,7 @@ fn parsed(events: &[String]) -> Result<Vec<Value>, serde_json::Error> {
 }
 
 fn progress(step: u64) -> Value {
-    json!({ "jsonrpc": "2.0", "id": 1, "_meta": { "progress": step } })
+    json!({ "jsonrpc": "2.0", "method": "progress", "params": { "step": step } })
 }
 
 fn done() -> Value {
