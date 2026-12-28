@@ -1,6 +1,6 @@
 # JSON-RPC over HTTP and SSE
 
-`turul-http-rpc` serves `turul-rpc` 0.2.5 over `turul-http` and `turul-sse` and loads it, with the server and the load in separate processes. The same load can also be dispatched with no transport, which prices the transport by difference.
+`turul-http-rpc` serves `turul-rpc` 0.2.6 over `turul-http` and `turul-sse` and loads it, with the server and the load in separate processes. The same load can also be dispatched with no transport, which prices the transport by difference.
 
 ## Workloads
 
@@ -25,6 +25,20 @@ A direct operation yields to the runtime once and then calls the dispatcher, and
 `ceiling.py agent` offers shapes of agent traffic. `a2a-NNk` and `mcp-long-NNk` are a shape at NN thousand requests a second in all (NN from `RATES`); `a2a-live-NNk` is `a2a-NNk` beside 1,000 live streams; `combined-NNk` is both shapes offered to one server together at NN thousand requests a second in all, the traffic that grows with the rate split half to each, their computing calls at half their own rates, with the live streams.
 
 turul-rt's `rpc/` figures are a different measurement and are not this harness's direct series: they run bursts of a thousand tasks in one process, and their `mixed` is an open-loop load. Compare HTTP with `transport=direct` here.
+
+## Evidence
+
+[ADR-001 D13](../../docs/adr/ADR-001-http-streaming-contract.md) says what a row must show. The harness's own load driver (`load`, `direct`, `live`) checks every reply it reads, batches among them. `ceiling.py`, whose loads are offered by `oha`, shows it like this:
+
+- `turul-http-rpc check ADDR PATH BODY` asks once and holds the reply to the one correct answer, by the code that checks the workloads above. No `oha` load is offered to a server it has not passed against.
+- `oha` reports the bytes of all the replies it read, which must be the checked length times the number of replies. Where a study records each reply (`fixed`, the short requests of `mixed`, the loads of `agent`), each length is checked too. A reply of the right length with wrong content is found only by the probe's sample.
+- A load driver that fails its own verification fails the row.
+- `turul-http-rpc probe ADDR SECONDS PATH BODY ...` runs beside an `agent` load, asking 20 times a second in turn and checking each reply as `check` does.
+- The server prints what it did when it stops (`done_*`). `verify.py` holds that to what the clients saw in `agent`, `fixed`, `check` and the `oha` cases of `ceiling`. In `mixed` and the load-driver cases of `ceiling`, where the driver checks its own replies, the server must have refused nothing.
+- `workload_version` is the version of the load definitions in `ceiling.py`, to be raised whenever a request or a mix changes. `summary.py` never pools two versions, and leaves out a row that is not `validated=yes`, naming why (`invalid=`).
+- `build.sh` builds the server with the revisions of this repository and `../turul-rt` in it (`+dirty` if a tree has changes); copies without `.git` pass `TURUL_HTTP_REV` and `TURUL_RT_REV`. A server built any other way reports `unknown`. The same line carries `rt_settings`, what the runtime says it runs with after precedence, so a preset's values are in the row.
+
+The `stream` loads of the `agent` study call one of three methods, which send the same bytes: `stream`, whose producer wakes itself before each frame; `stream-ready`, whose frames are all there when asked for; and `stream-woken`, whose frames another task hands over one at a time. The cases named `-ready` and `-woken` differ from their namesake in that alone.
 
 ## Kinds of load
 
@@ -66,7 +80,8 @@ benchmarks/rpc/compile_times.sh SCRATCH_DIR   # compile-times.tsv: check and bui
 benchmarks/rpc/profile.sh OUT_DIR             # where the CPU goes: by kind of work, and syscalls per operation
 benchmarks/rpc/syscalls.sh OUT.tsv            # the system calls for each socket write, by name
 benchmarks/rpc/self-wake.sh NEW_DIR           # whether a connection's task wakes itself, with a probe patched in
-benchmarks/rpc/ceiling.py ceiling|fixed|mixed|agent # loopback limit, fixed rates, mixed and agent-shaped load; usage in the file
+benchmarks/rpc/build.sh                       # the binary ceiling.py measures, with its revisions in it
+benchmarks/rpc/ceiling.py ceiling|fixed|mixed|agent|check # loopback limit, fixed rates, mixed and agent-shaped load; usage in the file
 benchmarks/rpc/linux.sh DIR STAGE              # the fixed-rate and agent studies on Linux with pinned cores, below
 ```
 

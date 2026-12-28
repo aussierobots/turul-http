@@ -25,7 +25,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -33,7 +33,7 @@ use futures_core::Stream;
 use serde_json::{Value, json};
 use turul_http::hyper::{Client, Config, Server};
 use turul_http::{
-    Body, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
+    Body, Bytes, HttpClient, HttpError, Method, Request, RequestContext, Response, SendOptions,
     StatusCode, TcpConnector,
 };
 use turul_rpc::r#async::ToJsonRpcError;
@@ -104,7 +104,6 @@ struct Counters {
     live: AtomicU64,
     entered: AtomicU64,
     released: AtomicU64,
-    notified: AtomicU64,
     /// The key of each waiting handler that was dropped, and when by [`monotonic_ns`].
     releases: Mutex<Vec<(i64, u64)>>,
     meter: Arc<Meter>,
@@ -116,7 +115,7 @@ impl Counters {
             live: self.live.load(Ordering::SeqCst),
             entered: self.entered.load(Ordering::SeqCst),
             released: self.released.load(Ordering::SeqCst),
-            notified: self.notified.load(Ordering::SeqCst),
+            notified: self.meter.notified.load(Ordering::SeqCst),
         }
     }
 }
@@ -270,7 +269,7 @@ impl JsonRpcHandler for Methods {
         params: Option<RequestParams>,
         _session: Option<SessionContext>,
     ) -> Result<Value, RpcError> {
-        match method {
+        let result = match method {
             // `status` is the control probe's: the same answer, told apart by its method.
             "echo" | "status" => Ok(serde_json::to_value(params).expect("parameters serialise")),
             "work" => {
@@ -287,7 +286,13 @@ impl JsonRpcHandler for Methods {
                 Ok(pending().await)
             }
             other => Err(RpcError(other.to_owned())),
-        }
+        };
+        let counted = match result {
+            Ok(_) => &self.counters.meter.results,
+            Err(_) => &self.counters.meter.refused,
+        };
+        counted.fetch_add(1, Ordering::Relaxed);
+        result
     }
 
     async fn handle_notification(
@@ -297,17 +302,42 @@ impl JsonRpcHandler for Methods {
         _session: Option<SessionContext>,
     ) -> Result<(), RpcError> {
         black_box(params);
-        self.counters.notified.fetch_add(1, Ordering::SeqCst);
+        self.counters.meter.notified.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }
 
-/// The frames of one streamed request: progress, then the result, the task yielding before each. A stalled stream sends
-/// its first frame and nothing more.
+/// How a stream's frames come to the task that asks for them. The frames are the same whichever it is.
+enum Pace {
+    /// The task wakes itself before each frame, as one that gives its worker back between them does.
+    Yielding { yielded: bool },
+    /// Every frame is there when it is asked for.
+    Ready,
+    /// Another task hands the frames over one at a time.
+    Woken(Body),
+}
+
+impl Pace {
+    /// A task that hands over one token for each frame, waiting for each to be taken before the next.
+    fn woken() -> Self {
+        let (sender, tokens) = Body::channel(1, 1);
+        drop(RuntimeHandle::current().spawn(async move {
+            for _ in 0..FRAMES {
+                if sender.send(Bytes::from_static(b".")).await.is_err() {
+                    return;
+                }
+            }
+        }));
+        Self::Woken(tokens)
+    }
+}
+
+/// The frames of one streamed request: progress, then the result. A stalled stream sends its first frame and nothing
+/// more.
 struct Frames {
     id: RequestId,
     sent: u32,
-    yielded: bool,
+    pace: Pace,
     stalled: Option<Waiting>,
     home: Home,
     meter: Arc<Meter>,
@@ -319,21 +349,33 @@ impl Stream for Frames {
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         let this = &mut *self;
         this.home.visit(&this.meter.producer_moves);
-        if self.stalled.is_some() && self.sent == 1 {
+        if this.stalled.is_some() && this.sent == 1 {
             return Poll::Pending;
         }
-        if self.sent == FRAMES {
+        if this.sent == FRAMES {
             return Poll::Ready(None);
         }
-        if !self.yielded {
-            self.yielded = true;
-            cx.waker().wake_by_ref();
-            return Poll::Pending;
+        match &mut this.pace {
+            Pace::Yielding { yielded } => {
+                *yielded = !*yielded;
+                if *yielded {
+                    cx.waker().wake_by_ref();
+                    return Poll::Pending;
+                }
+            }
+            Pace::Ready => {}
+            Pace::Woken(tokens) => {
+                if !matches!(
+                    ready!(http_body::Body::poll_frame(Pin::new(tokens), cx)),
+                    Some(Ok(_))
+                ) {
+                    return Poll::Ready(None);
+                }
+            }
         }
-        self.yielded = false;
-        self.sent += 1;
-        let request_id = self.id.clone();
-        Poll::Ready(Some(Ok(if self.sent == FRAMES {
+        this.sent += 1;
+        let request_id = this.id.clone();
+        Poll::Ready(Some(Ok(if this.sent == FRAMES {
             JsonRpcFrame::FinalResult {
                 request_id,
                 result: json!({ "state": "completed" }),
@@ -341,7 +383,7 @@ impl Stream for Frames {
         } else {
             JsonRpcFrame::Progress {
                 request_id,
-                progress: json!(self.sent),
+                progress: json!(this.sent),
                 progress_token: None,
             }
         })))
@@ -368,11 +410,43 @@ impl StreamingJsonRpcHandler for Streamer {
         Box::pin(Frames {
             id,
             sent: 0,
-            yielded: false,
+            pace: match method {
+                "stream-ready" => Pace::Ready,
+                "stream-woken" => Pace::woken(),
+                _ => Pace::Yielding { yielded: false },
+            },
             stalled: (method == "stall").then(|| Waiting::new(&self.0, key)),
             home: Home::default(),
             meter: Arc::clone(&self.0.meter),
         })
+    }
+}
+
+/// Answers what no method is registered for, as an error, and counts it: a client cannot tell an unknown notification
+/// from a handled one.
+struct Unknown(Arc<Counters>);
+
+#[async_trait]
+impl JsonRpcHandler for Unknown {
+    type Error = RpcError;
+
+    async fn handle(
+        &self,
+        method: &str,
+        _params: Option<RequestParams>,
+        _session: Option<SessionContext>,
+    ) -> Result<Value, RpcError> {
+        self.0.meter.refused.fetch_add(1, Ordering::Relaxed);
+        Err(RpcError(method.to_owned()))
+    }
+
+    async fn handle_notification(
+        &self,
+        method: &str,
+        params: Option<RequestParams>,
+        session: Option<SessionContext>,
+    ) -> Result<(), RpcError> {
+        self.handle(method, params, session).await.map(drop)
     }
 }
 
@@ -381,6 +455,7 @@ fn dispatcher(
     compute: Option<RuntimeHandle>,
 ) -> JsonRpcDispatcher<RpcError> {
     let mut methods = JsonRpcDispatcher::new();
+    methods.set_default_handler(Unknown(Arc::clone(counters)));
     methods.register_methods(
         ["echo", "work", "wait", "notify", "status"]
             .map(str::to_owned)
@@ -431,7 +506,7 @@ impl Service {
     fn new(coalesce: Option<usize>, compute: Option<RuntimeHandle>) -> Arc<Self> {
         let counters = Arc::<Counters>::default();
         let mut streams = StreamingJsonRpcDispatcher::new();
-        for method in ["stream", "stall"] {
+        for method in ["stream", "stream-ready", "stream-woken", "stall"] {
             streams.register_streaming_method(method.to_owned(), Streamer(Arc::clone(&counters)));
         }
         Arc::new(Self {
@@ -568,6 +643,8 @@ async fn handle(
             let Some(mut frames) = service.frames(body).await else {
                 return refused(StatusCode::BAD_REQUEST);
             };
+            let meter = Arc::clone(&service.counters.meter);
+            meter.streams.fetch_add(1, Ordering::Relaxed);
             let (events, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
             cx.spawn(async move {
                 let _in_flight = in_flight;
@@ -590,7 +667,15 @@ async fn handle(
                         data: frame.to_json().to_string(),
                         ..Event::default()
                     };
+                    let finals = u64::from(matches!(frame, JsonRpcFrame::FinalResult { .. }));
+                    if matches!(frame, JsonRpcFrame::Error { .. }) {
+                        meter.refused.fetch_add(1, Ordering::Relaxed);
+                    }
+                    meter.frames.fetch_add(1, Ordering::Relaxed);
+                    meter.finals.fetch_add(finals, Ordering::Relaxed);
                     if events.send(&event).await.is_err() {
+                        meter.frames.fetch_sub(1, Ordering::Relaxed);
+                        meter.finals.fetch_sub(finals, Ordering::Relaxed);
                         return;
                     }
                 }
@@ -602,6 +687,7 @@ async fn handle(
             with_type(body, "text/event-stream")
         }
         "/rpc/live" => {
+            let meter = Arc::clone(&service.counters.meter);
             let (events, body) = EventStream::channel(StreamConfig::default(), cx.shutdown());
             cx.spawn(async move {
                 let _in_flight = in_flight;
@@ -615,7 +701,9 @@ async fn handle(
                         data: json!({ "seq": seq, "at": monotonic_ns(), "late": late }).to_string(),
                         ..Event::default()
                     };
+                    meter.live_events.fetch_add(1, Ordering::Relaxed);
                     if events.send(&event).await.is_err() {
+                        meter.live_events.fetch_sub(1, Ordering::Relaxed);
                         return;
                     }
                 }
@@ -792,6 +880,8 @@ impl Events {
 enum Answer {
     /// The whole body of the reply, which is empty for a notification.
     Reply(Template),
+    /// The message the reply must be, however its members are ordered.
+    Message(Value),
     Stream(Events),
     /// None comes, and the client gives up.
     Never,
@@ -944,6 +1034,8 @@ fn chain(error: &HttpError) -> Failure {
 struct Observed {
     /// The frames of a stream that were read.
     frames: u32,
+    /// The bytes of the reply's body.
+    bytes: usize,
     /// When each event of a stream arrived.
     arrivals: Vec<Instant>,
     /// How long each stamped event was on its way, in microseconds.
@@ -1000,7 +1092,22 @@ async fn operate(
                     .collect(1 << 20)
                     .await
                     .map_err(|error| error.to_string())?;
+                observed.bytes = bytes.len();
                 replied(&bytes, reply, id)
+            }
+            Answer::Message(expected) => {
+                let bytes = body
+                    .collect(1 << 20)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                observed.bytes = bytes.len();
+                match serde_json::from_slice::<Value>(&bytes) {
+                    Ok(got) if got == *expected => Ok(()),
+                    _ => Err(format!(
+                        "the reply to {id} was {} where {expected} was expected",
+                        String::from_utf8_lossy(&bytes)
+                    )),
+                }
             }
             Answer::Stream(events) => {
                 let leave = workload == Workload::Disconnect;
@@ -1119,6 +1226,7 @@ async fn read_events(
         ))
     } else {
         observed.frames = read as u32;
+        observed.bytes = received;
         Ok(())
     }
 }
@@ -1180,10 +1288,142 @@ async fn dispatch(
                 Err(format!("the stream ended after {read} frames"))
             }
         }
-        Answer::Stream(Events::Stamped) | Answer::Never => {
+        Answer::Message(_) | Answer::Stream(Events::Stamped) | Answer::Never => {
             Err("this exchange needs a transport".to_owned())
         }
     }
+}
+
+/// What a checked reply was.
+#[derive(Debug)]
+pub struct Checked {
+    /// The bytes of its body.
+    pub bytes: usize,
+    /// The events of a stream; none for a whole reply.
+    pub events: u32,
+}
+
+/// The one correct answer to `body` posted to `path`, for the requests the loads of the `agent` study make, and the
+/// request's id. On the streaming path that is the sixteen frames, whatever method the body names.
+fn offered(path: &str, body: &str) -> Result<(Exchange, i64), Failure> {
+    let message: Value = serde_json::from_str(body).map_err(|error| error.to_string())?;
+    let id = match message.get("id") {
+        Some(id) => Some(id.as_i64().ok_or("an id that is not a number")?),
+        None => None,
+    };
+    let (path, status, content_type, answer) = match (path, id) {
+        ("/rpc/stream", Some(id)) => (
+            "/rpc/stream",
+            StatusCode::OK,
+            Some("text/event-stream"),
+            Answer::Stream(Events::Exact(
+                (1..=FRAMES)
+                    .map(|number| Template::new(&frame(id, number).to_string(), 0))
+                    .collect(),
+            )),
+        ),
+        ("/rpc", Some(id)) => {
+            let result = match message["method"].as_str() {
+                Some("work") => json!(compute(message["params"]["rounds"].as_u64().unwrap_or(0))),
+                _ => message["params"].clone(),
+            };
+            let reply = Answer::Message(answered(id, result));
+            ("/rpc", StatusCode::OK, Some("application/json"), reply)
+        }
+        ("/rpc", None) => (
+            "/rpc",
+            StatusCode::ACCEPTED,
+            None,
+            Answer::Reply(Template::new("", 0)),
+        ),
+        _ => return Err(format!("no load posts {body} to {path}")),
+    };
+    let exchange = Exchange {
+        path,
+        body: Template::new(body, 0),
+        status,
+        content_type,
+        answer,
+    };
+    Ok((exchange, id.unwrap_or_default()))
+}
+
+/// Posts `body` to `path` once and holds the reply to the one correct answer.
+pub async fn check(net: &Net, addr: SocketAddr, path: &str, body: &str) -> Result<Checked, String> {
+    ask(&client(net), addr, &offered(path, body)?).await
+}
+
+async fn ask(
+    client: &Client<TcpConnector<Net>>,
+    addr: SocketAddr,
+    (exchange, id): &(Exchange, i64),
+) -> Result<Checked, String> {
+    let mut observed = Observed::default();
+    let runtime = RuntimeHandle::current();
+    operate(
+        &runtime,
+        client,
+        addr,
+        Workload::Unary,
+        exchange,
+        *id,
+        &mut observed,
+    )
+    .await?;
+    Ok(Checked {
+        bytes: observed.bytes,
+        events: observed.frames,
+    })
+}
+
+/// How often [`probe`] asks.
+const PROBE_EVERY: Duration = Duration::from_millis(50);
+
+/// What [`probe`] saw: the replies that passed, by the kind of request, and those that did not.
+#[derive(Debug, Default)]
+pub struct Probed {
+    pub unary: u64,
+    pub notifications: u64,
+    pub streams: u64,
+    pub failures: u64,
+    pub first_failure: Option<String>,
+}
+
+/// Checks the replies to `loads`, each a path and a body, one request every [`PROBE_EVERY`] in turn for `run_for`: what
+/// a server answers under load, beside whatever offers it.
+pub async fn probe(
+    net: &Net,
+    addr: SocketAddr,
+    loads: &[(String, String)],
+    run_for: Duration,
+) -> Result<Probed, String> {
+    let offered: Vec<_> = loads
+        .iter()
+        .map(|(path, body)| offered(path, body))
+        .collect::<Result<_, _>>()?;
+    if offered.is_empty() {
+        return Err("nothing to probe".to_owned());
+    }
+    let (runtime, client) = (RuntimeHandle::current(), client(net));
+    let (mut due, end) = (runtime.now(), runtime.now() + run_for);
+    let mut seen = Probed::default();
+    for load in offered.iter().cycle() {
+        if due >= end || runtime.now() >= end {
+            break;
+        }
+        runtime.sleep_until(due).await;
+        due += PROBE_EVERY;
+        match ask(&client, addr, load).await {
+            Ok(checked) if checked.events > 0 => seen.streams += 1,
+            Ok(_) if load.0.status == StatusCode::ACCEPTED => seen.notifications += 1,
+            Ok(_) => seen.unary += 1,
+            Err(failure) => {
+                seen.failures += 1;
+                seen.first_failure.get_or_insert(failure);
+            }
+        }
+    }
+    Ok(seen)
 }
 
 /// What a load drives.
@@ -2209,6 +2449,51 @@ mod tests {
             ..good()
         };
         assert!(lost.verify(Workload::Notify).is_err());
+    }
+
+    /// What tells the producers apart: who wakes the task that asks for a stream's frames.
+    #[test]
+    fn each_stream_producer_is_woken_as_it_says() {
+        struct Count(AtomicUsize);
+        impl std::task::Wake for Count {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let runtime = turul_rt::Runtime::builder()
+            .current_thread()
+            .build()
+            .expect("a runtime");
+        runtime.block_on(async {
+            let streamer = Streamer(Arc::default());
+            // The method, whether the first ask is answered at once, and the wakes that ask itself causes.
+            for (method, at_once, own_wakes) in [
+                ("stream", false, 1),
+                ("stream-ready", true, 0),
+                ("stream-woken", false, 0),
+            ] {
+                let mut frames = streamer
+                    .handle_streaming(method, None, None, RequestId::Number(1))
+                    .await;
+                let count = Arc::new(Count(AtomicUsize::new(0)));
+                let waker = Waker::from(Arc::clone(&count));
+                let first = frames.as_mut().poll_next(&mut Context::from_waker(&waker));
+                assert_eq!(first.is_ready(), at_once, "{method}");
+                assert_eq!(count.0.load(Ordering::SeqCst), own_wakes, "{method}");
+                if !at_once && own_wakes == 0 {
+                    // Another task hands the frame over, and that wakes the one that asked.
+                    for _ in 0..100 {
+                        yield_now().await;
+                    }
+                    assert_eq!(count.0.load(Ordering::SeqCst), 1, "{method}");
+                }
+                let mut sent = usize::from(first.is_ready());
+                while poll_fn(|cx| frames.as_mut().poll_next(cx)).await.is_some() {
+                    sent += 1;
+                }
+                assert_eq!(sent, FRAMES as usize, "{method}");
+            }
+        });
     }
 
     #[test]

@@ -97,6 +97,18 @@ usage! {
     connection_moves,
     /// Times a stream's producer ran on another thread than before.
     producer_moves,
+    /// Calls a handler answered with a result.
+    results,
+    /// Requests and notifications that named nothing that answers them, and streams that ended in an error.
+    refused,
+    /// Notifications handled.
+    notified,
+    /// Streamed requests taken on, the frames sent for them and the final results among those.
+    streams,
+    frames,
+    finals,
+    /// Events sent on streams that are held open.
+    live_events,
 }
 
 /// The thread something last ran on.

@@ -59,6 +59,9 @@ run() {
 }
 
 for script in $scripts; do [ -f "$script" ] && run bash -n "$script"; done
+case " $(unique "$harnesses" | tr '\n' ' ') " in
+  *" rpc "*) run env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s benchmarks/rpc -p 'test_*.py' ;;
+esac
 if [ -n "$http$sse$all$examples$harnesses$standalone$manifests" ]; then
   run cargo fmt --all -- --check
   run ./scripts/check-lints.sh

@@ -9,7 +9,7 @@ use turul_http::{
     TcpConnector,
 };
 use turul_http_rpc::{
-    Clients, FRAMES, LIVE_EVERY, Stats, Target, Workload, drive, follow, start, stats,
+    Clients, FRAMES, LIVE_EVERY, Stats, Target, Workload, check, drive, follow, probe, start, stats,
 };
 use turul_rt::net::Net;
 use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
@@ -272,6 +272,128 @@ fn leaving_a_stream_releases_its_producer() {
             stats.released == 1 && stats.live == 0
         })
         .await;
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+/// The `agent` study offers a load only after its reply has passed `check`. `echo` posted to the streaming path was once
+/// offered as a stream: it is answered `200`, with one error for its only event.
+#[test]
+fn a_load_that_is_answered_with_an_error_fails() {
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
+    runtime.block_on(async {
+        let (server, meter) = start(&net, None, false, true, None)
+            .await
+            .expect("a server");
+        let addr = server.local_addr();
+        let call = |method: &str, params: &str| {
+            format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{method}","params":{params}}}"#)
+        };
+        let notification =
+            |method: &str| format!(r#"{{"jsonrpc":"2.0","method":"{method}","params":{{}}}}"#);
+
+        for (path, body, events) in [
+            ("/rpc", call("echo", r#"{"a":[1,2]}"#), 0),
+            ("/rpc", call("status", "{}"), 0),
+            ("/rpc", call("work", r#"{"rounds":1000,"slice":100}"#), 0),
+            ("/rpc", notification("notify"), 0),
+            ("/rpc/stream", call("stream", "{}"), FRAMES),
+            ("/rpc/stream", call("stream-ready", "{}"), FRAMES),
+            ("/rpc/stream", call("stream-woken", "{}"), FRAMES),
+        ] {
+            let checked = check(&net, addr, path, &body).await;
+            assert_eq!(checked.map(|c| c.events), Ok(events), "{path} {body}");
+        }
+        let done = meter.sample();
+        assert_eq!(
+            (
+                done.results,
+                done.notified,
+                done.streams,
+                done.frames,
+                done.finals,
+                done.refused
+            ),
+            (3, 1, 3, 3 * u64::from(FRAMES), 3, 0)
+        );
+
+        for (what, path, body) in [
+            (
+                "a call offered as a stream",
+                "/rpc/stream",
+                call("echo", "{}"),
+            ),
+            ("a method nothing answers", "/rpc", call("list", "{}")),
+            (
+                "a stream asked for where calls are answered",
+                "/rpc",
+                call("stream", "{}"),
+            ),
+        ] {
+            let checked = check(&net, addr, path, &body).await;
+            assert!(checked.is_err(), "{what}: {checked:?}");
+        }
+        // A notification is answered alike whatever it names, so only the server can tell.
+        let unknown = check(&net, addr, "/rpc", &notification("notifyy")).await;
+        assert!(unknown.is_ok(), "{unknown:?}");
+        assert_eq!(meter.sample().refused, 4);
+
+        // Beside a load the replies are checked the same way, by kind.
+        let loads = [
+            ("/rpc".to_owned(), call("echo", "{}")),
+            ("/rpc".to_owned(), notification("notify")),
+            ("/rpc/stream".to_owned(), call("stream", "{}")),
+            ("/rpc/stream".to_owned(), call("echo", "{}")),
+        ];
+        let seen = probe(&net, addr, &loads, Duration::from_millis(400))
+            .await
+            .expect("the loads are of a kind it knows");
+        assert!(
+            seen.unary > 0 && seen.notifications > 0 && seen.streams > 0 && seen.failures > 0,
+            "{seen:?}"
+        );
+        server.shutdown(Duration::from_secs(1)).await;
+    });
+}
+
+/// The ways a stream's frames can come to its producer differ in who wakes it and not in what is sent.
+#[test]
+fn every_stream_producer_sends_the_same_sixteen_events() {
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
+    runtime.block_on(async {
+        let (server, _) = start(&net, None, false, true, None)
+            .await
+            .expect("a server");
+        let client = Client::builder()
+            .connector(TcpConnector::new(net.clone()))
+            .build()
+            .expect("the runtime is named");
+        let mut bodies = Vec::new();
+        for method in ["stream", "stream-ready", "stream-woken"] {
+            let request = post(&server, "/rpc/stream", method);
+            let response = client
+                .send(request, SendOptions::default())
+                .await
+                .expect("a response");
+            let body = response.into_body().collect(1 << 20).await;
+            bodies.push(String::from_utf8(body.expect("the whole stream").to_vec()).expect("text"));
+        }
+        assert_eq!(
+            bodies[0].matches("data: ").count(),
+            FRAMES as usize,
+            "{}",
+            bodies[0]
+        );
+        assert_eq!(bodies[1], bodies[0]);
+        assert_eq!(bodies[2], bodies[0]);
         server.shutdown(Duration::from_secs(1)).await;
     });
 }

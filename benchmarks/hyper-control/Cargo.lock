@@ -922,9 +922,9 @@ dependencies = [
 
 [[package]]
 name = "turul-rpc"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d300a06377a1c525ed042f0476e9637a18690007abfdf871475f0e96cced6db"
+checksum = "ea9baf4f31146d01620ab1ce520881f449849a52b75a22367616835e75c28156"
 dependencies = [
  "turul-rpc-core",
  "turul-rpc-jsonrpc",
@@ -933,9 +933,9 @@ dependencies = [
 
 [[package]]
 name = "turul-rpc-core"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d3abb3687a3de246c8cb8b8a36a17138f948a63eee1286c40fdcabe6c499276"
+checksum = "57ae09f88911377480cfae160e3551bae8a41de685101ab36a704fe223f9b89e"
 dependencies = [
  "serde",
  "serde_json",
@@ -944,9 +944,9 @@ dependencies = [
 
 [[package]]
 name = "turul-rpc-jsonrpc"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fbaa96af2d842f6627f6892d75b56021f75db4053b086e94d11901a6b26760d"
+checksum = "06340151909b07a6b453c8d2ff987512728ce0333e7c9b8a42df90745370f364"
 dependencies = [
  "serde",
  "serde_json",
@@ -955,9 +955,9 @@ dependencies = [
 
 [[package]]
 name = "turul-rpc-server"
-version = "0.2.5"
+version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec54367c364f806dd84cab16dde7086250e6b185b86692711724c84f3a293119"
+checksum = "84ae9cb81e6b4df8999cb09dcc84232121abc421cc810897df7c7d46eeb7e078"
 dependencies = [
  "async-trait",
  "futures",
@@ -1047,6 +1047,7 @@ name = "turul-sse"
 version = "0.0.1"
 dependencies = [
  "bytes",
+ "http-body",
  "thiserror",
  "turul-http",
  "turul-rt-core",

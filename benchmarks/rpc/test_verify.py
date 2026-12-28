@@ -1,0 +1,51 @@
+"""The rules of `verify.py` reject what they must: `python3 -m unittest discover -s benchmarks/rpc`."""
+import unittest
+
+from verify import agreed, replies
+
+# 100 calls, 50 notifications and 20 streams, and one held stream's 30 events.
+SEEN = {"unary": 100, "notifications": 50, "streams": 20, "events": 30, "aborted": 0}
+DONE = {"results": 100, "refused": 0, "notified": 50, "streams": 20, "frames": 320, "finals": 20, "live_events": 31}
+
+
+class Replies(unittest.TestCase):
+    def test_the_checked_reply_repeated_passes(self):
+        self.assertIsNone(replies({"200": 50}, 50 * 894, "200", 894))
+        self.assertIsNone(replies({"202": 50}, 0, "202", 0))
+
+    def test_an_error_answered_with_200_fails(self):
+        # What `echo` posted as a stream was answered with: one event of 104 bytes where sixteen take 894.
+        self.assertIn("5200 bytes", replies({"200": 50}, 50 * 104, "200", 894))
+
+    def test_one_wrong_reply_among_many_fails(self):
+        self.assertIsNotNone(replies({"200": 1000}, 999 * 894 + 104, "200", 894))
+
+    def test_another_status_fails(self):
+        self.assertIn("503", replies({"200": 49, "503": 1}, 50 * 894, "200", 894))
+
+
+class Agreed(unittest.TestCase):
+    def test_counts_that_agree_pass(self):
+        self.assertEqual(agreed(DONE, SEEN), [])
+
+    def test_what_the_clients_gave_up_on_may_have_been_done(self):
+        self.assertEqual(agreed({**DONE, "results": 103}, {**SEEN, "aborted": 3}), [])
+
+    def test_each_disagreement_is_named(self):
+        for name, changed in (
+            ("refused", {"refused": 1}),
+            ("results", {"results": 99}),
+            ("results", {"results": 101}),
+            ("notified", {"notified": 49}),
+            ("finals", {"finals": 19}),
+            ("frames", {"frames": 319}),
+            ("frames", {"frames": 321}),
+            ("frames", {"frames": 20, "finals": 20}),
+            ("live_events", {"live_events": 29}),
+        ):
+            with self.subTest(changed=changed):
+                self.assertTrue(any(name in reason for reason in agreed({**DONE, **changed}, SEEN)))
+
+
+if __name__ == "__main__":
+    unittest.main()

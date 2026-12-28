@@ -1,6 +1,7 @@
-//! `serve WORKERS [COALESCE]` serves on a loopback port until its input has a line or ends, and prints
-//! `listening ADDR`; when it stops it prints the requests it served and, for a native candidate that counts them, the
-//! wake-ups it issued, and with the `counters` feature what its scheduler did. With COALESCE, a stream's frames are
+//! `serve WORKERS [COALESCE]` serves on a loopback port until its input has a line or ends. It prints a `settings` line
+//! (the revisions it was built from and how it was set up), then `listening ADDR`; when it stops it prints the requests
+//! it served, what it did (`done_*`) and, for a native candidate that counts them, the wake-ups it issued, and with the
+//! `counters` feature what its scheduler did. With COALESCE, a stream's frames are
 //! joined into writes of about that many bytes.
 //!
 //! `load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]]` runs ACTIVE clients against a server in another process,
@@ -9,6 +10,10 @@
 //! process, on as many workers as a server has (4 by default). Each prints one tab-separated line and then fails if the
 //! run does not verify. The first second is not measured. The workloads are `unary`, `concurrent`, `notify`, `batch`,
 //! `stream`, `disconnect`, `cancel`, `mixed` and `ticks`; `direct` has no `disconnect`, `cancel` or `ticks`.
+//!
+//! `check ADDR PATH BODY` posts BODY once and fails unless the reply is the one correct answer to it; it prints the
+//! reply's bytes and events. `probe ADDR SECONDS PATH BODY ...` asks each in turn, 20 times a second, and prints how many
+//! replies of each kind passed and how many failed.
 //!
 //! `live ADDR SECONDS STREAMS` holds STREAMS live streams open for SECONDS and prints how long their events took to
 //! arrive, after the first two seconds; it fails if a stream did not stay open and in order.
@@ -22,13 +27,13 @@ use std::time::Duration;
 
 use turul_http_rpc::meter::Usage;
 use turul_http_rpc::{
-    Clients, Target, Workload, drive, follow, percentile, served_by_thread, start,
+    Clients, Target, Workload, check, drive, follow, percentile, probe, served_by_thread, start,
 };
 use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
 
-const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
+const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let mut builder = Runtime::builder().worker_threads(workers);
@@ -52,6 +57,25 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
             compute.as_ref().map(Runtime::handle),
         )
         .await?;
+        // What this program made of its settings, on a line of its own ahead of the address.
+        let given = |name| std::env::var(name).unwrap_or_else(|_| "0".to_owned());
+        // What the runtime says it runs with, after precedence: one field, since a line's fields end at a space.
+        let used: Vec<String> = runtime
+            .settings()
+            .into_iter()
+            .map(|(name, value)| format!("{name}={}", value.replace(char::is_whitespace, "_")))
+            .collect();
+        println!(
+            "settings http_rev={} rt_rev={} backend={} workers={workers} cpu_workers={} compute_runtime={} task_classes={} control_class={} rt_settings={}",
+            option_env!("TURUL_HTTP_REV").unwrap_or("unknown"),
+            option_env!("TURUL_RT_REV").unwrap_or("unknown"),
+            runtime.backend(),
+            given("TURUL_RPC_CPU_WORKERS"),
+            given("TURUL_RPC_COMPUTE_WORKERS"),
+            std::env::var_os("TURUL_RPC_TASK_CLASSES").is_some(),
+            std::env::var_os("TURUL_RPC_CONTROL_CLASS").is_some(),
+            used.join(";"),
+        );
         println!("listening {}", server.local_addr());
         std::io::stdout().flush()?;
         let stop = CancellationToken::new();
@@ -76,9 +100,22 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
         }
         let by_thread: Vec<String> = served_by_thread().iter().map(u64::to_string).collect();
         print!("per_worker={}\t", by_thread.join(","));
+        // What the handlers did over the server's whole life, which the clients' counts must agree with.
+        let done = meter.sample();
+        for (name, count) in [
+            ("results", done.results),
+            ("refused", done.refused),
+            ("notified", done.notified),
+            ("streams", done.streams),
+            ("frames", done.frames),
+            ("finals", done.finals),
+            ("live_events", done.live_events),
+        ] {
+            print!("done_{name}={count}\t");
+        }
         println!(
             "served={}\twake_ups={}",
-            meter.sample().served,
+            done.served,
             wake_ups.map_or_else(|| "-".to_owned(), |wakes| wakes.to_string())
         );
         Ok::<_, Failed>(())
@@ -257,6 +294,38 @@ fn live(args: &[String]) -> Result<(), Failed> {
     }
 }
 
+fn check_reply(addr: &str, path: &str, body: &str) -> Result<(), Failed> {
+    let addr = addr.parse()?;
+    let runtime = Runtime::builder().worker_threads(1).build()?;
+    let checked = runtime.block_on(check(&runtime.net(), addr, path, body))?;
+    println!("bytes={}\tevents={}", checked.bytes, checked.events);
+    Ok(())
+}
+
+fn probe_replies(args: &[String]) -> Result<(), Failed> {
+    let [addr, seconds, loads @ ..] = args else {
+        return Err(USAGE.into());
+    };
+    let loads: Vec<_> = loads
+        .chunks(2)
+        .map(|pair| match pair {
+            [path, body] => Ok((path.clone(), body.clone())),
+            _ => Err("a path without its body"),
+        })
+        .collect::<Result<_, _>>()?;
+    let (addr, run_for) = (addr.parse()?, Duration::from_secs(seconds.parse()?));
+    let runtime = Runtime::builder().worker_threads(1).build()?;
+    let seen = runtime.block_on(probe(&runtime.net(), addr, &loads, run_for))?;
+    if let Some(failure) = &seen.first_failure {
+        eprintln!("first failure: {failure}");
+    }
+    println!(
+        "unary={}\tnotifications={}\tstreams={}\tfailures={}",
+        seen.unary, seen.notifications, seen.streams, seen.failures
+    );
+    Ok(())
+}
+
 fn main() -> Result<(), Failed> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first() {
@@ -269,6 +338,8 @@ fn main() -> Result<(), Failed> {
             load(Target::Http(addr.parse()?), rest, 8)
         }
         Some((mode, rest)) if mode == "live" => live(rest),
+        Some((mode, [addr, path, body])) if mode == "check" => check_reply(addr, path, body),
+        Some((mode, rest)) if mode == "probe" => probe_replies(rest),
         Some((mode, rest)) if mode == "direct" => load(Target::Direct, rest, 4),
         _ => Err(USAGE.into()),
     }

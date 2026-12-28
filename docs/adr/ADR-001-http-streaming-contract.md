@@ -271,6 +271,16 @@ SSE is the framing of a streamed HTTP response; it is not a transport. The `Deco
 
 **Frameworks.** turul-a2a and turul-mcp-framework are to stand on this contract; neither has been moved to it. A framework implements `Handler`, takes its sockets from the application (ADR-002), classifies at dispatch, asks for a stream's place with `reserve_stream` before acting, answers cancel and status requests with a whole body so a full stream limit does not refuse them, streams with `turul-sse`, and keeps its own quotas and its authorisation, for which it has the client's verified certificates. Durable work it accepts is spawned outside the request scope and ended only by its protocol.
 
+### D13. What a benchmark row must show
+
+A figure from `benchmarks/rpc` is evidence only if its row shows that the work it names was done. A status of 200 does not: a JSON-RPC error is answered with one.
+
+1. **One correct answer for each request a load offers**, checked before it is offered: status, content type, the request's id and the result its method must give; for a notification, `202` and no body; for a stream, exactly sixteen events in order (fifteen of progress, then one result), each with the request's id, and not a byte more. An error, a missing, repeated, cut-off or extra event, or an answer to another request fails.
+2. **Under load**, every reply has the checked status, their lengths total the checked length times their number (each one is checked where the study records it), and in the `agent` study a probe at a low rate beside the load checks the content of its own replies the same way. A load driver that checks its own replies and fails them fails the row.
+3. **The server counts what it did**: results, refusals, notifications, streams, frames, final results and held-stream events. Nothing may be refused. Where every request of a run is one the clients count, the counts must agree with theirs: sixteen frames and one final result for each completed stream, and no fewer and no more completions than they counted or gave up on.
+4. **A row names what it measured**: the version of its loads (`workload_version`), the revisions of both repositories built into the server, a digest of the binary, the settings it was given and those the runtime reports, and `validated`. A runtime setting that the server's binary never names is refused.
+5. **Versions of a load are never pooled.** Version 1 is every `agent` row taken before its loads were corrected. Its `stream` and `progress` loads were answered by one `-32601` error event with status 200, so their figures are not evidence, and its other figures were taken under a lighter load than the one named: every qualification that rests on them is provisional. The rows are kept.
+
 ## As built, and known gaps
 
 Where the code differs from the decisions above, or is not yet covered. Each is a defect to close or a decision to take, not a settled design.
@@ -331,6 +341,7 @@ Drawbacks and risks:
 | D9 | A closing response is read whole before the connection goes (`client_reads_the_whole_body_of_a_closing_response`); an idle connection to an authority not visited again is dropped (`an_idle_connection_to_an_authority_not_visited_again_is_dropped`); the pool reuses a connection (the server counts accepts), drops one the server closed, and honours the per-authority limit and the idle timeout; deadline and cancellation abort a stalled request |
 | D10 | Spec fixtures for the encoder and decoder; a property test over chunk splits; one-byte fragments of a half-megabyte event decode in linear time, large events decode the same under any fragmentation, an unfinished line is cut at the limit however it is fragmented, and the default decoder is bounded (`format.rs`); keep-alive on a real timer (`an_idle_stream_sends_keep_alive_comments` on both backends; `Body::heartbeat` unit tests in `body.rs`); slow-client disconnect (`a_client_that_stops_reading_is_cut_off_and_sees_an_error_not_a_clean_end`) |
 | D11 | The table runs on every backend and both flavours (`conformance.rs`) |
+| D13 | The harness's tests: the `echo` request to `/rpc/stream`, and each malformed stream, fail the check that the loads are put through (`a_load_that_is_answered_with_an_error_fails`, `only_the_whole_stream_in_order_passes`); counts that do not agree fail the row (`test_verify.py`) |
 | Dependencies | `cargo deny`, `scripts/check-tokio.sh`, `cargo +1.94 check`, wasm32 checks for the io-free parts of both crates |
 
 Owners (one definition each; no wire or persisted artifact, so no schema digest applies):
@@ -347,6 +358,7 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | Connection tracking and pooling | inside `hyper::Server` and `hyper::Client` | `turul-http` (feature `hyper`) |
 | SSE format | `Event`, `Decoder` | `turul-sse` |
 | SSE streams | `EventStream`, `EventSender` | `turul-sse` |
+| Correct reply to a benchmark load | `turul_http_rpc::check` | `turul-http-rpc` |
 | Transport conformance | `conformance::CHECKS` | `turul-http` (feature `conformance`) |
 | Sockets | `net::TcpListener`, `net::TcpStream` | the `turul-rt` facade and each backend crate |
 
@@ -384,3 +396,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-28 | D4: `RequestContext::spawn_blocking` delegates to the request's scope, approved by the maintainer. D5: what is not detected, and what bounds it, measured on native and tokio; two checks added, and a silent stream with an unread request body, even one sent in full, recorded as a known gap. |
 | 2026-12-28 | D10, approved by the maintainer: `EventStream::response` and `EventReader` in `turul-sse`, behind `stream`. Additions; no existing API changes. |
 | 2026-12-28 | D5: `Config::unread_body_timeout` bounds a request body left unread once the response has begun, and a dropped body is read away while its response streams; approved by the maintainer. |
+| 2026-12-28 | D13 added, on the maintainer's instruction: what a benchmark row must show before it is evidence. Found after the `agent` study's streaming loads proved to have been answered with errors. No change to either library. |

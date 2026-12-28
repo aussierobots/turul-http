@@ -1,5 +1,22 @@
 # HTTP performance
 
+> **Every `agent` figure here is from version 1 of the loads** (`a2a`, `a2a-live`, `mcp`, `mcp-long` and `combined`, in this document and in the rows it cites). Their `stream` and `progress` loads posted `echo` to the streaming path and were answered with one `-32601` error event and status 200, counted as success. Those figures are **withdrawn**. The other figures from the same runs, CPU among them, were taken under a lighter load than the one named, so **every qualification that rests on them is provisional**, passed or failed. Held events (`live`, `ticks`) and the harness's own workloads streamed for real. The rows are kept. What a row must now show is [ADR-001 D13](../adr/ADR-001-http-streaming-contract.md); version 2 has not been measured yet.
+
+## The three comparisons
+
+Native's default against Tokio's default, a named profile against Tokio's default, and a profile against stable Tokio tuned for the load are reported apart ([`park-review.md`](park-review.md)). The newest runs that answer them are this repository's harness with profiles selected by name: turul-rt [`traces/named-profiles`](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/named-profiles), 2026-12-28, turul-rt `f616a98`, turul-http `7a3943c`, ten rounds, unpinned. turul-rt scores them there; the verdicts below are its, against the limits of RT ADR-001, **on version-1 loads**: the stream and progress measures are withdrawn, and turul-rt reports the same loads meeting every limit without them. None is a qualification. "Met" is every measure passing and `control` p99 at least 5% better.
+
+| Comparison | MCP (`mcp-long`, 30,000 and 60,000/s) | A2A (`a2a-live`, 50,000 and 100,000/s) | Combined (50,000 and 100,000/s) |
+| --- | --- | --- | --- |
+| Native default against Tokio default | met at both | not met | not met: every p99 of a request passes, p50 does not |
+| Profile against Tokio default | `mixed-compute`: met at both | `io-responsive`: not met | `mixed-compute`: met at 100,000/s, not at 50,000 |
+| Profile against tuned Tokio | `mixed-compute`: not met | `io-responsive`: not met, `control` p99 1.28× and 1.55× | `mixed-compute`: not met |
+
+- The loads **simulate** A2A and MCP traffic over `turul-rpc`; neither framework has been migrated. The `a2a-live` load is not only I/O: it includes 500 computing calls a second.
+- The tuned arrangements are the best previously measured stable ones, chosen at an earlier revision and not screened again; none is shown to be optimal.
+- The second comparison was added after the runs, from their rows. No pinned rows were taken at this revision.
+- The sections below are earlier studies, at earlier revisions and some under earlier rules.
+
 ## Linux, pinned cores (`linux-*.tsv`, turul-rt `7a86038`)
 
 AMD Ryzen 9 9900X (two dies of six cores), Linux 7.0, Rust 1.100.1, `oha` 1.17.0, governor `performance`, turbo left on. The server has four physical cores of one die (CPUs 0-3, their sibling threads idle) and the load has the other die (CPUs 6-11 and 18-23). Server threads are held to that set of four CPUs, not one each, except in the `mio` and turn studies. Binaries are built from turul-http `356b3d1`; host in `linux-host.txt`, commands in `linux.env`. 1,000 connections except in the mixed and agent-shaped runs, one machine over loopback. Loads, from `capacity`: `a2a` at 165,000 and 250,000 requests a second, `mcp-long` at 30,000 and 60,000; `a2a` at 165,000 and 250,000 are about a third and a half of the echo rate (two thirds, 330,000, was too noisy); `a2a` at 10,000 to 100,000 and `mcp-long` at 50,000 are further loads. Echo as fast as it goes was 501,000/s on native and 508,000/s on tokio, at 8.0 and 7.9 µs of CPU a request.

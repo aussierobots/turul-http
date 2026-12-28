@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What limits request throughput on one machine, and what long computations do to short requests. macOS and Linux.
 
-Usage: ceiling.py ceiling|fixed|mixed|agent OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
+Usage: ceiling.py ceiling|fixed|mixed|agent|check OUT.tsv LOAD_BINARY NAME=SERVER_BINARY[:DRIVER][,KEY=VALUE]...
 
 A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
 (reactor-home), or, with DRIVER `default`, on native with no setting at all, which is its default. Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server (a KEY starting TURUL_ is
@@ -62,6 +62,7 @@ the address it listens on there, and each SERVER_BINARY a path on that machine. 
 from the network: use a private one.
 """
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -72,6 +73,11 @@ import sys
 import tempfile
 import time
 import urllib.request
+
+# `python3 -I` leaves the script's own directory off the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import verify  # noqa: E402
 
 study, out, load_binary, *named = sys.argv[1:]
 servers = {}
@@ -115,7 +121,9 @@ def pinned(cpus, command):
     return ["taskset", "-c", cpus, *command] if cpus else command
 
 
-def time_wait():
+def connections():
+    """What shows how many closed connections still hold a port: on Linux their count; on macOS the kernel's count of
+    every TCP connection, since `netstat` run from a script lists none of them and succeeds."""
     if LINUX:
         count = 0
         for table in ("/proc/net/tcp", "/proc/net/tcp6"):
@@ -123,20 +131,39 @@ def time_wait():
                 with open(table, encoding="ascii") as lines:
                     count += sum(line.split()[3] == "06" for line in list(lines)[1:])
         return count
-    closing = subprocess.run("netstat -an -p tcp | grep -c TIME_WAIT", shell=True, capture_output=True, text=True)
-    return int(closing.stdout.strip() or 0)
+    said = subprocess.run(["sysctl", "-n", "net.inet.tcp.pcbcount"], capture_output=True, text=True, check=True).stdout
+    return int(said)
 
 
 # Linux keeps a closed connection for a minute. Each run's server has a port of its own, so an earlier run's
 # connections take no port from it, and runs back to back level off at about 20,000: a lower limit only adds a wait.
 TIME_WAIT_LIMIT = 30_000 if LINUX else 500
+# What `connections` shows with nothing being measured: nothing on Linux, where only closing ones are counted. A macOS
+# machine holds some thousands that no run made, so they are counted before the first run.
+standing = 0 if LINUX else None
+
+
+def settled():
+    """The count once it has not fallen for longer than a closed connection is kept."""
+    lowest, since = connections(), time.monotonic()
+    while time.monotonic() - since < 35:
+        time.sleep(1)
+        if (now := connections()) < lowest - 50:
+            lowest, since = now, time.monotonic()
+    return lowest
 
 
 def drain():
+    global standing
+    if standing is None:
+        standing = settled()
     for _ in range(90):
-        if time_wait() < TIME_WAIT_LIMIT:
+        # A count taken while another program held connections is corrected by any later, lower one.
+        standing = min(standing, connections())
+        if connections() - standing < TIME_WAIT_LIMIT:
             return
         time.sleep(1)
+    raise RuntimeError(f"{connections() - standing} closing connections after 90 s")
 
 
 class Usage(ctypes.Structure):  # macOS `rusage_info_v6`: 16 bytes, then 64-bit fields.
@@ -194,9 +221,42 @@ def pin_workers(pid):
         os.sched_setaffinity(tid, {cpu})
 
 
+configuration = {}
+# The checked reply of each load offered to a server that is running, by address, path and body; and what a case started, to
+# be stopped if it fails.
+checked, started = {}, []
+
+
+def check_reply(addr, path, body):
+    """Asks once for what a load is going to offer and has the harness hold the reply to the one correct answer: a status
+    says nothing of that, since a JSON-RPC error is answered 200."""
+    if (addr, path, body) not in checked:
+        done = subprocess.run([load_binary, "check", addr, path, body], capture_output=True, text=True, timeout=120,
+                              env=environment("tokio"))
+        if done.returncode:
+            raise RuntimeError(f"{path} {body[:60]}: {done.stderr.strip()[-300:]}")
+        checked[addr, path, body] = {k: int(v) for k, v in (field.split("=", 1) for field in done.stdout.split())}
+    return checked[addr, path, body]
+
+
+def examined(path, settings):
+    """The start of the SHA-256 of a server's binary, which tells two builds apart. A runtime ignores a setting it does
+    not know, so one that the binary never names is refused: the arm would not be what it says. `-` when the server is on
+    another machine."""
+    if REMOTE:
+        return "-"
+    with open(path, "rb") as file:
+        binary = file.read()
+    unknown = [key for key in settings if key.startswith("TURUL_RT_") and key.encode() not in binary]
+    if unknown:
+        raise RuntimeError(f"{path} has no setting {', '.join(unknown)}")
+    return hashlib.sha256(binary).hexdigest()[:16]
+
+
 def serve(name, scratch, index):
     path, backend, settings = servers[name]
     env = environment(backend, settings)
+    binary = examined(path, env)
     command = [path, "serve", SERVER_WORKERS]
     if BIND:
         env["TURUL_RPC_BIND"] = BIND
@@ -206,13 +266,25 @@ def serve(name, scratch, index):
     if not REMOTE:
         command = pinned(SERVER_CPUS, command)
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
-    addr = process.stdout.readline().split()[1]
+    # A server says how it was set up before it says where it listens. One that does not has only the second line.
+    said = []
+    while (line := process.stdout.readline().split()) and line[0] != "listening":
+        said = line[1:]
+    if not line:
+        process.kill()
+        raise RuntimeError(f"{name} stopped before it listened")
+    addr = line[1]
+    # What the server says it made of its settings, and the TURUL_ settings it was given.
+    given = ",".join(f"{k}={v}" for k, v in sorted(env.items()) if k.startswith("TURUL_") and k != "TURUL_BACKEND")
+    configuration[name] = {**dict(f.split("=", 1) for f in said), "given": given or "-", "binary": binary}
     if WORKER_CPUS:
         try:
             pin_workers(process.pid)
         except Exception:
             process.kill()
             raise
+    checked.clear()
+    started.append(process)
     return process, addr
 
 
@@ -275,12 +347,19 @@ def harness(addr, workload, active, threads, rate=0, seconds=DURATION, long_env=
     command = [load_binary, "load", addr, workload, str(seconds), str(active), str(threads)]
     if rate:
         command.append(str(rate))
-    return subprocess.Popen(pinned(LOAD_CPUS, command), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    process = subprocess.Popen(pinned(LOAD_CPUS, command), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    started.append(process)
+    return process
 
 
 def harness_row(process):
-    said, _ = process.communicate(timeout=180)
-    return dict(f.split("=", 1) for f in said.strip().splitlines()[-1].split("\t") if "=" in f)
+    """The load driver's line. It exits with an error when its run does not verify, which its counts alone need not show."""
+    said, complained = process.communicate(timeout=180)
+    row = dict(f.split("=", 1) for f in said.strip().splitlines()[-1].split("\t") if "=" in f)
+    if process.returncode:
+        row["failures"] = str(max(1, int(row.get("failures", 0))))
+        row["errors"] = "driver: " + " ".join(complained.split())[-200:]
+    return row
 
 
 def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, threads=8, output="json",
@@ -296,8 +375,12 @@ def oha(addr, connections, rate=0, seconds=DURATION, keepalive=True, body=ECHO, 
         command.append("--wait-ongoing-requests-after-deadline")
     if record:
         command += ["--db-url", record]
-    return subprocess.Popen(pinned(LOAD_CPUS, command + [f"http://{addr}{path}"]), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True)
+    length = check_reply(addr, path, body)["bytes"]
+    process = subprocess.Popen(pinned(LOAD_CPUS, command + [f"http://{addr}{path}"]), stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True)
+    process.reply_bytes = length
+    started.append(process)
+    return process
 
 
 def oha_row(process, ok="200"):
@@ -309,22 +392,46 @@ def oha_row(process, ok="200"):
     errors = {k: v for k, v in report["errorDistribution"].items() if "deadline" not in k}
     micros = lambda key: round(latency[key] * 1e6) if latency.get(key) is not None else 0
     refused = {f"status {k}": v for k, v in statuses.items() if k != ok}
+    wrong = verify.replies(statuses, report["summary"]["totalData"], ok, process.reply_bytes)
+    if wrong and not refused:
+        refused = {f"replies: {wrong}": 1}
     return {"per_s": report["summary"]["requestsPerSec"], "p50_us": micros("p50"), "p99_us": micros("p99"),
-            "p999_us": micros("p99.9"), "answered": sum(statuses.values()),
+            "p999_us": micros("p99.9"), "answered": sum(statuses.values()), "passed": statuses.get(ok, 0),
             "failures": sum(errors.values()) + sum(refused.values()),
             "errors": ";".join(f"{k}:{v}" for k, v in {**errors, **refused}.items()) or "-", "aborted": aborted}
 
 
-def steady(record, ok="200"):
+def steady(record, length, ok="200"):
     """p50, p99 and p99.9 in µs of the requests in `record` scheduled within the window CPU is sampled over: after the
     first WARM seconds, and before the last half second. Only replies with the status `ok` count: a refusal is quick."""
     with sqlite3.connect(record) as rows:
         took = sorted(d for (d,) in rows.execute(
             "SELECT duration FROM oha WHERE COALESCE(start_latency_correction, start) >= ?"
             " AND COALESCE(start_latency_correction, start) < ? AND status = ?", (WARM, DURATION - 0.5, int(ok))))
+        wrong = wrong_lengths(rows, length, ok)
     os.remove(record)
     micros = [d * 1e6 for d in took]
-    return {key: at(micros, fraction) for key, fraction in (("p50_us", 0.5), ("p99_us", 0.99), ("p999_us", 0.999))}
+    cut = {key: at(micros, fraction) for key, fraction in (("p50_us", 0.5), ("p99_us", 0.99), ("p999_us", 0.999))}
+    return {**cut, "samples": len(micros), "wrong_lengths": wrong}
+
+
+def wrong_lengths(rows, length, ok):
+    """How many recorded replies with the status `ok` do not have the checked reply's length."""
+    return rows.execute("SELECT COUNT(*) FROM oha WHERE status = ? AND len_bytes != ?", (int(ok), length)).fetchone()[0]
+
+
+def judged(reasons):
+    return {"validated": "no" if reasons else "yes", "invalid": ",".join(reasons) or "-"}
+
+
+def counts(stopped):
+    """What one or more stopped servers say they did."""
+    keys = ("results", "refused", "notified", "streams", "frames", "finals", "live_events")
+    return {key: sum(int(server[f"done_{key}"]) for server in stopped) for key in keys}
+
+
+def seen_by(unary, aborted, notifications=0, streams=0):
+    return {"unary": unary, "notifications": notifications, "streams": streams, "events": 0, "aborted": aborted}
 
 
 def case(generator="harness", connections=1000, processes=1, rate=0, keepalive=True, pairs=1, seconds=DURATION, noise=None):
@@ -366,6 +473,10 @@ def ceiling(name, spec, scratch):
     noise = [subprocess.Popen([sys.executable, "-I", "-c", NOISE[spec["noise"]]]) for _ in range(2 if spec["noise"] else 0)]
     loads = []
     each = lambda total: total // (spec["processes"] * spec["pairs"])
+    # Every server's load is checked before the first is started, so no check runs beside a load.
+    if spec["generator"] == "oha":
+        for _, addr in started:
+            check_reply(addr, "/rpc", ECHO)
     threads = max(2, 8 // (spec["processes"] * spec["pairs"]))
     for _, addr in started:
         for _ in range(spec["processes"]):
@@ -383,7 +494,17 @@ def ceiling(name, spec, scratch):
     for process in noise:
         process.kill()
         process.wait()
-    served = sum(int(stop(process).get("served", 0)) for process, _ in started)
+    stopped = [stop(process) for process, _ in started]
+    served = sum(int(server.get("served", 0)) for server in stopped)
+    done = counts(stopped)
+    failed = sum(int(row["failures"]) for row in rows)
+    reasons = [f"failures {failed}"] if failed else []
+    if spec["generator"] == "oha":
+        # oha's replies are all it read, so the server's count has to be theirs and the checks'.
+        passed = sum(row["passed"] for row in rows) + len(started)
+        reasons += verify.agreed(done, seen_by(passed, sum(row["aborted"] for row in rows)))
+    elif done["refused"]:
+        reasons.append(f"refused {done['refused']}")
     per_s = sum(float(row["per_s"]) for row in rows)
     return {
         "per_s": round(per_s),
@@ -396,6 +517,7 @@ def ceiling(name, spec, scratch):
         "failures": sum(int(row["failures"]) for row in rows),
         "served": served, "answered": sum(row.get("answered", 0) for row in rows) or "-",
         "errors": ",".join(row.get("errors", "-") for row in rows),
+        **judged(reasons),
     }
 
 
@@ -420,8 +542,14 @@ def fixed(name, rate, scratch):
     time.sleep(DURATION - WARM - 0.5)
     after, sched_after = stats(addr), scheduling(process.pid)
     row = oha_row(load)
-    row.update(run_p99_us=row["p99_us"], **steady(record))
-    served_life = int(stop(process).get("served", 0))
+    row.update(run_p99_us=row["p99_us"], **steady(record, load.reply_bytes))
+    stopped = stop(process)
+    served_life = int(stopped.get("served", 0))
+    reasons = [f"failures {row['failures']}"] if row["failures"] else []
+    if row["wrong_lengths"]:
+        reasons.append(f"wrong lengths {row['wrong_lengths']}")
+    # Every reply oha read, and the check's.
+    reasons += verify.agreed(counts([stopped]), seen_by(row["passed"] + 1, row["aborted"]))
     elapsed, cpu, served = (b - a for a, b in zip(before, after))
     return {
         "workload": "echo", "load": "offered" if rate else "closed", "offered_per_s": rate, "active": 1000,
@@ -431,6 +559,7 @@ def fixed(name, rate, scratch):
         "run_p99_us": row["run_p99_us"],
         "failures": row["failures"], "aborted": row["aborted"], "answered": row["answered"],
         "served_life": served_life, "errors": row["errors"], **scheduling_row(sched_before, sched_after),
+        **judged(reasons),
     }
 
 
@@ -447,19 +576,17 @@ TICK_RATE = 3_000
 LONG_AT, LONG_FOR, RUN_FOR = 2, 4, 10
 
 
-def seconds_of(csv_text):
-    """For each whole second of a run, the sorted latencies in microseconds of the requests that started in it, and how
-    many were not answered 200."""
-    header, *lines = csv_text.strip().splitlines()
-    names = header.split(",")
-    start, total = names.index("request-start"), names.index("request-duration")
-    status = names.index("status")
-    by_second, refused = {}, 0
-    for line in lines:
-        fields = line.split(",")
-        refused += fields[status] != "200"
-        by_second.setdefault(int(float(fields[start])), []).append(float(fields[total]) * 1e6)
-    return {second: sorted(values) for second, values in by_second.items()}, refused
+def seconds_of(record, length):
+    """For each whole second of a run, the sorted latencies in microseconds of the requests answered 200 that were
+    scheduled in it, and how many of those replies do not have the checked length."""
+    by_second = {}
+    with sqlite3.connect(record) as rows:
+        for start, took in rows.execute(
+                "SELECT COALESCE(start_latency_correction, start), duration FROM oha WHERE status = 200"):
+            by_second.setdefault(int(start), []).append(took * 1e6)
+        wrong = wrong_lengths(rows, length, "200")
+    os.remove(record)
+    return {second: sorted(values) for second, values in by_second.items()}, wrong
 
 
 def at(values, fraction):
@@ -480,6 +607,11 @@ def mixed(name, spec, scratch):
     tick_samples, cancel_samples, control_record = (os.path.join(scratch, f) for f in ("ticks.txt", "cancel.txt", "control.db"))
     if os.path.exists(control_record):
         os.remove(control_record)
+    # Every load is checked before anything runs: a check beside one would add a request and move its start.
+    asked = [ECHO, ECHO.replace('"echo"', '"status"')]
+    asked += [message("work", {"rounds": rounds, "slice": slice_rounds})] if rounds else []
+    for body in asked:
+        check_reply(addr, "/rpc", body)
     ticks = harness(addr, "ticks", 200, 2, TICK_RATE, seconds=RUN_FOR + 2, samples=tick_samples)
     cancel = harness(addr, "cancel", 100, 2, seconds=RUN_FOR + 2, samples=cancel_samples)
     time.sleep(2)
@@ -487,7 +619,10 @@ def mixed(name, spec, scratch):
                   record=control_record)
     # The short requests' seconds are counted from here, and so are every other stream's.
     began_ns = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
-    short = oha(addr, 256, SHORT_RATE, RUN_FOR, output="csv", wait=False)
+    short_record = os.path.join(scratch, "short.db")
+    if os.path.exists(short_record):
+        os.remove(short_record)
+    short = oha(addr, 256, SHORT_RATE, RUN_FOR, wait=False, record=short_record)
     # CPU is sampled where the burst starts and ends, where the last of its calls is answered, and where the run ends.
     time.sleep(LONG_AT)
     before = stats(addr)
@@ -501,12 +636,13 @@ def mixed(name, spec, scratch):
     offered_end = stats(addr)
     long_row = oha_row(long) if long else None
     answered = stats(addr)
-    said, _ = short.communicate(timeout=180)
+    short_row = oha_row(short)
     last = stats(addr)
-    windows, short_failures = seconds_of(said)
+    windows, wrong = seconds_of(short_record, short.reply_bytes)
+    short_failures = short_row["failures"] + wrong
     control_row = oha_row(control)
     ticks_row, cancel_row = harness_row(ticks), harness_row(cancel)
-    stop(process)
+    done = counts([stop(process)])
     # What the burst left to be answered after it ended, in seconds; recovery begins with the second after that.
     backlog = (answered[0] - offered_end[0]) / 1e6
     during = sorted(v for s in range(LONG_AT, LONG_AT + LONG_FOR) for v in windows.get(s, []))
@@ -554,6 +690,14 @@ def mixed(name, spec, scratch):
     row.update(tick_delivery_p99_us=ticks_row["delivery_p99_us"], release_p99_us=cancel_row["release_p99_us"])
     # The figures above this line that are not the short requests' span the whole run; these are cut as theirs are.
     row.update(cut)
+    # The load driver's streams add to what the server did, so what oha saw answered is only a floor for it.
+    replied = short_row["passed"] + control_row["passed"] + (long_row["passed"] if long_row else 0)
+    reasons = [f"failures {row['failures']}"] if row["failures"] else []
+    if done["refused"]:
+        reasons.append(f"refused {done['refused']}")
+    if done["results"] < replied:
+        reasons.append(f"results {done['results']} for {replied} replies")
+    row.update(judged(reasons))
     return row
 
 
@@ -580,12 +724,15 @@ LIST = message("echo", {"tools": [{"name": f"tool-{n}", "description": "Look up 
                                                    "required": ["id"]}} for n in range(24)]})
 NOTIFY = json.dumps({"jsonrpc": "2.0", "method": "notify", "params": {"progressToken": "p-1", "progress": 1}})
 # A run's p99 rests on a hundredth of its control requests: CONTROL_RATE offers more of them where that decides.
+# A request for a stream: the method decides how its frames come to the server's producer, and every one of them sends
+# the same sixteen events.
+STREAM = ECHO.replace('"echo"', '"stream"')
 CONTROL = load(int(os.environ.get("CONTROL_RATE", "100")), 4, message("status", {}))
 MCP = {"call": load(4000, 128, work(50_000)), "list": load(4000, 64, LIST),
-       "notify": load(5000, 64, NOTIFY, ok="202"), "progress": load(1000, 64, ECHO, path="/rpc/stream"),
+       "notify": load(5000, 64, NOTIFY, ok="202"), "progress": load(1000, 64, STREAM, path="/rpc/stream"),
        "control": CONTROL}
 AGENT = {
-    "a2a": {"send": load(20_000, 128, ECHO), "stream": load(2000, 64, ECHO, path="/rpc/stream"),
+    "a2a": {"send": load(20_000, 128, ECHO), "stream": load(2000, 64, STREAM, path="/rpc/stream"),
             "poll": load(10_000, 64, message("echo", {"id": "task-0001", "historyLength": 0})),
             "tool": load(500, 32, work(2_000_000)), "control": CONTROL},
     "mcp": MCP,
@@ -595,6 +742,9 @@ AGENT = {
     "mcp-heavy": {**MCP, "tool": load(300, 64, work(10_000_000, 0))},
 }
 CONNECTIONS, CANCELLING = 1000, 100
+# The version of the loads above. Raise it whenever a request or a mix changes: rows of two versions are not compared.
+# 1 is every `agent` row without it, whose `stream` and `progress` loads were answered with an error.
+WORKLOAD_VERSION = 2
 
 
 def combined(total):
@@ -641,21 +791,44 @@ LIVE_STREAMS = 1000
 for total in (t for t in RATES if t):
     AGENT[f"a2a-live-{total // 1000}k"] = AGENT[f"a2a-{total // 1000}k"]
     AGENT[f"combined-{total // 1000}k"] = combined(total)
+    # The same load with its streams' frames all there when asked for, or handed over by another task, in place of the
+    # producer waking itself before each.
+    base = AGENT[f"a2a-live-{total // 1000}k"]
+    for pace in ("ready", "woken"):
+        body = base["stream"]["body"].replace('"stream"', f'"stream-{pace}"')
+        AGENT[f"a2a-live-{total // 1000}k-{pace}"] = {**base, "stream": {**base["stream"], "body": body}}
+
+
+def check(name, loads, scratch, live_case=False):
+    """Every load of a case asked once, with nothing offered."""
+    process, addr = serve(name, scratch, 0)
+    replies = {label: check_reply(addr, spec["path"], spec["body"]) for label, spec in loads.items()}
+    passed = seen_by(0, 0)
+    for reply in checked.values():
+        passed["streams" if reply["events"] else "unary" if reply["bytes"] else "notifications"] += 1
+    reasons = verify.agreed(counts([stop(process)]), passed)
+    return {**{f"{label}_events": reply["events"] for label, reply in replies.items()}, **judged(reasons)}
 
 
 def agent(name, loads, scratch, live_case=False):
     drain()
     process, addr = serve(name, scratch, 0)
+    events = {label: check_reply(addr, spec["path"], spec["body"])["events"] for label, spec in loads.items()}
     cancel = harness(addr, "cancel", CANCELLING, 2, seconds=DURATION + 1)
     live_streams = LIVE_STREAMS if live_case else 0
     live = None
     if live_streams:
         live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION), str(live_streams)]),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
+        started.append(live)
     records = {label: os.path.join(scratch, f"{label}.db") for label in loads}
     running = {label: oha(addr, spec["connections"], spec["rate"], DURATION, body=spec["body"], path=spec["path"],
                           threads=min(8, max(2, spec["rate"] // 8000)), record=records[label])
                for label, spec in loads.items()}
+    asked = [part for spec in loads.values() for part in (spec["path"], spec["body"])]
+    probe = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "probe", addr, str(DURATION), *asked]),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
+    started.append(probe)
     time.sleep(WARM)
     before, sched_before = stats(addr), scheduling(process.pid)
     began = time.monotonic()
@@ -664,13 +837,14 @@ def agent(name, loads, scratch, live_case=False):
     after, sched_after = stats(addr), scheduling(process.pid)
     seen = {label: oha_row(running[label], loads[label]["ok"]) for label in loads}
     for label, got in seen.items():
-        got.update(run_p99_us=got["p99_us"], **steady(records[label], loads[label]["ok"]))
+        got.update(run_p99_us=got["p99_us"], **steady(records[label], running[label].reply_bytes, loads[label]["ok"]))
     cancelled = harness_row(cancel)
     streamed = harness_row(live) if live else None
+    probed = harness_row(probe)
     # Nothing is offered now: what is still running or was never released has been left behind.
     time.sleep(0.5)
     in_flight, entered, released = counters(addr)[:3]
-    stop(process)
+    done = stop(process)
     elapsed, cpu, served = (b - a for a, b in zip(before, after))
     row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()),
            "active": CANCELLING + sum(spec["connections"] for spec in loads.values()),
@@ -678,7 +852,9 @@ def agent(name, loads, scratch, live_case=False):
            "per_s": round(served / elapsed * 1e6), "aborted": sum(got["aborted"] for got in seen.values()),
            "rate_ratio": round(min(seen[k]["per_s"] / loads[k]["rate"] for k in loads), 3)}
     for label, got in seen.items():
-        row.update({f"{label}_p50_us": got["p50_us"], f"{label}_p99_us": got["p99_us"],
+        if events[label]:
+            row[f"{label}_events"] = events[label]
+        row.update({f"{label}_samples": got["samples"], f"{label}_p50_us": got["p50_us"], f"{label}_p99_us": got["p99_us"],
                     f"{label}_p999_us": got["p999_us"], f"{label}_run_p99_us": got["run_p99_us"],
                     f"{label}_failures": got["failures"]})
     if streamed:
@@ -695,25 +871,64 @@ def agent(name, loads, scratch, live_case=False):
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
     row.update(stranded=in_flight, leaked=entered - released, **scheduling_row(sched_before, sched_after))
+    # What passed, by kind: the loads', the probe's and the checks'.
+    passed = {kind: int(probed[kind]) for kind in ("unary", "notifications", "streams")}
+    for label, got in seen.items():
+        passed["streams" if events[label] else "notifications" if loads[label]["ok"] == "202" else "unary"] += got["passed"]
+    for reply in checked.values():
+        passed["streams" if reply["events"] else "unary" if reply["bytes"] else "notifications"] += 1
+    passed.update(events=int(streamed["events"]) if streamed else 0, aborted=row["aborted"])
+    done = {key: int(done[f"done_{key}"]) for key in
+            ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}
+    invalid = [f"failures {row['failures']}"] if row["failures"] else []
+    if int(probed["failures"]):
+        invalid.append(f"probe {probed['failures']}")
+    invalid += verify.agreed(done, passed)
+    wrong = sum(got["wrong_lengths"] for got in seen.values())
+    if wrong:
+        invalid.append(f"wrong lengths {wrong}")
+    if in_flight or entered != released:
+        invalid.append(f"stranded {in_flight} leaked {entered - released}")
+    row.update(probed=sum(int(probed[kind]) for kind in ("unary", "notifications", "streams", "failures")),
+               **{f"done_{key}": value for key, value in done.items()},
+               validated="no" if invalid else "yes", invalid=",".join(invalid) or "-")
     return row
 
 
 cases, one = {"ceiling": (CEILING, ceiling), "fixed": ({str(r): r for r in RATES}, fixed),
-              "mixed": (MIXED, mixed), "agent": (AGENT, agent)}[study]
-order = [(c, s) for c in cases if not ONLY or c in ONLY for s in servers]
+              "mixed": (MIXED, mixed), "agent": (AGENT, agent),
+              "check": (AGENT, check)}[study]
+def williams(k):
+    """Orders of 0..k-1 in which each comes in every place, and straight after every other, equally often: a Williams
+    design, of k orders when k is even and 2k when it is odd. Runs take them in turn."""
+    first = [(n + 1) // 2 if n % 2 else (k - n // 2) % k for n in range(k)]
+    orders = [[(x + shift) % k for x in first] for shift in range(k)]
+    return orders + [order[::-1] for order in orders] if k % 2 and k > 1 else orders
+
+
+names = list(servers)
+ORDERS = williams(len(names))
+if RUNS % len(ORDERS):
+    print(f"the order is balanced when RUNS is a multiple of {len(ORDERS)}; it is {RUNS}", file=sys.stderr)
 with tempfile.TemporaryDirectory() as scratch, open(out, "a", encoding="utf-8") as rows:
     for run in range(1, RUNS + 1):
-        for index, (name, server) in enumerate(order):
-            # The servers of one case stay adjacent and swap places from run to run.
-            if run % 2 == 0:
-                name, server = order[index + len(servers) - 1 - 2 * (index % len(servers))]
+        # The servers of one case stay adjacent, in an order that changes from run to run.
+        turns = [(case, position, names[index]) for case in cases if not ONLY or case in ONLY
+                 for position, index in enumerate(ORDERS[(run - 1) % len(ORDERS)])]
+        for name, position, server in turns:
+            started.clear()
             try:
                 live = {"live_case": True} if name.startswith(("a2a-live-", "combined-")) else {}
                 result = one(server, cases[name], scratch, **live)
             except Exception as error:  # A case that cannot run is evidence, not the end of the study.
-                result = {"error": repr(error)[:300]}
+                result = {"error": repr(error)[:400]}
+                for process in started:
+                    if process.poll() is None:
+                        process.kill()
             if study in ("mixed", "agent") and "error" not in result:
                 result["workload"] = name  # What summary.py groups by.
-            line = "\t".join(f"{k}={v}" for k, v in {"case": name, "server": server, "run": run, **result}.items())
+            head = {"case": name, "server": server, "run": run, "position": position,
+                    "workload_version": WORKLOAD_VERSION, **configuration.get(server, {})}
+            line = "\t".join(f"{k}={v}" for k, v in {**head, **result}.items())
             print(line, file=rows, flush=True)
             print(line, flush=True)

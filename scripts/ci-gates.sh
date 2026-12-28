@@ -36,6 +36,7 @@ run "test, RPC harness checks on the tokio backend" env TURUL_BACKEND=tokio carg
 run "test, SSE on the tokio backend" env TURUL_BACKEND=tokio cargo test -p turul-sse --features stream
 run "test, the preludes with no feature" cargo test -p turul-http --test prelude
 run "test, every native scheduler candidate" ./scripts/check-candidates.sh
+run "test, what a benchmark row must agree on" env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s benchmarks/rpc -p 'test_*.py'
 run "clippy, plain hyper control" cargo clippy --manifest-path benchmarks/hyper-control/Cargo.toml --all-targets -- -D warnings
 run "clippy, HTTP cost benchmark" cargo clippy --manifest-path benchmarks/http-cost/Cargo.toml --all-targets --all-features -- -D warnings
 run "clippy, independent listen control" cargo clippy --manifest-path benchmarks/listen-control/Cargo.toml --all-targets -- -D warnings

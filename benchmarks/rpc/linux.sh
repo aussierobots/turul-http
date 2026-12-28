@@ -111,6 +111,10 @@ if [ "$stage" = setup ]; then
   mkdir -p "$dir/bin" "$dir/results"
   cd "$dir/turul-http"
   export CARGO_TARGET_DIR="$dir/target"
+  # Built into every server, for its rows: the revisions checked out, before a manifest is patched to build an arm.
+  TURUL_HTTP_REV=$(git rev-parse HEAD)
+  TURUL_RT_REV=$(git -C "$dir/turul-rt" rev-parse HEAD)
+  export TURUL_HTTP_REV TURUL_RT_REV
   cargo build -q --release --locked -p turul-http-rpc
   cp "$CARGO_TARGET_DIR/release/turul-http-rpc" "$dir/bin/native"
   # The Tokio servers read tuning settings, which takes turul-rt-tokio's `tuning` feature.

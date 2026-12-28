@@ -95,7 +95,10 @@ def one(server, config, rate, run, scratch):
         report = os.path.join(scratch, f"time{i}")
         process = subprocess.Popen(["/usr/bin/time", "-l", "-o", report, binary, "serve", str(workers)],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=environment(backend, settings))
-        address = process.stdout.readline().split()[1]
+        # The server says how it was set up before it says where it listens.
+        while (said := process.stdout.readline().split()) and said[0] != "listening":
+            pass
+        address = said[1]
         pid = int(subprocess.run(["pgrep", "-P", str(process.pid)], capture_output=True, text=True).stdout.split()[0])
         started.append((process, address, pid, report))
     load_env = environment("tokio", {})

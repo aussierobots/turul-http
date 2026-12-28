@@ -86,6 +86,7 @@ A document changes in the same commit as what it describes, not in a later tidy-
 | --- | --- |
 | Something a user does or sees: a feature, command, example or requirement | `README.md`, and `CHANGELOG.md` |
 | A contract or a decision | its ADR and the ADR's revision log |
+| A claim against Tokio | say which of the three comparisons in [`park-review.md`](docs/plans/park-review.md) it is, keep them apart, and call the loads simulated A2A and MCP, not migrated frameworks |
 | A measurement | [`performance.md`](docs/plans/performance.md), with its rows and revisions |
 | The status of the repository or of a parking item | Status above, and [`park-review.md`](docs/plans/park-review.md) |
 

@@ -42,6 +42,6 @@ TURUL_RT_NATIVE_PROFILE=mixed-compute TURUL_RT_NATIVE_COMPUTE_WORKERS=2 cargo ru
 | `ClientConfig::max_connections_per_authority` | bounds calls under way: a call holds a connection until its response body is read. Idle and connecting ones count too |
 | `SendOptions` | a deadline and a cancellation token for one call ([cancellation](cancellation.md)) |
 
-The profile **did not qualify** against Tokio, and compute workers cost computing capacity when more computing arrives than they can do.
+The profile met every measure against Tokio's default on the simulated MCP load and **did not qualify** against tuned Tokio ([the three comparisons](../plans/performance.md#the-three-comparisons)). Those runs used loads that did not stream, so both results are provisional. Compute workers cost computing capacity when more computing arrives than they can do.
 
 The runtime's side: [compute workers](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/mixed-compute.md#compute-workers), [mixed-compute](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/mixed-compute.md). Measurements, and where native is behind Tokio: [performance](../plans/performance.md).
