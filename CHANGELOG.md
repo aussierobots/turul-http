@@ -12,6 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- RPC benchmark, `workload_version` 3: `ceiling.py check` asks every load many times and reads every reply; a request given up where a load waits for its replies fails the row; cancel times are cut to the loaded window; a setting any server binary never names is refused.
 - RPC benchmark: a cancelling client of the unmeasured first second that leaves before its request reaches a handler is counted (`cancel_unstarted`) and no longer fails the run. A measured one still does.
 - RPC benchmark: progress frames are JSON-RPC notifications naming the request by `progressToken`, in place of `turul-rpc`'s progress frame.
 - RPC benchmark: a load is offered only after its reply passed a strict check, every reply's length and a probe's replies are checked under load, the server's counts are reconciled with the clients', and a row carries `workload_version`, both revisions, the runtime's own settings (`rt_settings`) and `validated`. `ceiling.py check` asks each load once. Streams have `-ready` and `-woken` producer cases, orders are balanced, and rows carry sample counts.

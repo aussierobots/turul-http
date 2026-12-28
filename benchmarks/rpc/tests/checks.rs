@@ -9,7 +9,8 @@ use turul_http::{
     TcpConnector,
 };
 use turul_http_rpc::{
-    Clients, FRAMES, LIVE_EVERY, Stats, Target, Workload, check, drive, follow, probe, start, stats,
+    Clients, FRAMES, LIVE_EVERY, Stats, Target, Workload, check, drive, follow, probe, start,
+    stats, strict,
 };
 use turul_rt::net::Net;
 use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
@@ -457,5 +458,55 @@ fn a_live_stream_stays_open_and_in_order() {
         server.shutdown(Duration::from_secs(1)).await;
         let gone = follow(net, addr, 1, Duration::ZERO, Duration::ZERO, run).await;
         assert_eq!(gone.failures, 1);
+    });
+}
+
+#[test]
+fn a_strict_check_reads_every_reply_and_the_server_counts_the_same() {
+    let runtime = Runtime::builder()
+        .worker_threads(2)
+        .build()
+        .expect("a runtime");
+    let net = runtime.net();
+    runtime.block_on(async {
+        let (server, meter) = start(&net, None, false, true, None)
+            .await
+            .expect("a server");
+        let addr = server.local_addr();
+        let call = |path: &str, method: &str| {
+            let body = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{method}","params":{{}}}}"#);
+            (path.to_owned(), body)
+        };
+        let notification = r#"{"jsonrpc":"2.0","method":"notify","params":{}}"#.to_owned();
+        let loads = [
+            call("/rpc", "echo"),
+            ("/rpc".to_owned(), notification),
+            call("/rpc/stream", "stream"),
+        ];
+        let seen = strict(&net, addr, &loads, 20, 4)
+            .await
+            .expect("known loads");
+        assert_eq!(
+            (seen.unary, seen.notifications, seen.streams, seen.failures),
+            (20, 20, 20, 0),
+            "{seen:?}"
+        );
+        let done = meter.sample();
+        assert_eq!(
+            (
+                done.results,
+                done.notified,
+                done.streams,
+                done.frames,
+                done.finals,
+                done.refused
+            ),
+            (20, 20, 20, 20 * u64::from(FRAMES), 20, 0)
+        );
+        // The original defect: a stream asked for with the method of a call.
+        let wrong = [call("/rpc/stream", "echo")];
+        let seen = strict(&net, addr, &wrong, 5, 2).await.expect("known loads");
+        assert_eq!((seen.streams, seen.failures), (0, 5), "{seen:?}");
+        server.shutdown(Duration::from_secs(1)).await;
     });
 }

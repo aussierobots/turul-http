@@ -27,13 +27,14 @@ use std::time::Duration;
 
 use turul_http_rpc::meter::Usage;
 use turul_http_rpc::{
-    Clients, Target, Workload, check, drive, follow, percentile, probe, served_by_thread, start,
+    Clients, Probed, Target, Workload, check, drive, follow, percentile, probe, served_by_thread,
+    start, strict,
 };
 use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
 
-const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
+const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | strict ADDR COUNT CLIENTS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let mut builder = Runtime::builder().worker_threads(workers);
@@ -303,27 +304,53 @@ fn check_reply(addr: &str, path: &str, body: &str) -> Result<(), Failed> {
     Ok(())
 }
 
-fn probe_replies(args: &[String]) -> Result<(), Failed> {
-    let [addr, seconds, loads @ ..] = args else {
-        return Err(USAGE.into());
-    };
-    let loads: Vec<_> = loads
+/// The loads named by pairs of a path and a body.
+fn pairs(named: &[String]) -> Result<Vec<(String, String)>, &'static str> {
+    named
         .chunks(2)
         .map(|pair| match pair {
             [path, body] => Ok((path.clone(), body.clone())),
             _ => Err("a path without its body"),
         })
-        .collect::<Result<_, _>>()?;
+        .collect()
+}
+
+fn strict_replies(args: &[String]) -> Result<(), Failed> {
+    let [addr, count, clients, loads @ ..] = args else {
+        return Err(USAGE.into());
+    };
+    let (addr, count, clients) = (addr.parse()?, count.parse()?, clients.parse()?);
+    let loads = pairs(loads)?;
+    let runtime = Runtime::builder().worker_threads(2).build()?;
+    let seen = runtime.block_on(strict(&runtime.net(), addr, &loads, count, clients))?;
+    report(&seen)?;
+    match seen.first_failure {
+        Some(failure) => Err(failure.into()),
+        None => Ok(()),
+    }
+}
+
+/// What the replies of a probe or a strict check came to, on one line.
+fn report(seen: &Probed) -> std::io::Result<()> {
+    println!(
+        "unary={}\tnotifications={}\tstreams={}\tfailures={}",
+        seen.unary, seen.notifications, seen.streams, seen.failures
+    );
+    std::io::stdout().flush()
+}
+
+fn probe_replies(args: &[String]) -> Result<(), Failed> {
+    let [addr, seconds, loads @ ..] = args else {
+        return Err(USAGE.into());
+    };
+    let loads = pairs(loads)?;
     let (addr, run_for) = (addr.parse()?, Duration::from_secs(seconds.parse()?));
     let runtime = Runtime::builder().worker_threads(1).build()?;
     let seen = runtime.block_on(probe(&runtime.net(), addr, &loads, run_for))?;
     if let Some(failure) = &seen.first_failure {
         eprintln!("first failure: {failure}");
     }
-    println!(
-        "unary={}\tnotifications={}\tstreams={}\tfailures={}",
-        seen.unary, seen.notifications, seen.streams, seen.failures
-    );
+    report(&seen)?;
     Ok(())
 }
 
@@ -341,6 +368,7 @@ fn main() -> Result<(), Failed> {
         Some((mode, rest)) if mode == "live" => live(rest),
         Some((mode, [addr, path, body])) if mode == "check" => check_reply(addr, path, body),
         Some((mode, rest)) if mode == "probe" => probe_replies(rest),
+        Some((mode, rest)) if mode == "strict" => strict_replies(rest),
         Some((mode, rest)) if mode == "direct" => load(Target::Direct, rest, 4),
         _ => Err(USAGE.into()),
     }

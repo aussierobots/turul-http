@@ -1,7 +1,7 @@
 """The rules of `verify.py` reject what they must: `python3 -m unittest discover -s benchmarks/rpc`."""
 import unittest
 
-from verify import agreed, replies
+from verify import agreed, replies, unnamed, unplanned, within
 
 # 100 calls, 50 notifications and 20 streams, and one held stream's 30 events.
 SEEN = {"unary": 100, "notifications": 50, "streams": 20, "events": 30, "aborted": 0}
@@ -22,6 +22,30 @@ class Replies(unittest.TestCase):
 
     def test_another_status_fails(self):
         self.assertIn("503", replies({"200": 49, "503": 1}, 50 * 894, "200", 894))
+
+
+class Unplanned(unittest.TestCase):
+    def test_a_load_that_waits_for_its_replies_gives_none_up(self):
+        self.assertIsNone(unplanned(0, 0))
+        self.assertIn("1 given up", unplanned(1, 0))
+
+    def test_a_load_cut_off_at_its_deadline_gives_up_at_most_one_a_connection(self):
+        self.assertIsNone(unplanned(256, 256))
+        self.assertIsNotNone(unplanned(257, 256))
+
+
+class Within(unittest.TestCase):
+    def test_only_what_began_inside_the_window_is_kept_in_order_of_size(self):
+        samples = [(5, 1.0), (10, 9.0), (15, 3.0), (20, 7.0)]
+        self.assertEqual(within(samples, 10, 20), [3.0, 9.0])
+
+
+class Unnamed(unittest.TestCase):
+    def test_every_setting_the_binary_never_names_is_found(self):
+        binary = b"..TURUL_RT_NATIVE_TURN..TURUL_RPC_TASK_CLASSES.."
+        self.assertEqual(unnamed(["TURUL_RT_NATIVE_TURN", "TURUL_RPC_TASK_CLASSES", "OTHER"], binary), [])
+        ignored = ["TURUL_RT_TOKIO_EVENT_INTERVAL", "TURUL_RPC_BLOCK_IN_PLACE"]
+        self.assertEqual(unnamed(ignored, binary), ignored)
 
 
 class Agreed(unittest.TestCase):

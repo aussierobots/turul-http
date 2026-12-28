@@ -247,7 +247,7 @@ def examined(path, settings):
         return "-"
     with open(path, "rb") as file:
         binary = file.read()
-    unknown = [key for key in settings if key.startswith("TURUL_RT_") and key.encode() not in binary]
+    unknown = verify.unnamed(settings, binary)
     if unknown:
         raise RuntimeError(f"{path} has no setting {', '.join(unknown)}")
     return hashlib.sha256(binary).hexdigest()[:16]
@@ -502,6 +502,7 @@ def ceiling(name, spec, scratch):
     if spec["generator"] == "oha":
         # oha's replies are all it read, so the server's count has to be theirs and the checks'.
         passed = sum(row["passed"] for row in rows) + len(started)
+        reasons += filter(None, [verify.unplanned(sum(row["aborted"] for row in rows), 0)])
         reasons += verify.agreed(done, seen_by(passed, sum(row["aborted"] for row in rows)))
     elif done["refused"]:
         reasons.append(f"refused {done['refused']}")
@@ -546,6 +547,7 @@ def fixed(name, rate, scratch):
     stopped = stop(process)
     served_life = int(stopped.get("served", 0))
     reasons = [f"failures {row['failures']}"] if row["failures"] else []
+    reasons += filter(None, [verify.unplanned(row["aborted"], 0)])
     if row["wrong_lengths"]:
         reasons.append(f"wrong lengths {row['wrong_lengths']}")
     # Every reply oha read, and the check's.
@@ -653,10 +655,9 @@ def mixed(name, spec, scratch):
             "SELECT COALESCE(start_latency_correction, start), duration FROM oha WHERE status = 200")]
     taken = {"control": controls}
     for label, path in (("tick", tick_samples), ("cancel", cancel_samples)):
-        with open(path, encoding="ascii") as lines:
-            for kind, at_ns, micros in (line.split() for line in lines):
-                stream = label if kind == "op" else f"{label}_delivery" if kind == "delivery" else "release"
-                taken.setdefault(stream, []).append((int(at_ns), float(micros)))
+        for kind, samples in driver_samples(path).items():
+            stream = label if kind == "op" else f"{label}_delivery" if kind == "delivery" else "release"
+            taken.setdefault(stream, []).extend(samples)
     windows_s = {"during": (LONG_AT, LONG_AT + LONG_FOR), "after": (recovered, RUN_FOR)}
     cut = {}
     for stream, samples in taken.items():
@@ -680,14 +681,16 @@ def mixed(name, spec, scratch):
     if long_row:
         row.update(long_answered=long_row["answered"], long_per_s=round(long_row["per_s"]), long_p50_us=long_row["p50_us"],
                    long_p99_us=long_row["p99_us"], long_failures=long_row["failures"], long_aborted=long_row["aborted"])
+    # Of the drivers' operations, those that began while the short requests were offered.
+    loaded = lambda stream: round(at(verify.within(taken.get(stream, []), began_ns, began_ns + RUN_FOR * 10**9), 0.99))
     for label, seen in (("tick", ticks_row), ("cancel", cancel_row)):
-        row.update({f"{label}_per_s": seen["per_s"], f"{label}_p99_us": seen["p99_us"],
+        row.update({f"{label}_per_s": seen["per_s"], f"{label}_p99_us": loaded(label),
                     f"{label}_failures": seen["failures"]})
     row.update(tick_errors=ticks_row.get("failure_classes", "-"), cancel_errors=cancel_row.get("failure_classes", "-"))
     row.update(control_p50_us=control_row["p50_us"], control_p99_us=control_row["p99_us"],
                control_p999_us=control_row["p999_us"], control_failures=control_row["failures"])
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
-    row.update(tick_delivery_p99_us=ticks_row["delivery_p99_us"], release_p99_us=cancel_row["release_p99_us"])
+    row.update(tick_delivery_p99_us=loaded("tick_delivery"), release_p99_us=loaded("release"))
     # The figures above this line that are not the short requests' span the whole run; these are cut as theirs are.
     row.update(cut)
     # The load driver's streams add to what the server did, so what oha saw answered is only a floor for it.
@@ -697,8 +700,20 @@ def mixed(name, spec, scratch):
         reasons.append(f"refused {done['refused']}")
     if done["results"] < replied:
         reasons.append(f"results {done['results']} for {replied} replies")
+    # The short requests are cut off at their deadline, over 256 connections; the other loads wait for their replies.
+    reasons += filter(None, [verify.unplanned(short_row["aborted"], 256),
+                             verify.unplanned(control_row["aborted"] + (long_row["aborted"] if long_row else 0), 0)])
     row.update(judged(reasons))
     return row
+
+
+def driver_samples(path):
+    """A load driver's samples by kind, each the time its operation began and its microseconds."""
+    kinds = {}
+    with open(path, encoding="ascii") as lines:
+        for kind, at_ns, micros in (line.split() for line in lines):
+            kinds.setdefault(kind, []).append((int(at_ns), float(micros)))
+    return kinds
 
 
 def post(addr, body):
@@ -743,8 +758,9 @@ AGENT = {
 }
 CONNECTIONS, CANCELLING = 1000, 100
 # The version of the loads above. Raise it whenever a request or a mix changes: rows of two versions are not compared.
-# 1 is every `agent` row without it, whose `stream` and `progress` loads were answered with an error.
-WORKLOAD_VERSION = 2
+# 1 is every `agent` row without it, whose `stream` and `progress` loads were answered with an error. 2 is those
+# whose cancel times ran on for seconds after the loads had ended.
+WORKLOAD_VERSION = 3
 
 
 def combined(total):
@@ -799,22 +815,50 @@ for total in (t for t in RATES if t):
         AGENT[f"a2a-live-{total // 1000}k-{pace}"] = {**base, "stream": {**base["stream"], "body": body}}
 
 
+# How often the strict check asks each load, and over how many connections.
+STRICT, STRICT_CONNECTIONS = int(os.environ.get("STRICT", "200")), 8
+
+
 def check(name, loads, scratch, live_case=False):
-    """Every load of a case asked once, with nothing offered."""
+    """Every load of a case asked STRICT times, apart from any measurement: every reply read whole and held to the one
+    correct answer, beside the cancelling clients and the held streams, and the server's counts equal to the clients'."""
+    drain()
     process, addr = serve(name, scratch, 0)
-    replies = {label: check_reply(addr, spec["path"], spec["body"]) for label, spec in loads.items()}
-    passed = seen_by(0, 0)
-    for reply in checked.values():
-        passed["streams" if reply["events"] else "unary" if reply["bytes"] else "notifications"] += 1
-    reasons = verify.agreed(counts([stop(process)]), passed)
-    return {**{f"{label}_events": reply["events"] for label, reply in replies.items()}, **judged(reasons)}
+    cancel = harness(addr, "cancel", CANCELLING, 2)
+    live = None
+    if live_case:
+        live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION), str(LIVE_STREAMS)]),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
+        started.append(live)
+    asked = [part for spec in loads.values() for part in (spec["path"], spec["body"])]
+    strict = subprocess.Popen(
+        pinned(LOAD_CPUS, [load_binary, "strict", addr, str(STRICT), str(STRICT_CONNECTIONS), *asked]),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
+    started.append(strict)
+    replied, cancelled = harness_row(strict), harness_row(cancel)
+    streamed = harness_row(live) if live else None
+    time.sleep(0.5)
+    in_flight, entered, released = counters(addr)[:3]
+    done = stop(process)
+    passed = {kind: int(replied[kind]) for kind in ("unary", "notifications", "streams")}
+    passed.update(events=int(streamed["events"]) if streamed else 0, aborted=0)
+    reasons = [driver["errors"] for driver in (replied, cancelled, streamed) if driver and "errors" in driver]
+    reasons += verify.agreed(
+        {key: int(done[f"done_{key}"]) for key in
+         ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}, passed)
+    if in_flight or entered != released:
+        reasons.append(f"stranded {in_flight} leaked {entered - released}")
+    return {"asked": STRICT * len(loads),
+            **{f"passed_{kind}": passed[kind] for kind in ("unary", "notifications", "streams")},
+            "live_events": passed["events"], "cancel_failures": cancelled["failures"], **judged(reasons)}
 
 
 def agent(name, loads, scratch, live_case=False):
     drain()
     process, addr = serve(name, scratch, 0)
     events = {label: check_reply(addr, spec["path"], spec["body"])["events"] for label, spec in loads.items()}
-    cancel = harness(addr, "cancel", CANCELLING, 2, seconds=DURATION + 1)
+    released_at = os.path.join(scratch, "cancel.txt")
+    cancel = harness(addr, "cancel", CANCELLING, 2, seconds=DURATION + 1, samples=released_at)
     live_streams = LIVE_STREAMS if live_case else 0
     live = None
     if live_streams:
@@ -830,11 +874,13 @@ def agent(name, loads, scratch, live_case=False):
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
     started.append(probe)
     time.sleep(WARM)
+    window_from = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
     before, sched_before = stats(addr), scheduling(process.pid)
     began = time.monotonic()
     idle, _ = machine()
     time.sleep(max(0.0, DURATION - WARM - 0.5 - (time.monotonic() - began)))
     after, sched_after = stats(addr), scheduling(process.pid)
+    window_to = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
     seen = {label: oha_row(running[label], loads[label]["ok"]) for label in loads}
     for label, got in seen.items():
         got.update(run_p99_us=got["p99_us"], **steady(records[label], running[label].reply_bytes, loads[label]["ok"]))
@@ -865,8 +911,10 @@ def agent(name, loads, scratch, live_case=False):
                    live_outstanding=streamed["outstanding"],
                    # A stream that never sent all that was due has events in no other figure.
                    live_failures=int(streamed["failures"]) + int(streamed["unfinished"]))
-    row.update(release_p50_us=cancelled["release_p50_us"], cancel_unstarted=cancelled.get("unstarted", "-"))
-    row.update(release_p99_us=cancelled["release_p99_us"], cancel_failures=cancelled["failures"],
+    releases = verify.within(driver_samples(released_at).get("release", []), window_from, window_to)
+    row.update(release_p50_us=round(at(releases, 0.5)), release_samples=len(releases),
+               cancel_unstarted=cancelled.get("unstarted", "-"))
+    row.update(release_p99_us=round(at(releases, 0.99)), cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
@@ -885,6 +933,9 @@ def agent(name, loads, scratch, live_case=False):
     if int(probed["failures"]):
         invalid.append(f"probe {probed['failures']}")
     invalid += verify.agreed(done, passed)
+    if not releases:
+        invalid.append("no cancellation in the window")
+    invalid += filter(None, [verify.unplanned(row["aborted"], 0)])
     wrong = sum(got["wrong_lengths"] for got in seen.values())
     if wrong:
         invalid.append(f"wrong lengths {wrong}")

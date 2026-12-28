@@ -18,6 +18,22 @@ def replies(statuses, total_bytes, ok, length):
     return None
 
 
+def unplanned(aborted, allowed):
+    """Why the requests a load generator gave up are not the planned cut at its deadline, or None. `allowed` is the
+    connections of a load cut off there, and nothing for one that waits for its replies."""
+    return f"{aborted} given up where {allowed} may be" if aborted > allowed else None
+
+
+def within(samples, start, end):
+    """The values, smallest first, of the samples, each the time it began and its value, that began in [start, end)."""
+    return sorted(value for began, value in samples if start <= began < end)
+
+
+def unnamed(settings, binary):
+    """The settings of this project that `binary` never names, which a server would ignore."""
+    return [key for key in settings if key.startswith("TURUL_") and key.encode() not in binary]
+
+
 def agreed(done, seen):
     """Reasons the server's counts (`done`) and the clients' (`seen`) do not agree. `seen` counts the replies that passed
     (`unary`, `notifications`, `streams`), the `events` read from held streams, and the requests a load generator gave up

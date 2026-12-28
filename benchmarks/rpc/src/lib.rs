@@ -1417,17 +1417,82 @@ pub async fn probe(
         }
         runtime.sleep_until(due).await;
         due += PROBE_EVERY;
-        match ask(&client, addr, load).await {
-            Ok(checked) if checked.events > 0 => seen.streams += 1,
-            Ok(_) if load.0.status == StatusCode::ACCEPTED => seen.notifications += 1,
-            Ok(_) => seen.unary += 1,
+        seen.tally(load.0.status, ask(&client, addr, load).await);
+    }
+    Ok(seen)
+}
+
+impl Probed {
+    /// Counts the answer to a request of `status`.
+    fn tally(&mut self, status: StatusCode, answer: Result<Checked, String>) {
+        match answer {
+            Ok(checked) if checked.events > 0 => self.streams += 1,
+            Ok(_) if status == StatusCode::ACCEPTED => self.notifications += 1,
+            Ok(_) => self.unary += 1,
             Err(failure) => {
-                seen.failures += 1;
-                seen.first_failure.get_or_insert(failure);
+                self.failures += 1;
+                self.first_failure.get_or_insert(failure);
             }
         }
     }
-    Ok(seen)
+}
+
+/// `body` asked under the id `number`; a notification as it is.
+fn numbered(body: &str, number: u64) -> Result<String, Failure> {
+    let mut message: Value = serde_json::from_str(body).map_err(|error| error.to_string())?;
+    if let Some(id) = message.get_mut("id") {
+        *id = json!(number);
+    }
+    Ok(message.to_string())
+}
+
+/// Asks each of `loads` `count` times over `clients` connections of its own, all the loads at once and every request
+/// under an id no other has, and holds every reply to the one correct answer.
+pub async fn strict(
+    net: &Net,
+    addr: SocketAddr,
+    loads: &[(String, String)],
+    count: u64,
+    clients: usize,
+) -> Result<Probed, String> {
+    if loads.is_empty() || count == 0 || clients == 0 {
+        return Err("nothing to ask".to_owned());
+    }
+    // A load that nothing answers is refused before any is asked.
+    for (path, body) in loads {
+        offered(path, body)?;
+    }
+    let runtime = RuntimeHandle::current();
+    let tasks: Vec<_> = (0u64..)
+        .zip(loads)
+        .flat_map(|(at, load)| (0..clients as u64).map(move |first| (at * count, load, first)))
+        .map(|(base, (path, body), first)| {
+            let (net, path, body) = (net.clone(), path.clone(), body.clone());
+            runtime.spawn(async move {
+                let client = client(&net);
+                let mut seen = Probed::default();
+                for number in (first..count).step_by(clients) {
+                    let asked =
+                        numbered(&body, base + number + 1).and_then(|body| offered(&path, &body));
+                    match asked {
+                        Ok(load) => seen.tally(load.0.status, ask(&client, addr, &load).await),
+                        Err(failure) => seen.tally(StatusCode::OK, Err(failure)),
+                    }
+                }
+                seen
+            })
+        })
+        .collect();
+    let mut all = Probed::default();
+    for task in tasks {
+        let seen = task.await.map_err(|error| error.to_string())?;
+        all.unary += seen.unary;
+        all.notifications += seen.notifications;
+        all.streams += seen.streams;
+        all.failures += seen.failures;
+        all.first_failure = all.first_failure.or(seen.first_failure);
+    }
+    Ok(all)
 }
 
 /// What a load drives.
