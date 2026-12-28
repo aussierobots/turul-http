@@ -8,6 +8,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Workload guides in `docs/workloads/`, and two examples with `turul-rpc`: `rpc-tools` (calls, computation, cancellation, limits) and `rpc-stream` (streamed results over SSE, plain and over TLS).
 - Limits, all off by default: `Config::max_handlers` and `max_streams`, `ClientConfig::max_connections_per_authority`, `max_connections` and `connect_timeout`; `RequestContext::reserve_stream`; `HttpError::Saturated` and `StreamsFull`. A zero timeout is now refused at build. A `Config` or `ClientConfig` that names every field must change.
 - `RequestContext::task()`: a task on the request's scope with a class, as in `cx.task().class(TaskClass::Cpu).spawn(work)`. It is cancelled with the request.
 - `Config::write_timeout`: a server drops a connection whose socket takes nothing for this long while bytes wait for it. The default is 30 s, provisionally, and `None` disables it. Code that names every field of `Config` must add it.
@@ -27,6 +28,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Built against turul-rt `b3f8a44`, whose native profiles are `balanced`, `mixed-compute` and `io-responsive`.
 - Built against turul-rt `7a86038`, whose prelude has `TcpListener` and `TcpStream`; the examples no longer import them.
 - The examples set no worker count. `http-hello-server` given an address serves there, to be called with `curl`; `http-json-echo` answers 413 only for a body over its limit.
 - Built against turul-rt `06e82e8`, whose experimental native default is `worker-local-handoff` on `mio-few`; the `candidates` feature is gone. `TURUL_RT_NATIVE_CANDIDATE=reference` selects the earlier default.

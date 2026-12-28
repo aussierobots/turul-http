@@ -1,0 +1,38 @@
+# Short calls beside computing ones
+
+Tool calls over JSON-RPC are the usual case: most answer at once, a few compute for milliseconds, and some are cancelled. [`rpc-tools`](../../examples/rpc-tools) serves this shape with `turul-rpc`, first with no configuration and then with limits.
+
+```bash
+TURUL_RT_NATIVE_PROFILE=mixed-compute cargo run -p example-rpc-tools
+```
+
+## Scoped execution
+
+A handler runs in its connection's task. Work it needs beside that goes on the request's scope, where it ends with the request:
+
+```rust,ignore
+cx.spawn(work);                                  // ends with the request
+cx.task().class(TaskClass::Cpu).spawn(work);     // and it computes
+```
+
+A layer that dispatches by method knows which work computes, so it classifies there and the functions it calls say nothing. `rpc-tools` does this in `class_of`. HTTP itself classifies nothing.
+
+The class takes effect only where the runtime has workers for it (`compute_workers`, native only). Neither the default nor the `mixed-compute` profile starts any, and without them the task runs with the rest. To give it some:
+
+```bash
+TURUL_RT_NATIVE_PROFILE=mixed-compute TURUL_RT_NATIVE_COMPUTE_WORKERS=2 cargo run -p example-rpc-tools
+```
+
+ Computation that never yields holds its worker until it returns, so split long work, or keep it off the serving workers.
+
+## Settings
+
+| Setting | Why here |
+| --- | --- |
+| `Config::request_timeout` | ends a call that never answers; 30 s by default |
+| `Config::limits.max_body_bytes` | call messages are small; 8 MiB by default |
+| `Config::max_handlers` | refuses work over a number with `503`, control calls among them ([overload](overload.md)) |
+| `ClientConfig::max_connections_per_authority` | bounds calls under way: a call holds a connection until its response body is read. Idle and connecting ones count too |
+| `SendOptions` | a deadline and a cancellation token for one call ([cancellation](cancellation.md)) |
+
+The runtime's side: [mixed-compute](https://github.com/aussierobots/turul-rt/blob/main/docs/workloads/mixed-compute.md). Measurements, and where native is behind Tokio: [performance](../plans/performance.md).

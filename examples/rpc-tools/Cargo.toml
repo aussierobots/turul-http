@@ -1,0 +1,20 @@
+[package]
+name = "example-rpc-tools"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Short JSON-RPC calls, one that computes and one that is cancelled, with the defaults and then with limits"
+publish = false
+
+[dependencies]
+turul-rt = { workspace = true }
+turul-http = { workspace = true, features = ["hyper"] }
+turul-rpc = { workspace = true }
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

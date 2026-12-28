@@ -121,6 +121,10 @@ On WebAssembly the host speaks the protocol, so what it decides is out of our ha
 
 There is no browser example yet, and the `fetch` client has not been run in a worker. [ADR-003](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) has the detail.
 
+## Workloads
+
+The defaults need no setting. The [workload guides](docs/workloads/README.md) say what to change for [short calls beside computing ones](docs/workloads/mixed-compute.md) or [many open streams](docs/workloads/io-responsive.md), and cover [streaming](docs/workloads/streaming.md), [overload](docs/workloads/overload.md) and [cancellation](docs/workloads/cancellation.md).
+
 ## Crates
 
 | Crate | Contains |
@@ -137,6 +141,8 @@ There is no browser example yet, and the `fetch` client has not been run in a wo
 | [`http-client`](examples/http-client) | Reuse a connection, set a deadline, cancel a request |
 | [`http-graceful-shutdown`](examples/http-graceful-shutdown) | Shut down with work in flight |
 | [`http-limits`](examples/http-limits) | Configure limits, refuse a stream before acting, mark work that computes |
+| [`rpc-tools`](examples/rpc-tools) | JSON-RPC calls with `turul-rpc`: classify computing calls, cancel, bound with deadlines and limits |
+| [`rpc-stream`](examples/rpc-stream) | Streamed JSON-RPC results as server-sent events, plain and over TLS |
 | [`sse-ticker`](examples/sse-ticker) | Stream events and read them back |
 | [`wasi-http-server`](examples/wasi-http-server) | Serve and call over `wasi:http`, built for `wasm32-wasip2` |
 
@@ -151,7 +157,7 @@ Not built, and in no promised order: HTTP/2 ([ADR-004](docs/adr/ADR-004-http2.md
 ## Learn more
 
 - [HTTP and streaming contract](docs/adr/ADR-001-http-streaming-contract.md) (Accepted), [public API design](docs/adr/ADR-002-public-surface-and-backend-selection.md) (Accepted), [host adapters](docs/adr/ADR-003-browser-and-wasi-host-adapters.md) (Proposed), [HTTP/2](docs/adr/ADR-004-http2.md) (Proposed) and [admission limits](docs/adr/ADR-005-admission-limits.md) (Proposed)
-- [Performance](docs/plans/performance.md), measured on one machine
+- [Workload guides](docs/workloads/README.md) and [performance](docs/plans/performance.md)
 - [Load harnesses](benchmarks/rpc/README.md) and [connection bursts](docs/plans/connection-burst-investigation.md)
 
 To contribute, read [CLAUDE.md](CLAUDE.md) and run `scripts/check-changed.sh` before you push. CI builds against the turul-rt revision in [`ci/turul-rt.rev`](ci/turul-rt.rev).

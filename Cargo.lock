@@ -372,6 +372,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-rpc-stream"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "futures-core",
+ "futures-rustls",
+ "http-body",
+ "rcgen",
+ "serde_json",
+ "turul-http",
+ "turul-rpc",
+ "turul-rt",
+ "turul-sse",
+]
+
+[[package]]
+name = "example-rpc-tools"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "turul-http",
+ "turul-rpc",
+ "turul-rt",
+]
+
+[[package]]
 name = "example-sse-ticker"
 version = "0.0.1"
 dependencies = [

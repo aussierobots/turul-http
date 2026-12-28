@@ -9,6 +9,8 @@ members = [
   "examples/http-client",
   "examples/http-graceful-shutdown",
   "examples/http-limits",
+  "examples/rpc-tools",
+  "examples/rpc-stream",
   "examples/wasi-http-server",
   "benchmarks/concurrency",
   "benchmarks/rpc",
