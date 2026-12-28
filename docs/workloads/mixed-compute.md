@@ -20,7 +20,7 @@ let computed = cx
 computed.await?
 ```
 
-A layer that dispatches by method knows which work computes, so it classifies there and the functions it calls say nothing. `rpc-tools` does this in `dispatch`, parsing each message once. HTTP itself classifies nothing.
+A layer that dispatches by method knows which work computes, so it classifies there and the functions it calls say nothing. `rpc-tools` does this in `dispatch`, parsing a single call once. HTTP itself classifies nothing.
 
 **A JSON-RPC batch is not classified.** `rpc-tools` hands it whole to the dispatcher, so a computing call inside one runs with the rest. A framework that needs more dispatches a batch's members itself.
 

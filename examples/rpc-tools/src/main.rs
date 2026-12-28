@@ -82,9 +82,9 @@ impl JsonRpcHandler for Methods {
     }
 }
 
-/// Answers one message, parsing it once. A framework knows from the method which call computes, and says so where it
-/// dispatches: the application that registers the methods says nothing to the transport. A batch, or a body that is no
-/// message, goes to the dispatcher whole, unclassified.
+/// Answers one body. A single call is parsed once, here. A framework knows from the method which call computes, and says so where it
+/// dispatches: the application that registers the methods says nothing to the transport. A batch, a notification or a
+/// body that is no message goes to the dispatcher whole, which parses it again, unclassified.
 async fn dispatch(
     methods: Arc<JsonRpcDispatcher<Unknown>>,
     body: String,
