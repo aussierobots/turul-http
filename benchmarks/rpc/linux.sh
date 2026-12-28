@@ -49,6 +49,8 @@ tokio_settings() {
 tokio=$dir/bin/tokio
 tokio-e7=$dir/bin/tokio,EVENT_INTERVAL=7
 tokio-e31=$dir/bin/tokio,EVENT_INTERVAL=31
+tokio-inplace=$dir/bin/tokio,TURUL_RPC_BLOCK_IN_PLACE=1
+tokio-e7inplace=$dir/bin/tokio,EVENT_INTERVAL=7,TURUL_RPC_BLOCK_IN_PLACE=1
 tokio-g31=$dir/bin/tokio,GLOBAL_QUEUE_INTERVAL=31
 tokio-g7=$dir/bin/tokio,GLOBAL_QUEUE_INTERVAL=7
 tokio-unstable=$unstable
@@ -111,22 +113,19 @@ if [ "$stage" = setup ]; then
   mkdir -p "$dir/bin" "$dir/results"
   cd "$dir/turul-http"
   export CARGO_TARGET_DIR="$dir/target"
-  # Built into every server, for its rows: the revisions checked out, before a manifest is patched to build an arm.
+  # Built into every server, for its rows.
   TURUL_HTTP_REV=$(git rev-parse HEAD)
   TURUL_RT_REV=$(git -C "$dir/turul-rt" rev-parse HEAD)
   export TURUL_HTTP_REV TURUL_RT_REV
   cargo build -q --release --locked -p turul-http-rpc
   cp "$CARGO_TARGET_DIR/release/turul-http-rpc" "$dir/bin/native"
-  # The Tokio servers read tuning settings, which takes turul-rt-tokio's `tuning` feature.
-  cp benchmarks/rpc/Cargo.toml "$dir/Cargo.toml.keep"
-  sed -i.bak 's|^\[dependencies\]$|[dependencies]\nturul-rt-tokio = { path = "../../../turul-rt/crates/turul-rt-tokio", features = ["tuning"] }|' benchmarks/rpc/Cargo.toml
-  cargo build -q --release -p turul-http-rpc --features turul-rt/tokio
+  # The Tokio servers, which can also compute in `block_in_place` when a setting asks.
+  tokio="--features turul-rt/tokio,tokio-block-in-place"
+  cargo build -q --release --locked -p turul-http-rpc $tokio
   cp "$CARGO_TARGET_DIR/release/turul-http-rpc" "$dir/bin/tokio"
   RUSTFLAGS="--cfg tokio_unstable" CARGO_TARGET_DIR="$dir/target-unstable" \
-    cargo build -q --release -p turul-http-rpc --features turul-rt/tokio
+    cargo build -q --release --locked -p turul-http-rpc $tokio
   cp "$dir/target-unstable/release/turul-http-rpc" "$dir/bin/tokio-unstable"
-  cp "$dir/Cargo.toml.keep" benchmarks/rpc/Cargo.toml
-  git checkout -q -- . && git clean -qf benchmarks/rpc
   printf '%s\nWORKERS=%s\n' "$cpus" "$WORKERS" > "$dir/cpus"
   { scripts/env.sh; printf 'oha\t%s\n' "$(oha --version)"; tr '=' '\t' < "$dir/cpus"; sha256sum "$dir"/bin/*; } > "$dir/results/host.txt"
   cat "$dir/results/host.txt"

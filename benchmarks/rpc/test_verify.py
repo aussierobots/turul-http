@@ -1,7 +1,7 @@
 """The rules of `verify.py` reject what they must: `python3 -m unittest discover -s benchmarks/rpc`."""
 import unittest
 
-from verify import agreed, ignored, replies, unnamed, unplanned, within
+from verify import agreed, handed_on, ignored, kind, replies, unnamed, unplanned, within
 
 # 100 calls, 50 notifications and 20 streams, and one held stream's 30 events.
 SEEN = {"unary": 100, "notifications": 50, "streams": 20, "events": 30, "aborted": 0}
@@ -55,6 +55,26 @@ class Ignored(unittest.TestCase):
         self.assertEqual(ignored(given, "workers=4;event_interval=default;lifo_slot=no"),
                          ["TURUL_RT_TOKIO_EVENT_INTERVAL"])
         self.assertEqual(ignored({"TURUL_RT_TOKIO_NEW_ONE": "1"}, "workers=4"), ["TURUL_RT_TOKIO_NEW_ONE"])
+
+
+class Kind(unittest.TestCase):
+    def test_a_tokio_arm_is_named_by_what_was_changed(self):
+        self.assertEqual(kind({"TURUL_BACKEND": "tokio"}), "default")
+        self.assertEqual(kind({"TURUL_RT_TOKIO_EVENT_INTERVAL": "7"}), "settings")
+        for change in ("TURUL_RPC_BLOCK_IN_PLACE", "TURUL_RPC_COMPUTE_WORKERS"):
+            self.assertEqual(kind({change: "1", "TURUL_RT_TOKIO_EVENT_INTERVAL": "7"}), "application")
+
+
+class HandedOn(unittest.TestCase):
+    ASKED = {"TURUL_RPC_BLOCK_IN_PLACE": "1"}
+
+    def test_every_call_that_does_not_yield_was_run_in_place(self):
+        self.assertIsNone(handed_on(self.ASKED, 100, 100))
+        self.assertIn("99 of 100", handed_on(self.ASKED, 99, 100))
+
+    def test_none_is_run_in_place_unasked(self):
+        self.assertIsNone(handed_on({}, 0, 100))
+        self.assertIsNotNone(handed_on({}, 1, 100))
 
 
 class Agreed(unittest.TestCase):

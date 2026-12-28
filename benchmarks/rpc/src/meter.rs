@@ -107,6 +107,8 @@ usage! {
     streams,
     frames,
     finals,
+    /// Computing calls run inside Tokio's `block_in_place`.
+    in_place,
     /// Events sent on streams that are held open.
     live_events,
 }

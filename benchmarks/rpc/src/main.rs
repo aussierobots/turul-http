@@ -36,6 +36,31 @@ type Failed = Box<dyn std::error::Error>;
 
 const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | strict ADDR COUNT CLIENTS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
+/// Turns on the application-optimised Tokio arm, and refuses a server it would not apply to: one built without it,
+/// one on another backend, or one whose computation goes to workers of its own.
+fn block_in_place(backend: &str) -> Result<(), Failed> {
+    let elsewhere = ["TURUL_RPC_COMPUTE_WORKERS", "TURUL_RPC_TASK_CLASSES"];
+    if backend != "tokio"
+        || elsewhere
+            .iter()
+            .any(|name| std::env::var_os(name).is_some())
+    {
+        return Err(
+            "TURUL_RPC_BLOCK_IN_PLACE is for the Tokio backend with no workers for computation"
+                .into(),
+        );
+    }
+    #[cfg(feature = "tokio-block-in-place")]
+    {
+        turul_http_rpc::use_block_in_place();
+        Ok(())
+    }
+    #[cfg(not(feature = "tokio-block-in-place"))]
+    {
+        Err("this build has no block_in_place: build with --features tokio-block-in-place".into())
+    }
+}
+
 fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     let mut builder = Runtime::builder().worker_threads(workers);
     // Workers for the computing class, beside the ones that serve.
@@ -44,6 +69,10 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
     }
     let runtime = builder.build()?;
     let net = runtime.net();
+    let in_place = std::env::var_os("TURUL_RPC_BLOCK_IN_PLACE").is_some();
+    if in_place {
+        block_in_place(runtime.backend())?;
+    }
     // A second runtime like the first, for computation, when its number of workers is given.
     let compute = match std::env::var("TURUL_RPC_COMPUTE_WORKERS") {
         Ok(count) => Some(Runtime::builder().worker_threads(count.parse()?).build()?),
@@ -67,7 +96,7 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
             .map(|(name, value)| format!("{name}={}", value.replace(char::is_whitespace, "_")))
             .collect();
         println!(
-            "settings http_rev={} rt_rev={} backend={} workers={workers} cpu_workers={} compute_runtime={} task_classes={} control_class={} rt_settings={}",
+            "settings http_rev={} rt_rev={} backend={} workers={workers} cpu_workers={} compute_runtime={} task_classes={} control_class={} block_in_place={in_place} rt_settings={}",
             option_env!("TURUL_HTTP_REV").unwrap_or("unknown"),
             option_env!("TURUL_RT_REV").unwrap_or("unknown"),
             runtime.backend(),
@@ -111,6 +140,7 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
             ("frames", done.frames),
             ("finals", done.finals),
             ("live_events", done.live_events),
+            ("in_place", done.in_place),
         ] {
             print!("done_{name}={count}\t");
         }

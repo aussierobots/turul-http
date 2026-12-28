@@ -11,10 +11,13 @@ publish = false
 
 [features]
 counters = ["turul-rt/counters"]
+# The application-optimised Tokio arm: non-yielding computation in `block_in_place`, when `TURUL_RPC_BLOCK_IN_PLACE` is set.
+tokio-block-in-place = ["turul-rt/tokio", "dep:turul-rt-tokio"]
 
 [dependencies]
 # The harness runs on whichever native scheduler TURUL_RT_NATIVE_CANDIDATE names.
 turul-rt = { workspace = true }
+turul-rt-tokio = { workspace = true, optional = true }
 turul-http = { workspace = true, features = ["hyper"] }
 turul-sse = { workspace = true, features = ["stream"] }
 turul-rpc = { workspace = true }

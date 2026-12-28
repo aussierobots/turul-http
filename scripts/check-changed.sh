@@ -60,7 +60,10 @@ run() {
 
 for script in $scripts; do [ -f "$script" ] && run bash -n "$script"; done
 case " $(unique "$harnesses" | tr '\n' ' ') " in
-  *" rpc "*) run env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s benchmarks/rpc -p 'test_*.py' ;;
+  *" rpc "*)
+    run env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s benchmarks/rpc -p 'test_*.py'
+    run cargo test -q -p turul-http-rpc --features tokio-block-in-place --test block_in_place
+    run cargo clippy -q -p turul-http-rpc --features tokio-block-in-place --all-targets -- -D warnings ;;
 esac
 if [ -n "$http$sse$all$examples$harnesses$standalone$manifests" ]; then
   run cargo fmt --all -- --check

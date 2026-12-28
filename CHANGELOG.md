@@ -13,6 +13,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - RPC benchmark, `workload_version` 4: the `mcp` shapes send no client notifications, which MCP 2026-07-28 does not have over Streamable HTTP; their rate goes to calls, lists and progress streams in proportion. `mcp` and `combined` rows of earlier versions do not compare.
+- RPC benchmark: an off-by-default `tokio-block-in-place` feature for an application-optimised Tokio arm, reported apart (`tokio_kind`); `linux.sh` no longer rewrites a manifest to build tuned Tokio.
 - RPC benchmark, `workload_version` 3: `ceiling.py check` asks every load many times and reads every reply; a request given up where a load waits for its replies fails the row; cancel times are cut to the loaded window; a setting any server binary never names is refused.
 - RPC benchmark: a cancelling client of the unmeasured first second that leaves before its request reaches a handler is counted (`cancel_unstarted`) and no longer fails the run. A measured one still does.
 - RPC benchmark: progress frames are JSON-RPC notifications naming the request by `progressToken`, in place of `turul-rpc`'s progress frame.

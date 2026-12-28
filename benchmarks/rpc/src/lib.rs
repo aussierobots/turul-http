@@ -23,6 +23,8 @@ use std::future::{pending, poll_fn};
 use std::hint::black_box;
 use std::net::SocketAddr;
 use std::pin::Pin;
+#[cfg(feature = "tokio-block-in-place")]
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, ready};
@@ -275,8 +277,13 @@ impl JsonRpcHandler for Methods {
             "work" => {
                 let params = serde_json::to_value(params).expect("parameters serialise");
                 let number = |name| params[name].as_u64().unwrap_or(0);
-                let work = compute_in_slices(number("rounds"), number("slice"));
-                Ok(json!(computed(self.compute.as_ref(), work).await))
+                let (rounds, slice) = (number("rounds"), number("slice"));
+                if let Some(result) = self.in_place(rounds, slice) {
+                    Ok(json!(result))
+                } else {
+                    let work = compute_in_slices(rounds, slice);
+                    Ok(json!(computed(self.compute.as_ref(), work).await))
+                }
             }
             "wait" => {
                 let key = serde_json::to_value(params).expect("parameters serialise")["op"]
@@ -447,6 +454,34 @@ impl JsonRpcHandler for Unknown {
         session: Option<SessionContext>,
     ) -> Result<(), RpcError> {
         self.handle(method, params, session).await.map(drop)
+    }
+}
+
+#[cfg(feature = "tokio-block-in-place")]
+static BLOCK_IN_PLACE: AtomicBool = AtomicBool::new(false);
+
+/// Has a call that computes without yielding run inside Tokio's `block_in_place`, in every server this process starts
+/// after it. For the application-optimised Tokio arm, which is a setting of the whole process.
+#[cfg(feature = "tokio-block-in-place")]
+pub fn use_block_in_place() {
+    BLOCK_IN_PLACE.store(true, Ordering::SeqCst);
+}
+
+impl Methods {
+    /// `rounds` of computing done in place with the worker handed on: only when asked for, and only for work that
+    /// would not yield and has no workers of its own to go to.
+    #[cfg(feature = "tokio-block-in-place")]
+    fn in_place(&self, rounds: u64, slice: u64) -> Option<u64> {
+        let asked = BLOCK_IN_PLACE.load(Ordering::SeqCst);
+        (asked && slice == 0 && self.compute.is_none()).then(|| {
+            self.counters.meter.in_place.fetch_add(1, Ordering::SeqCst);
+            turul_rt_tokio::block_in_place(|| compute(rounds))
+        })
+    }
+
+    #[cfg(not(feature = "tokio-block-in-place"))]
+    fn in_place(&self, _rounds: u64, _slice: u64) -> Option<u64> {
+        None
     }
 }
 

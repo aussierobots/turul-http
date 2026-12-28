@@ -49,6 +49,21 @@ def ignored(settings, reported):
             and TOKIO.get(key.removeprefix(prefix), "unknown").format(value) not in used]
 
 
+def kind(settings):
+    """Which kind of arrangement a Tokio server's settings make: the kinds are reported apart."""
+    if any(key in settings for key in ("TURUL_RPC_BLOCK_IN_PLACE", "TURUL_RPC_COMPUTE_WORKERS", "TURUL_RPC_TASK_CLASSES")):
+        return "application"
+    return "settings" if any(key.startswith("TURUL_RT_TOKIO_") for key in settings) else "default"
+
+
+def handed_on(settings, in_place, computed):
+    """Why the calls run in `block_in_place` (`in_place`) are not what was asked for, or None: all of the `computed`
+    calls that do not yield when it was asked for, and none otherwise."""
+    if "TURUL_RPC_BLOCK_IN_PLACE" in settings:
+        return f"{in_place} of {computed} computing calls in place" if in_place < computed or not in_place and computed else None
+    return f"{in_place} calls in place unasked" if in_place else None
+
+
 def agreed(done, seen):
     """Reasons the server's counts (`done`) and the clients' (`seen`) do not agree. `seen` counts the replies that passed
     (`unary`, `notifications`, `streams`), the `events` read from held streams, and the requests a load generator gave up

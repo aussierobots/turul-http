@@ -50,6 +50,7 @@ turul-sse = { path = "crates/turul-sse", version = "0.0.1" }
 # applications and depend on the facade, which starts a backend.
 turul-rt-core = { path = "../turul-rt/crates/turul-rt-core", version = "0.0.1" }
 turul-rt = { path = "../turul-rt/crates/turul-rt", version = "0.0.1", default-features = false, features = ["native"] }
+turul-rt-tokio = { path = "../turul-rt/crates/turul-rt-tokio", version = "0.0.1", default-features = false }
 
 # HTTP messages, bodies and the HTTP/1 implementation behind the adapter. hyper reaches tokio's `sync` feature only
 # with these features; its `http2` feature and hyper-util's helpers reach more and are not used.

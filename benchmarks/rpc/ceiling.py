@@ -277,6 +277,8 @@ def serve(name, scratch, index):
     # What the server says it made of its settings, and the TURUL_ settings it was given.
     given = ",".join(f"{k}={v}" for k, v in sorted(env.items()) if k.startswith("TURUL_") and k != "TURUL_BACKEND")
     configuration[name] = {**dict(f.split("=", 1) for f in said), "given": given or "-", "binary": binary}
+    if name.startswith("tokio"):
+        configuration[name]["tokio_kind"] = verify.kind(env)
     if unused := verify.ignored(env, configuration[name].get("rt_settings", "")):
         process.kill()
         raise RuntimeError(f"{name} runs without {', '.join(unused)}")
@@ -850,7 +852,9 @@ def check(name, loads, scratch, live_case=False):
          ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}, passed)
     if in_flight or entered != released:
         reasons.append(f"stranded {in_flight} leaked {entered - released}")
-    return {"asked": STRICT * len(loads),
+    unyielding = STRICT * sum('"slice":0' in spec["body"] for spec in loads.values())
+    reasons += filter(None, [verify.handed_on(servers[name][1], int(done["done_in_place"]), unyielding)])
+    return {"done_in_place": int(done["done_in_place"]), "asked": STRICT * len(loads),
             **{f"passed_{kind}": passed[kind] for kind in ("unary", "notifications", "streams")},
             "live_events": passed["events"], "cancel_failures": cancelled["failures"], **judged(reasons)}
 
@@ -928,6 +932,7 @@ def agent(name, loads, scratch, live_case=False):
     for reply in checked.values():
         passed["streams" if reply["events"] else "unary" if reply["bytes"] else "notifications"] += 1
     passed.update(events=int(streamed["events"]) if streamed else 0, aborted=row["aborted"])
+    in_place = int(done["done_in_place"])
     done = {key: int(done[f"done_{key}"]) for key in
             ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}
     invalid = [f"failures {row['failures']}"] if row["failures"] else []
@@ -935,6 +940,8 @@ def agent(name, loads, scratch, live_case=False):
     if int(probed["failures"]):
         invalid.append(f"probe {probed['failures']}")
     invalid += verify.agreed(done, passed)
+    unyielding = sum(got["passed"] for label, got in seen.items() if '"slice":0' in loads[label]["body"])
+    invalid += filter(None, [verify.handed_on(servers[name][1], in_place, unyielding)])
     if not releases:
         invalid.append("no cancellation in the window")
     invalid += filter(None, [verify.unplanned(row["aborted"], 0)])
@@ -943,6 +950,7 @@ def agent(name, loads, scratch, live_case=False):
         invalid.append(f"wrong lengths {wrong}")
     if in_flight or entered != released:
         invalid.append(f"stranded {in_flight} leaked {entered - released}")
+    row.update(done_in_place=in_place)
     row.update(probed=sum(int(probed[kind]) for kind in ("unary", "notifications", "streams", "failures")),
                **{f"done_{key}": value for key, value in done.items()},
                validated="no" if invalid else "yes", invalid=",".join(invalid) or "-")

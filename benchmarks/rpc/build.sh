@@ -13,4 +13,4 @@ revision() {
 TURUL_HTTP_REV=${TURUL_HTTP_REV:-$(revision .)}
 TURUL_RT_REV=${TURUL_RT_REV:-$(revision ../turul-rt)}
 export TURUL_HTTP_REV TURUL_RT_REV
-cargo build --release -p turul-http-rpc --features turul-rt/tokio "$@"
+cargo build --release -p turul-http-rpc --features turul-rt/tokio,tokio-block-in-place "$@"
