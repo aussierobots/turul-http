@@ -9,8 +9,9 @@ set as written, as TURUL_RPC_COMPUTE_WORKERS; TURUL_RPC_TASK_CLASSES=1 spawns `w
 TURUL_RPC_CONTROL_CLASS=1 the control probe's `status` calls with the control class, both off otherwise): `CANDIDATE=reference`,
 `TURN=adaptive:1000`, `EVENT_INTERVAL=7` (which needs a tokio binary built with turul-rt-tokio's `tuning`).
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
-load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (6), CASES (a
-comma-separated subset), WARM (2).
+load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (8), CASES (a
+comma-separated subset), WARM (4). oha opens its connections all at once, so many overflow the listen queue and retry
+their first packet seconds later: WARM must outlast that, or what was held back is answered inside the window.
 
 `ceiling` varies, one at a time, the connections, the load processes, the offered rate, keep-alive and the number of
 independent server and load pairs, and adds two processes beside the load that either only compute (`spin`) or send
@@ -92,8 +93,8 @@ for item in named:
     servers[name] = (path, backend, {k if k.startswith("TURUL_") else f"TURUL_RT_{backend.upper()}_{k}": v
                                      for k, v in chosen.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
-DURATION = int(os.environ.get("DURATION", "6"))
-WARM = float(os.environ.get("WARM", "2"))
+DURATION = int(os.environ.get("DURATION", "8"))
+WARM = float(os.environ.get("WARM", "4"))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
 SERVER_WORKERS = os.environ.get("WORKERS", "4")
 LINUX = sys.platform == "linux"
@@ -936,6 +937,9 @@ def agent(name, loads, scratch, live_case=False):
     done = {key: int(done[f"done_{key}"]) for key in
             ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}
     invalid = [f"failures {row['failures']}"] if row["failures"] else []
+    # More answered than offered means requests held back before the window were answered inside it.
+    if row["per_s"] > 1.02 * row["offered_per_s"]:
+        invalid.append(f"answered {row['per_s']}/s of {row['offered_per_s']}/s offered")
     invalid += [driver["errors"] for driver in (cancelled, streamed) if driver and "errors" in driver]
     if int(probed["failures"]):
         invalid.append(f"probe {probed['failures']}")

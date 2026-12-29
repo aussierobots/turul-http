@@ -173,38 +173,38 @@ case "$stage" in
     ! grep -E 'error=|failures=[1-9]' "$dir/results/smoke${TAG:+-$TAG}.tsv" || { echo "smoke failed" >&2; exit 1; }
     ;;
   capacity)
-    RUNS=3 DURATION=8 WARM=2 RATES=0 study fixed capacity "$default_native" "tokio=$dir/bin/tokio"
+    RUNS=3 DURATION=10 WARM=4 RATES=0 study fixed capacity "$default_native" "tokio=$dir/bin/tokio"
     steps="${STEPS:-20000 40000 60000 80000 100000}"
     step_cases=$(for rate in $steps; do printf 'mcp-long-%sk,' $((rate / 1000)); done)
-    RUNS=1 DURATION=8 WARM=2 RATES="$steps" CASES="${step_cases%,}" study agent capacity-mcp "$default_native" "tokio=$dir/bin/tokio"
+    RUNS=1 DURATION=10 WARM=4 RATES="$steps" CASES="${step_cases%,}" study agent capacity-mcp "$default_native" "tokio=$dir/bin/tokio"
     ;;
   aa)
     loads
-    RUNS=10 DURATION=8 WARM=2 CASES="$cases" study agent aa "$default_native" "native-again=$dir/bin/native:default"
+    RUNS=10 DURATION=10 WARM=4 CASES="$cases" study agent aa "$default_native" "native-again=$dir/bin/native:default"
     summarise native aa
     ;;
   screen)
     loads
     mapfile -t servers < <(native_settings; tokio_settings)
-    RUNS=3 DURATION=8 WARM=2 CASES="$cases" study agent screen "${servers[@]}"
+    RUNS=3 DURATION=10 WARM=4 CASES="$cases" study agent screen "${servers[@]}"
     summarise tokio screen
     summarise native screen
     ;;
   compare)
     loads
     pair
-    RUNS=10 DURATION=8 WARM=2 CASES="$cases" study agent "compare-$NATIVE-$TOKIO" "${pair[@]}"
+    RUNS=10 DURATION=10 WARM=4 CASES="$cases" study agent "compare-$NATIVE-$TOKIO" "${pair[@]}"
     summarise "$TOKIO" "compare-$NATIVE-$TOKIO"
     ;;
   fixed)
     pair
-    RUNS=10 DURATION=8 WARM=2 RATES="${RATES:-50000 75000 100000 150000}" study fixed "fixed-$NATIVE-$TOKIO" "${pair[@]}"
+    RUNS=10 DURATION=10 WARM=4 RATES="${RATES:-50000 75000 100000 150000}" study fixed "fixed-$NATIVE-$TOKIO" "${pair[@]}"
     summarise "$TOKIO" "fixed-$NATIVE-$TOKIO"
     ;;
   mixed)
     pair
     RUNS=5 study mixed "mixed-$NATIVE-$TOKIO" "${pair[@]}"
-    RUNS=5 DURATION=8 WARM=2 CASES=a2a,mcp,mcp-busy,mcp-long,mcp-heavy study agent "shapes-$NATIVE-$TOKIO" "${pair[@]}"
+    RUNS=5 DURATION=10 WARM=4 CASES=a2a,mcp,mcp-busy,mcp-long,mcp-heavy study agent "shapes-$NATIVE-$TOKIO" "${pair[@]}"
     summarise "$TOKIO" "mixed-$NATIVE-$TOKIO"
     summarise "$TOKIO" "shapes-$NATIVE-$TOKIO"
     ;;
