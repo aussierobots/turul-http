@@ -8,6 +8,9 @@ FRAMES = 16
 # A measured run in seconds, and how much of it comes first and is not measured. oha opens its connections all at once,
 # so many overflow the listen queue and send their first packet again seconds later: the warm-up must outlast that.
 DURATION, WARM = 8, 4
+# What the harness asks of a server a second beside its loads in the `agent` study: the cancelling clients, one request
+# every 2.5 ms between them, and the probe, one every 50 ms.
+OWN_RATE = 400 + 20
 # The most a server may answer against what was offered. More means requests held back before the measured window.
 MOST_ANSWERED = 1.02
 

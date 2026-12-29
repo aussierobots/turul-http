@@ -807,6 +807,10 @@ def scaled(loads, total):
 
 AGENT.update({f"{shape}-{total // 1000}k": scaled(AGENT[shape], total)
               for shape in ("a2a", "mcp-long") for total in RATES if total})
+# The streamed tool call alone, at the named thousands of them a second, beside the control requests.
+for total in (18_600, 27_800):
+    AGENT[f"mcp-stream-{round(total / 1000)}k"] = scaled({k: MCP[k] for k in ("progress", "control")},
+                                                         total + CONTROL["rate"])
 # Streams held open for the whole run, beside the connections of the load, for the cases that have them.
 LIVE_STREAMS = 1000
 for total in (t for t in RATES if t):
@@ -899,7 +903,7 @@ def agent(name, loads, scratch, live_case=False):
     in_flight, entered, released = counters(addr)[:3]
     done = stop(process)
     elapsed, cpu, served = (b - a for a, b in zip(before, after))
-    row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()),
+    row = {"load": "agent", "offered_per_s": sum(spec["rate"] for spec in loads.values()) + verify.OWN_RATE,
            "active": CANCELLING + sum(spec["connections"] for spec in loads.values()),
            "server_cores": round(cpu / elapsed, 3), "cpu_us_per_op": round(cpu / served, 3), "idle_pct": idle,
            "per_s": round(served / elapsed * 1e6), "aborted": sum(got["aborted"] for got in seen.values()),

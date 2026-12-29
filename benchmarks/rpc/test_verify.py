@@ -26,6 +26,15 @@ class Replies(unittest.TestCase):
         self.assertIn("503", replies({"200": 49, "503": 1}, 50 * 894, "200", 894))
 
 
+class Overanswered(unittest.TestCase):
+    def test_the_harness_own_requests_are_offered_too(self):
+        # A healthy run of 18,700 loads a second: the server also answered the cancelling clients and the probe.
+        self.assertIsNone(verify.overanswered(19119, 18700 + verify.OWN_RATE))
+
+    def test_requests_held_back_before_the_window_fail(self):
+        self.assertIsNotNone(verify.overanswered(19600, 18700 + verify.OWN_RATE))
+
+
 class Unplanned(unittest.TestCase):
     def test_a_load_that_waits_for_its_replies_gives_none_up(self):
         self.assertIsNone(unplanned(0, 0))
