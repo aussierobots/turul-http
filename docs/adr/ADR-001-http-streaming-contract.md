@@ -118,7 +118,7 @@ A closure `Fn(Request<Body>, RequestContext) -> impl Future<Output = Response<Bo
 | `spawn`, `cancelled()` | The adapter owns the request's `TaskScope`, and `RequestContext` lends it: `cx.spawn(future)` spawns a task on it, and `cx.cancelled()` completes when the request is cancelled. The context holds no owning scope, so a handler that returns while its tasks (a producer feeding a streaming body) run does not cancel them |
 | `spawn_blocking(job)` | Delegates to the same request scope's `spawn_blocking` (turul-rt ADR-002), adding no pool, limit or classification of its own: the runtime's bounds and errors are what the handler sees. A request that ends drops a job still waiting for a thread; a job that has started runs to its end and reports its own result, so one that must stop early watches a token it was given. On WebAssembly it returns `SpawnBlockingError::Unsupported` |
 | `shutdown()` | A child of the server's shutdown token, one per request: cancelled when the server begins shutting down (level-triggered: a request that starts after it sees it cancelled). Long-lived streams watch it and end cleanly. Cancelling it ends only what watches it; the server is unaffected (`a_handler_cannot_cancel_the_servers_shutdown`) |
-| `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start. It bounds the time until the response head is produced; a streaming body is not subject to it |
+| `deadline` | `Option<Instant>` on the runtime's clock: the server's request timeout applied to the request start, `None` where none is set, which is the default. It bounds the time until the response head is produced; a streaming body is not subject to it |
 | `remote_addr` | `Option<SocketAddr>` |
 | `peer_certificates()` | `&[Bytes]`: the certificates the client proved it holds, DER, its own first; empty where the connection asked for none or the host does not say. Filled by the connection's `Acceptor` (D6), so no TLS type or backend appears here. `turul-http` authenticates; what an identity may do is the application's (A2A, MCP) |
 
@@ -134,7 +134,7 @@ Disconnect is seen only while hyper is reading or writing the connection. A clie
 
 | With the request body left unread, as above | Ends when |
 | --- | --- |
-| the handler has not returned | `request_timeout`; with `None`, only the handler or shutdown |
+| the handler has not returned | `request_timeout`, where one is set; with `None`, the default, only the handler, the client leaving or shutdown |
 | the handler has returned and still holds the body | `unread_body_timeout`, or a following write that fails |
 | the handler has returned and dropped the body | the server reads it away, and then sees the close as for any request |
 
@@ -405,3 +405,4 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-29 | D13, on the maintainer's instruction: a strict check of every reply apart from the measured runs, no request given up where a load waits for its replies, driver times cut to the loaded window, a Tokio setting the runtime does not report refused, and `workload_version` 3. Found by review: the check asked each load once and under load judged replies by status and length, and cancel times included an idle server. |
 | 2026-12-29 | D13, approved by the maintainer: an application-optimised Tokio arm in the benchmark alone, using `turul_rt_tokio::block_in_place`, reported apart from Tokio's defaults and from settings only. |
 | 2026-12-29 | D9: proxy support is built when a migration demonstrates the need, decided by the maintainer. D13 item 8: the warm-up outlasts connection retries and an over-answering row fails, after turul-rt traced a stall to the load's start. |
+| 2026-12-29 | D5: `request_timeout` is off by default, decided by the maintainer. Agent work often runs past 30 s before it has a response to return. A server that wants a bound on a hung handler sets one; with none, the handler holds its connection until the client leaves or the server shuts down. The timeouts on stalled and idle connections are unchanged. |

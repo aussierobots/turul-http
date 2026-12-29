@@ -21,7 +21,7 @@ impl Default for ServeConfig {
     fn default() -> Self {
         Self {
             limits: Limits::default(),
-            request_timeout: Some(Duration::from_secs(30)),
+            request_timeout: None,
         }
     }
 }

@@ -60,7 +60,7 @@ Set them in `hyper::Config` and `hyper::ClientConfig`, through the builders' `co
 | `max_connections` | 1,024 | a new connection is closed |
 | `max_handlers` | none | `503`, without calling the handler. Cancel and status requests are refused too: serve them on a second listener |
 | `max_streams` | none | `RequestContext::reserve_stream` refuses; a stream that did not ask is answered `503` after what its handler did |
-| `request_timeout` | 30 s | `503` |
+| `request_timeout` | none | `503`. Set one to bound a handler that never answers: by default it holds its connection until the client leaves |
 | `header_read_timeout` | 30 s | the connection is closed; it covers the TLS handshake and each wait between requests |
 | `write_timeout` | 30 s, provisional | a client that has stopped reading is dropped |
 | `unread_body_timeout` | 30 s, provisional | a connection whose request body nobody takes, under a streaming response, is dropped |

@@ -22,7 +22,7 @@ On the native server, over HTTP/1.1, one request at a time on a connection:
 2. With TLS, the handshake runs on that task's first read, so a slow peer holds up only itself.
 3. The head is read within `header_read_timeout`. A declared body over `max_body_bytes` is answered `413`, and a request over `max_handlers` is answered `503`, neither reaching the handler.
 4. The handler runs in the connection's task, with a `Request<Body>` and an `HttpRequestContext`. It reads as much of the body as it asks for; if it leaves some that cannot be drained at once, the connection is closed after the response, as it may be after a `413`.
-5. It returns a response head within `request_timeout`, or the client gets `503`. A handler that panics gets `500`.
+5. It returns a response head, within `request_timeout` where one is set, or the client gets `503`. A handler that panics gets `500`.
 6. The response body is sent as it is produced. The request lasts until the body ends.
 7. The connection then waits for the next request.
 

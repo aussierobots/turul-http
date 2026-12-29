@@ -50,6 +50,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `request_timeout` is off by default, in the native and WASI servers: a server that wants a bound on a handler sets one.
 - Built against turul-rt `b3f8a44`, whose native profiles are `balanced`, `mixed-compute` and `io-responsive`.
 - Built against turul-rt `7a86038`, whose prelude has `TcpListener` and `TcpStream`; the examples no longer import them.
 - The examples set no worker count. `http-hello-server` given an address serves there, to be called with `curl`; `http-json-echo` answers 413 only for a body over its limit.

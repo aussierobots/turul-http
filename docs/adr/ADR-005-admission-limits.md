@@ -81,7 +81,7 @@ Unchanged. Connections in a TLS handshake count. When each place is released is 
 
 Optional and off. A handler holds a place from dispatch until it returns its response head; a streaming body holds none. Over the limit the server answers `503` without calling the handler, so nothing has happened. A client cannot tell that from the `503` alone: the request deadline and D3 answer it too, after the handler has run, so it is not safe to retry on the status. The place is released when the handler returns or panics, or its request ends first: a disconnect, a deadline or shutdown.
 
-It does something `max_connections` does not only where many connections are idle between requests and few handlers should run together. Its cost is that it refuses by arrival order. A JSON-RPC method is in the body, which HTTP does not read, so **a full limit refuses cancel and status requests too**, and a framework's quota, which runs inside the handler, cannot undo that. A blocking send that waits for its task holds a place while the cancel that would end it is refused, until `request_timeout`. An application that sets this limit and needs control serves it on a second listener with its own `Server`.
+It does something `max_connections` does not only where many connections are idle between requests and few handlers should run together. Its cost is that it refuses by arrival order. A JSON-RPC method is in the body, which HTTP does not read, so **a full limit refuses cancel and status requests too**, and a framework's quota, which runs inside the handler, cannot undo that. A blocking send that waits for its task holds a place while the cancel that would end it is refused, until `request_timeout` where one is set, which by default none is. An application that sets this limit and needs control serves it on a second listener with its own `Server`.
 
 ### D3. Streaming responses
 
@@ -208,3 +208,4 @@ Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.r
 | 2026-12-27 | Consequences: these limits do not limit computing or provider resources (ADR-001 D12). |
 | 2026-12-28 | D9: a limit on an unread request body once the response has begun, approved by the maintainer. |
 | 2026-12-29 | The listen backlog and TCP keepalive are the runtime's settings (`Net::listener`, `Net::with_tcp`), approved by the maintainer for the backlog; no setting here duplicates them. The user timeout they put on connections a client opens (30 s, Linux) is apart from D7 `write_timeout`, which is the server's. |
+| 2026-12-29 | `request_timeout` is off by default (ADR-001 D5), decided by the maintainer, so nothing by default ends a handler that never answers while its client waits. |

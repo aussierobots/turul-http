@@ -36,7 +36,7 @@ TURUL_RT_NATIVE_PROFILE=mixed-compute TURUL_RT_NATIVE_COMPUTE_WORKERS=2 cargo ru
 
 | Setting | Why here |
 | --- | --- |
-| `Config::request_timeout` | ends a call that never answers; 30 s by default |
+| `Config::request_timeout` | ends a call that never answers; off by default, so set it |
 | `Config::limits.max_body_bytes` | call messages are small; 8 MiB by default |
 | `Config::max_handlers` | off by default, and best left off where control calls share the listener ([overload](overload.md)) |
 | `ClientConfig::max_connections_per_authority` | bounds calls under way: a call holds a connection until its response body is read. Idle and connecting ones count too |

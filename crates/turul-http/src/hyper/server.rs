@@ -82,7 +82,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             limits: Limits::default(),
-            request_timeout: Some(Duration::from_secs(30)),
+            request_timeout: None,
             header_read_timeout: Some(Duration::from_secs(30)),
             write_timeout: Some(Duration::from_secs(30)),
             unread_body_timeout: Some(Duration::from_secs(30)),
@@ -885,5 +885,7 @@ mod tests {
     #[test]
     fn a_server_is_bounded_by_default() {
         assert_eq!(Config::default().max_connections, Some(1024));
+        // A handler may take as long as its work does: a server that wants a bound sets one.
+        assert_eq!(Config::default().request_timeout, None);
     }
 }
