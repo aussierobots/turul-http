@@ -1521,6 +1521,7 @@ name = "turul-rt"
 version = "0.0.1"
 dependencies = [
  "futures-io",
+ "socket2",
  "turul-rt-core",
  "turul-rt-macros",
  "turul-rt-native",
@@ -1578,6 +1579,7 @@ dependencies = [
  "futures-io",
  "loom",
  "mio",
+ "socket2",
  "turul-rt-core",
  "turul-rt-executor",
 ]
@@ -1587,6 +1589,7 @@ name = "turul-rt-tokio"
 version = "0.0.1"
 dependencies = [
  "futures-io",
+ "socket2",
  "tokio",
  "turul-rt-core",
 ]

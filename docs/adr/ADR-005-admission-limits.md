@@ -207,3 +207,4 @@ Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.r
 | 2026-12-27 | D2, D3, D5 and D6 built, on the maintainer's instruction to expose configurable limits with validation; a zero timeout is refused at build. |
 | 2026-12-27 | Consequences: these limits do not limit computing or provider resources (ADR-001 D12). |
 | 2026-12-28 | D9: a limit on an unread request body once the response has begun, approved by the maintainer. |
+| 2026-12-29 | The listen backlog and TCP keepalive are the runtime's settings (`Net::listener`, `Net::with_tcp`), approved by the maintainer for the backlog; no setting here duplicates them. The user timeout they put on connections a client opens (30 s, Linux) is apart from D7 `write_timeout`, which is the server's. |

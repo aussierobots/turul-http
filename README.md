@@ -73,6 +73,8 @@ Set them in `hyper::Config` and `hyper::ClientConfig`, through the builders' `co
 | `max_connections` | none | the connection idle longest makes way; with none idle, `HttpError::Saturated` |
 | `connect_timeout` | none | `HttpError::Connect`, timed out |
 
+The sockets and their settings are the runtime's ([TCP options](https://github.com/aussierobots/turul-rt/blob/main/crates/turul-rt/README.md#tcp-options)). A listener queues 1,024 connections that are waiting to be accepted, or what `Net::listener().backlog(n)` says. TCP keepalive is on, both ways, and `Net::with_tcp` changes it: hand that `Net` to the client, or bind the server's listener with it. On Linux a connection the client opens also ends when what it sent goes unacknowledged for 30 s, a peer that has stopped reading included; an accepted connection has no such limit, so `write_timeout` is what governs it.
+
 A send also takes its own deadline and cancellation token (`SendOptions`). `None` turns a limit or timeout off; a timeout of zero is refused when the server or client is built.
 
 `Limits`, in both, holds the sizes: a head of 64 KiB and 100 fields, and a request body of 8 MiB. `max_frame_bytes` (64 KiB) applies where it is passed to `Body::channel`, and `max_sse_event_bytes` (64 KiB) to an event stream. A full body channel makes its sender wait, and an event stream cuts off a reader that keeps it waiting past `send_grace` (10 s). TLS is configured by the rustls configuration given to `TlsListener` and `TlsConnector`.
