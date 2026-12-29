@@ -122,6 +122,22 @@ let client = Client::builder().connector(connector).build()?;
 
 Build one client and share it, in an `Arc`: it holds the connection pool.
 
+### Moving a client from `reqwest`
+
+The client is HTTP and no more. What `reqwest` does beyond it is done this way:
+
+| `reqwest` | Here |
+| --- | --- |
+| `timeout`, over the whole response | `SendOptions::deadline` reaches the response head; read the body under the runtime's `timeout`: `runtime.timeout(left, response.into_body().collect(limit))` |
+| `read_timeout`, between chunks | the same `timeout` around each frame read |
+| `connect_timeout` | `ClientConfig::connect_timeout` |
+| `is_timeout`, `is_connect` | `HttpError::Timeout`, `HttpError::Connect`; a failed certificate check is a `Connect` whose source holds the `rustls::Error` |
+| `redirect` | not followed: the response is returned, and following it is yours, with what to drop on another origin |
+| `default_headers`, `user_agent`, `bearer_auth`, `basic_auth`, `query`, `json` | build them into the `http::Request` |
+| `resolve`, `dns_resolver` | your own `Connect`, wrapped in `TlsConnector`; the host name and certificate name still come from the URI |
+| `HTTP_PROXY` and `proxy` | **not supported**: a client that moves stops using a proxy |
+| HTTP/2 and its keep-alive | **not built** ([ADR-004](docs/adr/ADR-004-http2.md)) |
+
 Handlers, bodies and the `HttpClient` trait are the same everywhere. How a server starts is not: natively you give it a listener, and on WASI the host calls your component once for each request and you pass it to `wasi::serve`. Each adapter exists only on its own target.
 
 To run the WASI example, with [Wasmtime](https://wasmtime.dev):
