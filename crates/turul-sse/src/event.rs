@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use bytes::{BufMut, Bytes, BytesMut};
 use thiserror::Error;
 
@@ -33,7 +35,21 @@ impl Event {
         {
             return Err(EncodeError::InvalidField { field: "event" });
         }
-        let mut out = BytesMut::new();
+        // Sized before it is written, so that an event costs one allocation.
+        let mut size = 1;
+        if let Some(id) = &self.id {
+            size += field_len("id", id);
+        }
+        if let Some(event) = &self.event {
+            size += field_len("event", event);
+        }
+        if let Some(retry) = self.retry {
+            size += "retry: \n".len() + retry.checked_ilog10().unwrap_or(0) as usize + 1;
+        }
+        for line in lines(&self.data) {
+            size += field_len("data", line);
+        }
+        let mut out = BytesMut::with_capacity(size);
         if let Some(id) = &self.id {
             put_field(&mut out, "id", id);
         }
@@ -41,16 +57,35 @@ impl Event {
             put_field(&mut out, "event", event);
         }
         if let Some(retry) = self.retry {
-            put_field(&mut out, "retry", &retry.to_string());
+            // Writing to a `BytesMut` with room does not fail.
+            let _ = writeln!(out, "retry: {retry}");
         }
-        // A line break is CRLF, CR or LF; each starts a new `data:` line, so a lone CR comes back as LF.
-        let data = self.data.replace("\r\n", "\n").replace('\r', "\n");
-        for line in data.split('\n') {
+        for line in lines(&self.data) {
             put_field(&mut out, "data", line);
         }
         out.put_u8(b'\n');
         within(out, limit)
     }
+}
+
+/// The lines of `data`. A line break is CRLF, CR or LF; each starts a new `data:` line, so a lone CR comes back as LF.
+fn lines(data: &str) -> impl Iterator<Item = &str> {
+    let mut rest = Some(data);
+    std::iter::from_fn(move || {
+        let text = rest?;
+        let Some(at) = text.find(['\r', '\n']) else {
+            rest = None;
+            return Some(text);
+        };
+        let width = if text[at..].starts_with("\r\n") { 2 } else { 1 };
+        rest = Some(&text[at + width..]);
+        Some(&text[..at])
+    })
+}
+
+/// The bytes [`put_field`] writes.
+fn field_len(name: &str, value: &str) -> usize {
+    name.len() + ": \n".len() + value.len()
 }
 
 fn put_field(out: &mut BytesMut, name: &str, value: &str) {

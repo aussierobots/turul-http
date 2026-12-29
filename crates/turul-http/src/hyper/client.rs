@@ -158,7 +158,8 @@ impl Client<()> {
 }
 
 impl<C: Connector> Client<C> {
-    /// Idle connections held now, across authorities.
+    /// Idle connections held now, across authorities. One found closed or past its timeout is counted until the pool
+    /// drops it.
     pub fn idle_connections(&self) -> usize {
         self.inner.pool.len()
     }

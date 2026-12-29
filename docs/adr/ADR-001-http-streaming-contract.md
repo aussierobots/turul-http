@@ -298,7 +298,7 @@ Built shape that differs from the text above:
 - `conformance::{Transport, RawIo, SocketTransport, within}` are the fixture; a backend implements `Transport` (serve, client, connect), or gives `SocketTransport` its `Connect` and a way to bind.
 - `turul-http` also depends on `async-channel`, `futures-core` and (hyper adapter) `event-listener`; `turul-sse`'s `stream` feature depends on `turul-http` and `turul-rt-core`.
 - Request scopes are children of the server scope, not of a per-connection scope; dropping the connection drops its request guards, so behaviour matches.
-- The pool evicts connections that are closed or past their idle timeout, for every authority, whenever a connection is released, and removes an authority left empty. With no release, idle connections stay until their server closes them. The scan visits every idle connection, so a release costs time in proportion to the connections held.
+- A release evicts its own authority's connections that are closed or past their idle timeout. Every authority is swept, and one left empty removed, once in as many releases as the pool held connections at the last sweep, so a release costs the same however many are held, and a dead connection of an authority no longer used goes within that many releases. A checkout never returns one. With no release, idle connections stay until their server closes them.
 
 Known gaps:
 
@@ -406,4 +406,5 @@ Owners (one definition each; no wire or persisted artifact, so no schema digest 
 | 2026-12-29 | D13, approved by the maintainer: an application-optimised Tokio arm in the benchmark alone, using `turul_rt_tokio::block_in_place`, reported apart from Tokio's defaults and from settings only. |
 | 2026-12-29 | D9: proxy support is built when a migration demonstrates the need, decided by the maintainer. D13 item 8: the warm-up outlasts connection retries and an over-answering row fails, after turul-rt traced a stall to the load's start. |
 | 2026-12-30 | D13 item 8: the offered rate includes the harness's own requests, which at about 19,000 a second were more than the allowance and failed healthy rows. |
+| 2026-12-30 | The pool sweeps every authority once in as many releases as it held connections, in place of on each release, which cost time in proportion to them under one lock. |
 | 2026-12-29 | D5: `request_timeout` is off by default, decided by the maintainer. Agent work often runs past 30 s before it has a response to return. A server that wants a bound on a hung handler sets one; with none, the handler holds its connection until the client leaves or the server shuts down. The timeouts on stalled and idle connections are unchanged. |

@@ -58,6 +58,8 @@ bytes = { version = "1", default-features = false, features = ["std"] }
 http = { version = "1", default-features = false, features = ["std"] }
 http-body = { version = "1", default-features = false }
 hyper = { version = "1", default-features = false, features = ["http1", "server", "client"] }
+# Counts heap allocations, so what an event costs to encode is measured.
+dhat = { version = "0.3", default-features = false }
 # The byte-stream traits of sockets, which futures-rustls and the native reactor's sockets also speak.
 futures-rustls = { version = "0.26", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }

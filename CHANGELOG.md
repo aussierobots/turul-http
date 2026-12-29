@@ -12,6 +12,8 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Event::encode` costs one heap block an event, where one with several fields or lines cost six or more.
+- The client pool sweeps every authority once in as many releases as it holds connections, not on each release. A dead connection of an authority no longer used may be counted by `idle_connections` until then.
 - `Body::heartbeat`, and so every event stream, keeps one timer for the body in place of setting one after each frame. Keep-alives are sent as before.
 - From turul-rt: native workers steal half of a queue at a time by default (`TURUL_RT_NATIVE_STEAL=one` restores one task at a time). Measurements recorded before this used the earlier default.
 - From turul-rt: a listener queues 1,024 pending connections by default, settable per listener, and TCP connections have keepalive on; those a client opens also have a 30 s user timeout on Linux (`Net::with_tcp`).

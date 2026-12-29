@@ -35,6 +35,7 @@ http-body = { workspace = true }
 # Native only: the crypto provider is C, which is not built for WebAssembly.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 rcgen = { workspace = true }
+dhat = { workspace = true }
 futures-rustls = { workspace = true, features = ["aws-lc-rs", "tls12"] }
 
 [[test]]
