@@ -73,7 +73,7 @@ Set them in `hyper::Config` and `hyper::ClientConfig`, through the builders' `co
 | `max_connections` | none | the connection idle longest makes way; with none idle, `HttpError::Saturated` |
 | `connect_timeout` | none | `HttpError::Connect`, timed out |
 
-The sockets and their settings are the runtime's ([TCP options](https://github.com/aussierobots/turul-rt/blob/main/crates/turul-rt/README.md#tcp-options)). A listener queues 1,024 connections that are waiting to be accepted, or what `Net::listener().backlog(n)` says. TCP keepalive is on, both ways, and `Net::with_tcp` changes it: hand that `Net` to the client, or bind the server's listener with it. On Linux a connection the client opens also ends when what it sent goes unacknowledged for 30 s, a peer that has stopped reading included; an accepted connection has no such limit, so `write_timeout` is what governs it.
+The sockets and their settings are the runtime's ([TCP options](https://github.com/aussierobots/turul-rt/blob/main/crates/turul-rt/README.md#tcp-options)). A listener asks for a queue of 1,024 connections waiting to be accepted, or what `Net::listener().backlog(n)` says; the system may cap it (`somaxconn`: 128 by default on macOS). TCP keepalive is on, both ways, and `Net::with_tcp` changes it: hand that `Net` to the client, or bind the server's listener with it. On Linux a connection the client opens also ends when what it sent goes unacknowledged for 30 s, a peer that has stopped reading included; an accepted connection has no such limit, so `write_timeout` is what governs it.
 
 A send also takes its own deadline and cancellation token (`SendOptions`). `None` turns a limit or timeout off; a timeout of zero is refused when the server or client is built.
 

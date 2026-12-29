@@ -856,3 +856,6 @@ The resets were then looked for, native, 20 paired runs of the earlier build and
 | `progress` p99 | −21% [−97, +88] | 13 of 20 |
 
 CPU is lower; p99 is not decided, its two values occurring in both builds. Thread wake-ups are to be counted on Linux.
+
+The queue in effect for these runs was 128: the server asked for turul-rt's default of 1,024 and macOS caps it at `kern.ipc.somaxconn` (`netstat -Lan` on the running server).
+
