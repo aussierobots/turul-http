@@ -1,6 +1,8 @@
 """The rules of `verify.py` reject what they must: `python3 -m unittest discover -s benchmarks/rpc`."""
 import unittest
 
+import verify
+
 from verify import agreed, handed_on, ignored, kind, replies, unnamed, unplanned, within
 
 # 100 calls, 50 notifications and 20 streams, and one held stream's 30 events.
