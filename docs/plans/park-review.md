@@ -50,6 +50,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Boundaries with frameworks and execution providers in the ADRs | PASS | ADR-001 D12; no API or dependency; providers and frameworks untried | this change |
 | Configurable limits, with validation | PASS | `tests/limits.rs` on both backends; `adr-traceability.md`, ADR-005 | `cea981b` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
+| HTTP on 1, 2, 4, 6, 8, 12 physical cores and unrestricted (no affinity, worker count or CPU limit), native and tuned Tokio on equal processors | NOT RUN | the HTTP half of the multicore screen; turul-rt scales the runtime (RT ADR-001, Confirmation); queued on `rt-oats` behind it; without a second load machine, unrestricted runs are contended | — |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.06× and 1.05× | this change, turul-rt `f616a98` |
 | Overload and recovery | PASS for echo load, one server at a time | O1; under computing load see O2 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |

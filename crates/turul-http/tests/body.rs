@@ -3,13 +3,14 @@
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::Duration;
 
 use turul_http::http::HeaderMap;
 use turul_http::{Body, BodyError, Bytes, HttpError, Limits, RequestContext, RequestId};
 use turul_rt::{CancellationToken, Runtime, RuntimeHandle};
+use turul_rt_core::{Backend, BoxFuture, ErasedTask, Instant, SystemTime};
 
 fn run<F: std::future::Future>(check: impl FnOnce(RuntimeHandle) -> F) -> F::Output {
     let runtime = Runtime::builder()
@@ -217,6 +218,54 @@ fn heartbeat_counts_silence_from_the_last_frame() {
         assert_eq!(&frame.into_data().unwrap()[..], b":\n\n");
         let waited = handle.now() - quiet;
         assert!(waited >= interval, "a keep-alive after {waited:?}");
+    });
+}
+
+/// A runtime that counts the timers asked of it, and otherwise is the one it wraps.
+struct Counting {
+    inner: RuntimeHandle,
+    timers: Arc<AtomicUsize>,
+}
+
+impl Backend for Counting {
+    fn spawn(&self, _task: ErasedTask) {
+        unreachable!("a body spawns nothing");
+    }
+
+    fn sleep_until(&self, deadline: Instant) -> BoxFuture<'static, ()> {
+        self.timers.fetch_add(1, Ordering::SeqCst);
+        Box::pin(self.inner.sleep_until(deadline))
+    }
+
+    fn now(&self) -> Instant {
+        self.inner.now()
+    }
+
+    fn wall_now(&self) -> SystemTime {
+        self.inner.wall_now()
+    }
+}
+
+#[test]
+fn heartbeat_keeps_one_timer_however_many_frames_pass() {
+    run(|handle| async move {
+        let timers = Arc::new(AtomicUsize::new(0));
+        let counting = RuntimeHandle::new(Counting {
+            inner: handle,
+            timers: timers.clone(),
+        });
+        let (sender, body) = Body::channel(4, 64);
+        let mut body = body.heartbeat(Duration::from_secs(60), Bytes::from_static(b":\n\n"));
+        let mut cx = Context::from_waker(Waker::noop());
+        for _ in 0..16 {
+            {
+                let _entered = counting.enter();
+                assert!(http_body::Body::poll_frame(Pin::new(&mut body), &mut cx).is_pending());
+            }
+            sender.send(Bytes::from_static(b"data")).await.unwrap();
+            assert!(next(&mut body).await.is_some());
+        }
+        assert_eq!(timers.load(Ordering::SeqCst), 1);
     });
 }
 

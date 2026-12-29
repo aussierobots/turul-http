@@ -834,3 +834,16 @@ The same rows. The handler waits on the runtime's timer for each event's due tim
 - **Capacity of this set-up** (generator and server on one machine) does not differ between the runtimes: `mcp-long`, every server held 80,000/s and none 100,000; `a2a-live`, all held 300,000/s, the highest offered, limit not found. CPU per request is 2% to 3% higher on native on `a2a-live`, inside the 1.03 limit except one inconclusive case, and within about 1% on `mcp-long`. Past capacity on `mcp-long`, native's control p99 is far worse than Tokio's; three rounds, not scored. Those p99 figures come from a control load of 500/s over 4 connections, and turul-rt found them to be mostly the generator queueing its own requests once a reply takes more than 8 ms. The slower replies behind that are on connections used again within a few milliseconds: a handler reading its request body has hyper wake the connection task during its own poll, so the task goes to the back of its worker's queue and a request that arrives before the queue drains waits with it (`turul-http` `c5c2bf7`, `benchmarks/runtime-contract/traces/busy-connection-waits/`; one native setting traced, Tokio not traced). Polling the connection again at once helps some settings and hurts others, so it is not adopted. That does not say why native fares worse than tokio. turul-rt's overload runs (`turul-http` `e0f6bbd`, `benchmarks/runtime-contract/traces/overload/`), five rounds and a screen, have native behind tokio past capacity on control and cancellation p99 in every arrangement, and both recovering from a burst within the 30 s bound.
 - **Gap:** the compute-worker arm did not run pinned, because the RPC harness refuses to pin a server with 8 worker threads.
 
+## The keep-alive timer of an event stream (2026-12-30)
+
+`Body::heartbeat` set a timer after every frame: turul-rt counted 16,005 registrations for 1,000 streams of 16 events, none of which expired. It now keeps one for the body and, when that ends before the silence does, sets another for the rest (`heartbeat_keeps_one_timer_however_many_frames_pass`).
+
+Screened on macOS, `mcp-stream-19k`, six rounds of the earlier build, the reused timer and no heartbeat at all, from turul-http `6ed61cc` and turul-rt `7cf613c`:
+
+| Against the earlier build, CPU a request, paired | native | Tokio |
+| --- | --- | --- |
+| reused timer | median 5.5% less, lower in 2 of 4 pairs | median 9.6% less, lower in 3 of 5 |
+| no heartbeat | median 12.5% less, lower in 6 of 6 | median 2.9% less, lower in 3 of 4 |
+
+These do not size the gain. Each server's `progress` p99 fell near 2.5 ms in some runs and near 100 ms in others, two runs could not start for connections still closing, and one reused-timer native run had 25 connections reset, a cause not found. Thread wake-ups and the figures that would qualify it are to be taken on Linux.
+

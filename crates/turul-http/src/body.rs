@@ -44,6 +44,10 @@ enum Kind {
         inner: Pin<Box<Body>>,
         interval: Duration,
         frame: Bytes,
+        /// When the body was last found with nothing to send, having sent something before that.
+        quiet_since: Option<turul_rt_core::Instant>,
+        /// One timer for the whole body. A frame leaves it running: when it ends before the silence does, another is
+        /// set for the rest, so a busy stream sets a timer an interval and not one a frame.
         sleep: Option<turul_rt_core::Sleep>,
     },
     Until {
@@ -145,6 +149,7 @@ impl Body {
                 inner: Box::pin(self),
                 interval,
                 frame,
+                quiet_since: None,
                 sleep: None,
             },
         }
@@ -298,22 +303,28 @@ impl http_body::Body for Body {
                 inner,
                 interval,
                 frame,
+                quiet_since,
                 sleep,
             } => {
                 if let ready @ Poll::Ready(_) = inner.as_mut().poll_frame(cx) {
-                    *sleep = None;
+                    *quiet_since = None;
                     return ready;
                 }
                 let Some(runtime) = RuntimeHandle::try_current() else {
                     return Poll::Pending;
                 };
-                let waiting =
-                    sleep.get_or_insert_with(|| runtime.sleep_until(runtime.now() + *interval));
-                if Pin::new(waiting).poll(cx).is_ready() {
+                let due = *quiet_since.get_or_insert_with(|| runtime.now()) + *interval;
+                loop {
+                    let waiting = sleep.get_or_insert_with(|| runtime.sleep_until(due));
+                    if Pin::new(waiting).poll(cx).is_pending() {
+                        return Poll::Pending;
+                    }
                     *sleep = None;
-                    return Poll::Ready(Some(Ok(Frame::data(frame.clone()))));
+                    if runtime.now() >= due {
+                        *quiet_since = None;
+                        return Poll::Ready(Some(Ok(Frame::data(frame.clone()))));
+                    }
                 }
-                Poll::Pending
             }
             // Once the limit is passed the body is over: nothing that follows is let through.
             Kind::Limited { limit, seen, .. } if *seen > *limit => Poll::Ready(None),
