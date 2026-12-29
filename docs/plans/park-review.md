@@ -69,6 +69,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Streaming producers apart: yielding, already ready, and woken by another task, with equal events and payloads | PENDING | built (`-ready`, `-woken` cases); not measured. The earlier streaming gap was measured on error replies, so no producer explains it yet | — |
 | Newest-task confirmation (private and shared slot) with turul-rt, this repository owning the end-to-end runs | PENDING | the three comparisons, equally tuned stable Tokio included; fresh paired runs in a balanced order with enough control samples, longer windows for finalists only; control, cancellation, ordinary RPC, streaming requests and held-stream delivery apart, with absolute µs, CPU and intervals. One campaign, not two. No qualification or default change | — |
 | One framework-aware comparison: task classification and compute separation on native; the same resource budget and application-level isolation on Tokio | PENDING | arms agreed with turul-rt | — |
+| A2A and MCP integration, to show whether the runtime and HTTP crates are feature-complete | PENDING | validation only, nothing published: each framework uses local path dependencies with the exact revisions recorded and verified; a genuine gap is fixed here | — |
 
 ## Results
 

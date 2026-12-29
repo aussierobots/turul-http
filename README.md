@@ -103,6 +103,25 @@ let client = Client::builder().connector(connector).build()?;
 
 A client without a TLS connector refuses an `https` address; it never sends it in the clear. If the server configuration asks clients for certificates, a handler reads the verified ones with `cx.peer_certificates()`. On WebAssembly the host does TLS.
 
+A client that trusts what the operating system trusts is configuration, not a type of this crate. With [`rustls-platform-verifier`](https://docs.rs/rustls-platform-verifier) and `rustls`'s `aws-lc-rs` provider:
+
+```rust
+use std::sync::Arc;
+
+use rustls_platform_verifier::BuilderVerifierExt;
+
+let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+let client_config = rustls::ClientConfig::builder_with_provider(provider)
+    .with_safe_default_protocol_versions()?
+    .with_platform_verifier()?
+    .with_no_client_auth();
+
+let connector = TlsConnector::new(Net::current()?, Arc::new(client_config))?;
+let client = Client::builder().connector(connector).build()?;
+```
+
+Build one client and share it, in an `Arc`: it holds the connection pool.
+
 Handlers, bodies and the `HttpClient` trait are the same everywhere. How a server starts is not: natively you give it a listener, and on WASI the host calls your component once for each request and you pass it to `wasi::serve`. Each adapter exists only on its own target.
 
 To run the WASI example, with [Wasmtime](https://wasmtime.dev):

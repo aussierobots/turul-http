@@ -12,6 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- README: a client that trusts the operating system's roots, as configuration of `TlsConnector`.
 - RPC benchmark, `workload_version` 4: the `mcp` shapes send no client notifications, which MCP 2026-07-28 does not have over Streamable HTTP; their rate goes to calls, lists and progress streams in proportion. `mcp` and `combined` rows of earlier versions do not compare.
 - The tokio gate reads the trees of each supported target, not the host's alone, and holds `js-sys` and `wasm-bindgen-futures` to declaring tokio for Emscripten's unstable `cfg` only. Latest compatible versions of the locked dependencies.
 - RPC benchmark: an off-by-default `tokio-block-in-place` feature for an application-optimised Tokio arm, reported apart (`tokio_kind`); `linux.sh` no longer rewrites a manifest to build tuned Tokio.
