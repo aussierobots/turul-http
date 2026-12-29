@@ -859,3 +859,18 @@ CPU is lower; p99 is not decided, its two values occurring in both builds. Threa
 
 The queue in effect for these runs was 128: the server asked for turul-rt's default of 1,024 and macOS caps it at `kern.ipc.somaxconn` (`netstat -Lan` on the running server).
 
+### On Linux (2026-12-30)
+
+turul-http `6ed61cc` (before) against `b817709` (after), turul-rt `7cf613c`, clean release builds, on the AMD 9900X: `mcp-stream-19k`, 12 balanced rounds, 4 workers, server on CPUs 0-3 and load on 6-11 and 18-23. All 48 rows validated with no failure. Medians before and after, and the paired ratio with its 95% interval:
+
+| Measure | native | ratio | Tokio | ratio |
+| --- | --- | --- | --- | --- |
+| CPU µs a request | 59.04 → 56.44 | 0.956 [0.953, 0.960] | 58.77 → 55.80 | 0.949 [0.947, 0.951] |
+| `progress` p50 µs | 286.5 → 283 | 0.989 [0.980, 0.998] | 279.5 → 281 | 1.004 [0.990, 1.018] |
+| `progress` p99 µs | 761 → 757 | 0.987 [0.900, 1.082] | 590 → 568.5 | 0.964 [0.951, 0.978] |
+| `control` p99 µs | 312.5 → 299 | 0.950 [0.877, 1.030] | 139 → 142.5 | 1.012 [0.946, 1.082] |
+| release p99 µs | 345.5 → 342 | 1.080 [0.878, 1.328] | 215.5 → 212 | 0.944 [0.845, 1.054] |
+| context switches a second | 17,026 → 16,374 | 0.946 [0.922, 0.970] | 9,098 → 8,613 | 0.951 [0.931, 0.972] |
+
+Timer registrations for 1,000 streamed requests, native: the keep-alive's fell from 15,742 to 1,001; the connections' stayed 81. The listen queue there was 1,024, as asked (`somaxconn` 4,096). Wake-ups, with the streamed call alone at 18,900/s, voluntary switches a request: native 0.737 to 0.697, its I/O thread's 0.187 to 0.155; Tokio 0.380 to 0.373. The raw rows are on that machine and not in the repository.
+
