@@ -9,21 +9,12 @@ use crate::race::unless;
 use crate::{Body, Handler, Limits, RequestContext, RequestId};
 
 /// What [`serve`] enforces itself. Everything else about the connection is the host's.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ServeConfig {
     pub limits: Limits,
     /// Time allowed until the handler has produced its response head, after which the answer is 503. `None` waits for
     /// ever.
     pub request_timeout: Option<Duration>,
-}
-
-impl Default for ServeConfig {
-    fn default() -> Self {
-        Self {
-            limits: Limits::default(),
-            request_timeout: None,
-        }
-    }
 }
 
 /// Answers one incoming request with `handler`. It completes once the response body has been written or abandoned, so a
