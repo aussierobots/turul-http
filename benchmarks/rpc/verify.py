@@ -5,6 +5,17 @@ what it did against the clients' count of what they saw."""
 # The events of one stream.
 FRAMES = 16
 
+# A measured run in seconds, and how much of it comes first and is not measured. oha opens its connections all at once,
+# so many overflow the listen queue and send their first packet again seconds later: the warm-up must outlast that.
+DURATION, WARM = 8, 4
+# The most a server may answer against what was offered. More means requests held back before the measured window.
+MOST_ANSWERED = 1.02
+
+
+def overanswered(per_s, offered):
+    """Why what a server answered a second is more than it was offered, or None."""
+    return f"answered {per_s}/s of {offered}/s offered" if per_s > MOST_ANSWERED * offered else None
+
 
 def replies(statuses, total_bytes, ok, length):
     """Why the replies a load generator read are not the checked one repeated, or None. `statuses` is its count of them

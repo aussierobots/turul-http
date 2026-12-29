@@ -103,5 +103,19 @@ class Agreed(unittest.TestCase):
                 self.assertTrue(any(name in reason for reason in agreed({**DONE, **changed}, SEEN)))
 
 
+class Window(unittest.TestCase):
+    def test_the_warm_up_outlasts_the_retries_of_a_dropped_connection(self):
+        # A first packet dropped by a full listen queue is sent again 1 s later, and again 2 s after that.
+        self.assertGreater(verify.WARM, 1 + 2)
+
+    def test_the_window_measured_stays_three_and_a_half_seconds(self):
+        self.assertEqual(verify.DURATION - verify.WARM - 0.5, 3.5)
+
+    def test_a_row_answering_more_than_was_offered_is_refused(self):
+        self.assertIsNone(verify.overanswered(50_900, 50_000))
+        self.assertIsNone(verify.overanswered(51_000, 50_000))
+        self.assertIn("54000/s of 50000/s", verify.overanswered(54_000, 50_000))
+
+
 if __name__ == "__main__":
     unittest.main()

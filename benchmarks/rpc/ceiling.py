@@ -93,8 +93,8 @@ for item in named:
     servers[name] = (path, backend, {k if k.startswith("TURUL_") else f"TURUL_RT_{backend.upper()}_{k}": v
                                      for k, v in chosen.items()})
 RUNS = int(os.environ.get("RUNS", "3"))
-DURATION = int(os.environ.get("DURATION", "8"))
-WARM = float(os.environ.get("WARM", "4"))
+DURATION = int(os.environ.get("DURATION", verify.DURATION))
+WARM = float(os.environ.get("WARM", verify.WARM))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
 SERVER_WORKERS = os.environ.get("WORKERS", "4")
 LINUX = sys.platform == "linux"
@@ -937,9 +937,7 @@ def agent(name, loads, scratch, live_case=False):
     done = {key: int(done[f"done_{key}"]) for key in
             ("results", "refused", "notified", "streams", "frames", "finals", "live_events")}
     invalid = [f"failures {row['failures']}"] if row["failures"] else []
-    # More answered than offered means requests held back before the window were answered inside it.
-    if row["per_s"] > 1.02 * row["offered_per_s"]:
-        invalid.append(f"answered {row['per_s']}/s of {row['offered_per_s']}/s offered")
+    invalid += filter(None, [verify.overanswered(row["per_s"], row["offered_per_s"])])
     invalid += [driver["errors"] for driver in (cancelled, streamed) if driver and "errors" in driver]
     if int(probed["failures"]):
         invalid.append(f"probe {probed['failures']}")
