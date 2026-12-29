@@ -12,6 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- From turul-rt: native workers steal half of a queue at a time by default (`TURUL_RT_NATIVE_STEAL=one` restores one task at a time). Measurements recorded before this used the earlier default.
 - From turul-rt: a listener queues 1,024 pending connections by default, settable per listener, and TCP connections have keepalive on; those a client opens also have a 30 s user timeout on Linux (`Net::with_tcp`).
 - RPC benchmark: the warm-up is 4 s of an 8 s run, past the retries of connections the listen queue dropped, and a row answering more than 1.02 times its offered rate is refused.
 - README: a client that trusts the operating system's roots, as configuration of `TlsConnector`.
