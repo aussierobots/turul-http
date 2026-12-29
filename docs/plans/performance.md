@@ -1,6 +1,8 @@
 # HTTP performance
 
 > **Every `agent` figure here is from version 1 of the loads** (`a2a`, `a2a-live`, `mcp`, `mcp-long` and `combined`, in this document and in the rows it cites). Their `stream` and `progress` loads posted `echo` to the streaming path and were answered with one `-32601` error event and status 200, counted as success. Those figures are **withdrawn**. The other figures from the same runs, CPU among them, were taken under a lighter load than the one named, so **every qualification that rests on them is provisional**, passed or failed. Held events (`live`, `ticks`) and the harness's own workloads streamed for real. The rows are kept. What a row must now show is [ADR-001 D13](../adr/ADR-001-http-streaming-contract.md); version 2 has not been measured yet.
+>
+> **The `mcp` shapes of versions 1 to 3 follow MCP 2025-11-25**: they send client notifications, which MCP 2026-07-28 does not have over Streamable HTTP. That covers `mcp`, `mcp-busy`, `mcp-long`, `mcp-heavy` and `combined`. Version 4 sends none and has no figures here yet.
 
 ## The three comparisons
 
