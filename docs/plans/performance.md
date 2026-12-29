@@ -845,5 +845,14 @@ Screened on macOS, `mcp-stream-19k`, six rounds of the earlier build, the reused
 | reused timer | median 5.5% less, lower in 2 of 4 pairs | median 9.6% less, lower in 3 of 5 |
 | no heartbeat | median 12.5% less, lower in 6 of 6 | median 2.9% less, lower in 3 of 4 |
 
-These do not size the gain. Each server's `progress` p99 fell near 2.5 ms in some runs and near 100 ms in others, two runs could not start for connections still closing, and one reused-timer native run had 25 connections reset, a cause not found. Thread wake-ups and the figures that would qualify it are to be taken on Linux.
+These six rounds did not size the gain: each server's `progress` p99 fell near 2.5 ms in some runs and near 100 ms in others, two runs could not start for connections still closing, and one reused-timer native run had 25 connections reset.
 
+The resets were then looked for, native, 20 paired runs of the earlier build and the reused timer: all 40 rows passed every check and none had a reset. In the run that had them the server's streams and finals equalled the replies the clients read, so the 25 requests reached no handler, and the changed code runs only on a response a handler returned. That points to connection setup (896 connections opened at once against macOS's queue of 128), which is not shown. Over the 20 pairs, the reused timer against the earlier build:
+
+| Measure | median change [95% interval] | lower in |
+| --- | --- | --- |
+| CPU a request | −6.2% [−14.9, −0.7] | 15 of 20 |
+| `progress` p50 | −2.9% [−13.5, +3.9] | 10 of 20 |
+| `progress` p99 | −21% [−97, +88] | 13 of 20 |
+
+CPU is lower; p99 is not decided, its two values occurring in both builds. Thread wake-ups are to be counted on Linux.
