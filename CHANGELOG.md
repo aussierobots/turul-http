@@ -12,7 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Dependencies updated to their latest compatible versions, and turul-rt moved to `d41e920`.
+- Dependencies updated to their latest compatible versions, and turul-rt moved to `b630c40`.
 - Examples wait and spawn with turul-rt's `sleep` and `spawn`. turul-rt's `reference` scheduler now needs the feature `experimental-reference-scheduler`, which the gates, coverage and benchmark scripts turn on.
 - RPC benchmark: held streams count the events of the same window as the rest of an `agent` row (from `WARM` to half a second before `DURATION`), not from 2 s to the end.
 - RPC benchmark: `WORKERS=auto` (`serve auto`) sets no worker count, and the row records how many the server runs with.
