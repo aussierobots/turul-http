@@ -7,7 +7,7 @@
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-002-public-surface-and-backend-selection.md` |
 | Scope | What applications and frameworks import from `turul-http` and `turul-sse`, and how their sockets meet the backend an application chooses |
-| Depends on | turul-rt ADR-013 (the `turul-rt` facade over `turul-rt-core`), which is still Proposed: what this ADR takes from it (D3, D4, D6) can change until it is accepted |
+| Depends on | turul-rt ADR-013 (the `turul-rt` facade over `turul-rt-core`), accepted on 2026-12-25 |
 | Amends | ADR-001: D1 (backend features), D6 (the I/O seam) and its I/O option A, D7, D9 and D11 |
 | Related | turul-rt ADR-002 (runtime contract, the open `Backend` trait) |
 
@@ -197,3 +197,4 @@ Each repository pins a commit of the other, so a change across both lands in ord
 | 2026-12-24 | Approved by the maintainer: `ServerBuilder::listener` takes an `Acceptor` (ADR-001 D6). Every `Listener` is one, so calls that pass a listener to the builder are unchanged. `TlsListener` is an `Acceptor` and not a `Listener`, so it does not satisfy a `Listener` bound in code of another's. The blanket `impl<L: Listener> Acceptor for L` differs from `Connector`'s named adapter: a listener with more to tell implements `Acceptor` in place of `Listener` and loses nothing. `Acceptor` shares method names with `Listener` and is not in the prelude. |
 | 2026-12-25 | Inventory, no decision changed: D1's table lists `Acceptor`, `ConnectionInfo` and the optional `tls`, `wasi` and `fetch` modules. |
 | 2026-12-27 | D1: the prelude also exports `StreamsFull`, what `RequestContext::reserve_stream` returns (ADR-001 D4). The limit settings stay with `hyper::Config` and `hyper::ClientConfig`, imported by path, and `TaskClass` is turul-rt's to export. |
+| 2026-12-31 | The header records that turul-rt ADR-013 was accepted on 2026-12-25. No decision changes. |

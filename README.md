@@ -188,6 +188,8 @@ Each native example is a short program, with what it checks in its `tests/`.
 
 ## Status
 
+**Research is parked** (2026-12-31): performance qualification against tuned Tokio is [not met](docs/plans/performance.md#the-three-comparisons) and production readiness is not established. The next step is trying these crates in A2A and MCP ([checklist](docs/plans/park-review.md)).
+
 The native server and client are HTTP/1.1 only, with or without TLS; [HTTP/2](docs/adr/ADR-004-http2.md) is planned and not built. A server drops a client that has stopped reading after 30 s (`Config::write_timeout`, a provisional default). `scripts/check-wasm.sh` runs the WebAssembly adapters, under `wasmtime` and in a headless browser. It is being built for [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework).
 
 ## Roadmap

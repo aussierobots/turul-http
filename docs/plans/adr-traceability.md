@@ -1,6 +1,6 @@
 # ADR traceability
 
-ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; ADR-002's and ADR-003's follow them. The first two were brought up to the code of 2026-12-22. ADR-001 and ADR-002 are Accepted and ADR-003 Proposed. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
+ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; ADR-002's and ADR-003's follow them. They were read against the code on 2026-12-31. ADR-001 and ADR-002 are Accepted and ADR-003 Proposed. Status words: **Verified** (a test fails if the behaviour breaks, on every backend that implements it), **Partial** (some of it is tested, or on one backend), **Unverified** (required, nothing checks it), **Deferred** (nothing is claimed). Backend columns: ✓ the test runs on that backend; `–` not applicable; `no` no test on that backend.
 
 ## Ownership and rules (ADR-001)
 
@@ -22,8 +22,8 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | HTTP table | Native: hyper 1, HTTP/1.1, TLS; Lambda, Workers, wasi, browser adapters | HTTP/1.1 via conformance | ✓ | ✓ | HTTP/1.1: **Verified**; HTTP/2, Lambda, Workers: **Deferred**; `wasi` and `fetch`: below | ADR-001's table presents rustls and `HostCapabilities` without a staging mark |
 | Dependency criteria 1–5 | API report; runtime-free; restricted; feature isolation; behaviour | see Drivers 1a to 1c | | | 2, 3: **Verified**; 1: **Unverified**; 4: **Partial** (some combinations of `turul-http` and `turul-sse`); 5: **Deferred** | |
 | Cross: shutdown order | Stop accepting, close request scopes, flush SSE, cancel after grace | `graceful_shutdown_completes_requests_in_flight`, `shutdown_grace_expiry_cancels_what_is_left`, `shutdown_ends_watching_streams`, `shutdown_closes_the_listener`, `stream::shutdown_ends_a_stream_cleanly` | ✓ | ✓ | **Verified** | |
-| Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | One resolver thread per lookup; per-connection scratch buffer; executor queue unbounded; the pool's keys are removed only at a release |
-| Cross: DNS | Never blocks a worker | `a_host_name_resolves_and_connects` (turul-rt, native); `client.rs` `a_host_name_is_resolved` | ✓ | ✓ | **Partial** | That resolution is off the workers is not observed |
+| Cross: memory bounds | Every queue, channel, buffer, map has a limit and a stated overflow | bounded: body and SSE channels, decoder (1 MiB by default), head and body, connections (1,024 by default); soak resident memory flat | ✓ | ✓ | **Partial** | Per-connection scratch buffer; the runtime's task queues are unbounded (only reservations are counted); the pool's keys are removed only at releases |
+| Cross: DNS | Never blocks a worker | `a_host_name_resolves_and_connects` (turul-rt, native); `client.rs` `a_host_name_is_resolved` | ✓ | ✓ | **Partial** | That resolution is off the workers, and that lookups are bounded (64 at once by default, each on its own thread), are the runtime's tests, not these |
 | Confirmation: cross-host streaming | Chunk splitting, slow consumer, disconnect, mid-stream cancel, event size, duration cap | `format.rs`, `stream.rs`, HTTP conformance | ✓ | ✓ | **Partial** | One adapter; no duration-cap test |
 | Confirmation: backend conformance | All backends pass | conformance on both | ✓ | ✓ | **Verified** | |
 
@@ -68,7 +68,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | A classed task ends with its request, with and without a computing worker | `disconnect_cancels_the_request` | **Verified** |
 | Work outside the scope is not cancelled | `disconnect_leaves_work_outside_the_request_running` | **Verified** |
 | A computing or queued task stops only at its next await | none here; the runtime's | **Unverified** |
-| Providers behind a handler; a framework on the contract | none: no provider, and no framework moved | **Unverified** |
+| Providers behind a handler; a framework on the contract | none here. turul-a2a has run its server on these crates for measurement (turul-rt's `a2a-integration` record); no migration is verified | **Unverified** |
 | By environment | `check-wasm.sh`, ADR-003's rows below | **Partial** |
 
 ## Preludes, builders, sockets and selection (ADR-002)
@@ -81,7 +81,7 @@ ADR-001's rows began as the transport rows of turul-rt's audit of 2026-12-20; AD
 | D3 `TcpConnector` | Plain TCP over any `Connect`; host and port from the URI, 80 by default, brackets stripped | conformance, `client.rs`, `io::tests` | ✓ | ✓ | **Verified** | |
 | D4 builders | Required parts enforced by type; settings default; runtime from the sockets; a disagreement or neither refused | `two_runtimes.rs` (disagreement), `a_client_that_nothing_names_a_runtime_for_is_refused`, every example (inferred) | ✓ | ✓ | **Verified** | The server's "neither says" case shares the rule and has no test of its own |
 | D5 applications | Examples and harnesses select and name no backend | `check-independence.sh` | – | – | **Verified** | |
-| D5 frameworks | A framework takes a listener and a connector and binds nothing | none: no framework uses these crates yet | – | – | **Unverified** | |
+| D5 frameworks | A framework takes a listener and a connector and binds nothing | none here: no framework migration is verified | – | – | **Unverified** | |
 | D6 from turul-rt | `Listener` and `Connect` with `runtime()`; the facade's sockets; counts under every feature set | conformance, `two_runtimes.rs`, the RPC harness | ✓ | ✓ | **Verified** | |
 | D7 publication | Both crates package, pass their tests unpacked and serve an application; `turul-sse` alone brings no runtime | `check-package.sh` | ✓ | ✓ | **Verified** | |
 | D3 stopped runtime | A client of a server whose runtime has gone gets an error, not a wait | `a_client_of_a_server_whose_runtime_has_gone_is_told` | ✓ | ✓ | **Verified** | A server holding sockets of another stopped runtime cannot be built |

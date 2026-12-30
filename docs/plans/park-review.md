@@ -1,6 +1,6 @@
 # Pre-park review: HTTP and SSE
 
-Not being parked: the performance criteria below are not met.
+**Research parked** (maintainer, 2026-12-31, on a review of `510cfc8`). **Performance qualification is unmet and production readiness is outstanding.** Nothing is published, no default changes and no new features, frameworks or benchmark campaigns follow. The next phase is integration with A2A and MCP. turul-rt records the same in its `docs/plans/park-review.md` (`a1f2277`).
 
 Status of each item is PASS, PARTIAL, FAIL, DEFERRED, PENDING or UNVERIFIED, with the evidence and the revision it was taken at. Parking is not complete until the maintainer's independent review. The runtime side, and the causes of runtime costs (reactor, wake-ups), are in turul-rt's `docs/plans/park-review.md`.
 
@@ -24,7 +24,7 @@ Three comparisons are reported, always apart, and none replaces another: native'
 
 Both are measured with server threads pinned one to a core and unpinned, and the A2A load includes streams held open for the whole run. Each is judged separately. Neither runtime pins its threads, so only an unpinned pass qualifies a profile to be recommended.
 
-Rows that rest on `a2a`, `mcp` or `combined` figures were measured on version-1 loads and are provisional ([performance.md](performance.md)): a `FAIL` among them is not thereby nearer to a pass. [The three comparisons](performance.md#the-three-comparisons) on version 4 replace them. The default and profile rows below are judged by these criteria, from the runs in turul-rt's `benchmarks/runtime-contract/traces/qualification/`. The echo and agent-shaped rows were judged before them, on ratios as measured, and have not been judged again.
+Only the final [three comparisons](performance.md#the-three-comparisons), on version 4 of the loads, are judged here. Earlier qualification, echo and agent-shaped results are superseded and kept in [performance](performance.md) as studies.
 
 Saturation throughput is not a criterion: the loopback path limits it on one machine, so maximum server capacity is unverified ([`performance.md`](performance.md), Two machines).
 
@@ -34,18 +34,15 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | --- | --- | --- | --- |
 | TLS on the native server and client, with client certificates | PASS | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | `b5f036d` |
 | Full gates on Linux | PASS | all 31 gates from clean clones, none skipped, beside turul-rt `7a86038`: bare metal AMD Ryzen 9 9900X, Ubuntu 26.04.1, x86_64, rustc 1.100.1, with wasmtime 52.0.1, Chrome 159 and cargo-deny 0.22.3; as reported by the session on that machine | `b5f036d` |
-| ADR-001, ADR-002 and ADR-003 agree with the runtime ADRs | PASS | read against turul-rt `06e82e8` by a separate review pass; what it found stale was corrected. ADR-003's later edits (licence, `check-wasm.sh`) were not re-read | `6d41d6e` |
+| The ADRs agree with the runtime ADRs | PARTIAL | read clause by clause against turul-rt `06e82e8`; at `e0eab67` only what these records cite was rechecked (the accepted facade ADR, sockets and builders, the lookup bound, reservations), not every later runtime amendment | `e0eab67` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `01853fa` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `1a0453f` |
 | No backend selection in examples or harnesses | PASS | `check-independence.sh` | `01853fa` |
 | Safe Rust | PASS | `check-lints.sh`, locally and in the hosted workflow | `01853fa` |
 | Tests derived from the ADRs | PARTIAL | `adr-traceability.md` lists clause by clause what is partial or unverified | `01853fa` |
 | Browser and WASI adapters | PASS for what is run | `check-wasm.sh`, 16 checks under `wasmtime` and 7 in headless Chrome, with trailers and cancellation; the abort checks fail when `fetch` does not abort. Not run: a body limit on `fetch`, a worker scope, a body failing after the head, a long streamed body sent or read by `WasiClient` | this change |
-| Echo at fixed rates against tuned tokio | FAIL | 3 runs, against `event_interval` 7: at 50,000/s CPU 1.08× and p99 1.07× (both intervals include 1); at 100,000/s CPU 0.96× (includes 1) and p99 0.76× (below 1). Linux, 10 runs, `worker-local` with `TURN=tasks:200` against stable tokio: CPU 1.02× at 50,000 to 150,000/s; p50 1.04× to 1.20× and p99 1.02× to 1.07×, no rate inside both limits | turul-rt `06e82e8`; Linux `7a86038` |
-| Agent-shaped load against tuned tokio | FAIL | `mcp-long` at 50,000/s, 10 runs: short-request p99 under half of `event_interval` 7's at 0.96× CPU, but the chosen metric is 0.73× [0.45, 1.19] and unstable tokio is ahead on the short requests and CPU. `a2a`, 10 runs at turul-rt `7a86038`: CPU level at both rates; at 100,000/s poll p99 1.10× [1.01, 1.18], control 1.02× [0.88, 1.19], but control p50 is 3.16× [2.88, 3.46], all against `event_interval` 7. 4 workers cannot sustain `mcp-long` at 100,000/s. Linux, 10 runs, the native default against stable tokio: on `mcp-long` at 50,000/s every p50 and p99 at or under 0.99× and control p99 0.16×, at 1.00× CPU; on `a2a` p99 up to 1.44× at 50,000/s, and at 100,000/s control p99 1.60×, release p99 2.16× and stream p50 1.87× | turul-rt `06e82e8`; `a2a` and Linux `7a86038` |
-| General-purpose default against Tokio's default | FAIL | Linux, 10 runs, defaults on both sides, computing on the serving workers. `combined` at 50,000 and 100,000/s, pass / fail / inconclusive: 14/4/3 and 13/4/4 under the mask, 16/1/4 and 14/4/3 pinned, p50 limits failing; `a2a-live` 4/4/5 and 4/6/3 under the mask and 6/0/7 and 4/7/2 pinned, behind on request latency. `mcp-long` meets every limit in three of four cases, the fourth with one measure inconclusive | turul-rt `a4c50e3`, `turul-http` `b87b0e7` |
-| A2A workload profile | FAIL | Linux, 10 runs, `io-responsive` (`worker-local-slots`, `TURN=tasks:7`, 32 events) against stable Tokio tuned with the same effort, computing on the serving workers: no case qualifies; `a2a-live` control p99 1.32× and 1.45× under the mask, 0.88× and 1.27× pinned | turul-rt `a4c50e3`, `turul-http` `b87b0e7` |
-| MCP workload profile | FAIL | Linux, 10 runs, `mixed-compute` (`worker-local-slots`, `TURN=adaptive:50`, not the shipped preset) against the best stable Tokio arrangement measured, computing in `block_in_place` or on 4 workers of its own: under the mask no case meets every limit; `mcp-long` control p99 1.14× at 30,000/s and 0.63× at 60,000/s against `block_in_place`. The pinned cases that pass are against `block_in_place` alone, which cannot do well pinned, so are no lead. Not scored against `block_in_place`: `combined` at 100,000/s in both placements, `mcp-long` at 60,000/s pinned. The earlier pass was against Tokio with neither arrangement | turul-rt `a4c50e3`, `turul-http` `b87b0e7` |
+| Performance qualification: the three comparisons | FAIL | tuned native fails at least one measure on six of seven loads; native default and profile do not qualify on `a2a-live` or `mcp-stream` ([performance](performance.md#the-three-comparisons)) | turul-rt `78b2e48`, `turul-http` `e80d2bc` |
+| Task classification and compute separation | PASS as assessed | no gain within capacity, profiles unchanged; past capacity diagnostic only, equality with a Tokio pool not established ([record](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/classification)) | turul-rt `96bd2a4`, `turul-http` `f7c6f58` |
 | Loom models of the six concurrent protocols | PASS | `check-loom.sh`; each model was seen to fail on a broken protocol: at `1e88f36`, for `places.rs` at `cea981b`, for `unread.rs` in this change | this change |
 | Boundaries with frameworks and execution providers in the ADRs | PASS | ADR-001 D12; no API or dependency; providers and frameworks untried | this change |
 | Configurable limits, with validation | PASS | `tests/limits.rs` on both backends; `adr-traceability.md`, ADR-005 | `cea981b` |
@@ -53,7 +50,6 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | HTTP on 1, 2, 4, 6, 8, 12 physical cores and unrestricted, native and tuned Tokio on equal processors | SCREENED | 226 of 252 rows; the rows that failed at 1 to 4 cores are clients that gave up before their request reached a handler on a saturated server, with no handler held; 12 cores and unrestricted are contended without a second load machine; material differences not yet confirmed (`performance.md`) | turul-http `6f56107`, turul-rt `e644614` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.06× and 1.05× | this change, turul-rt `f616a98` |
 | Overload and recovery | PASS for echo load, one server at a time | O1; under computing load see O2 | `84cb32a` |
-| 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
@@ -63,15 +59,26 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | A client that leaves with its request body unread | PASS | `unread_body_timeout` (30 s, provisional) and reading away a dropped body: `tests/unread.rs` on both backends, plain and TLS, each part broken once and caught | this change |
 | TCP user timeout and the server's write timeout | PASS on Linux | 9900X, loopback, plain, both backends: a client's send to a peer that never reads ends after 30 s (`ETIMEDOUT`), and waits with the timeout off; a server at defaults keeps a stalled reader until `write_timeout`, or for ever with it off; with `accept_user_timeout` set it cuts first. TLS, silent peers and the wait for retransmission to give up are not tested. The six cases are not in the suite: they take minutes | `turul-http` `0804ea7`, turul-rt `6c4c596` |
 | Adopt turul-rpc 0.2.6 in the RPC examples | PASS | `typed` handlers, `turul_rpc::prelude`, `SessionContext::new`; the batch facade is not used, since it would have the example assemble replies itself; both examples' tests on both backends | this change |
-| Three comparisons reported for A2A, MCP and combined loads | PARTIAL | [performance](performance.md#the-three-comparisons), version 4, unpinned: out of the box and by profile met on MCP at 30,000/s only; tuned against tuned on no load. Open: pinned rows, the loads past capacity, `combined` 75,000/s | turul-rt `4843717`, `turul-http` `b452cee` |
 | An `agent` row shows that its work was done (ADR-001 D13): reply checked before it is offered, the length of every reply, a probe under load, server counts reconciled, loads versioned, revisions and settings in the row | PARTIAL | negative tests in `benchmarks/rpc` and `test_verify.py`; rows carry the runtime's own settings (`rt_settings`) | — |
 | The benchmark's progress frames are JSON-RPC notifications, as the example's are, from version 2 on | PASS | `progressToken` names the request; changed before any version-2 row was measured | — |
-| Integrity screen of version-2 loads, before any ten-round run | PASS on Linux | Linux (9900X, CPU mask, workers unpinned), 2 runs, `turul-http` `4c7d5d7`: all 40 rows validated and offered in full (rate ratio 0.999 to 1.0). macOS, `848dc01`: 37 of 40 validated, three Tokio rows rejected for connection errors and resets (cause not looked into), and `combined` at 100,000/s (0.31 to 0.52 of the rate) and Tokio's `mcp-long` at 60,000/s (0.76 to 0.80) not offered in full, so those rates are not for that machine. A correctness screen: no timing from it is a result | turul-rt `81947c0` |
-| Strict check of every reply, apart from the measured runs (`ceiling.py check`, `workload_version` 3) | PASS on macOS | One run of `a2a-live`, `combined` and `mcp-long` at 50,000/s on both backends: every load asked 200 times, every reply correct, server and client counts equal. Not yet run on Linux | turul-rt `81947c0` |
-| Streaming producers apart: yielding, already ready, and woken by another task, with equal events and payloads | PENDING | built (`-ready`, `-woken` cases); not measured. The earlier streaming gap was measured on error replies, so no producer explains it yet | — |
-| Newest-task confirmation (private and shared slot) with turul-rt, this repository owning the end-to-end runs | PARTIAL | the shared slot was screened in and confirmed against tuned Tokio ([performance](performance.md#the-three-comparisons)); the private slot was screened only, so the two are not confirmed against each other. No qualification or default change | turul-rt `4843717`, `turul-http` `b452cee` |
-| One framework-aware comparison: task classification and compute separation on native; the same resource budget and application-level isolation on Tokio | PARTIAL | screened on both sides (classed computing on four workers; a compute pool on Tokio), and neither was chosen for confirmation: turul-rt `traces/tuned-screen` | turul-rt `4843717`, `turul-http` `b452cee` |
-| A2A and MCP integration, to show whether the runtime and HTTP crates are feature-complete | PENDING | validation only, nothing published: each framework uses local path dependencies with the exact revisions recorded and verified; a genuine gap is fixed here. From reading their client calls, only proxy support and HTTP/2 have no way through ([README](../../README.md#moving-a-client-from-reqwest)); neither is built: proxy support is built when a migration shows the need (ADR-001 D9), and HTTP/2 stays with ADR-004 | — |
+| Strict check of every reply, apart from the measured runs (`ceiling.py check`) | PASS | One run of `a2a-live`, `combined` and `mcp-long` at 50,000/s on both backends: every load asked 200 times, every reply correct, server and client counts equal. On Linux, every reply of every load was read whole before the final comparisons | turul-rt `81947c0`, `78b2e48` |
+
+
+## Deferred by name
+
+Not worked on while research is parked.
+
+| Item | What is missing |
+| --- | --- |
+| Performance research | the `a2a-live` 50,000/s tail and cancellation release, held-stream and progress p99, behaviour past capacity, pinned rows of the final comparisons |
+| Longer soaks | 30 minutes; the ten-minute overload requirement of turul-rt ADR-001 |
+| WebAssembly coverage | a body failing after the head on WASI; a body limit and a worker scope for `fetch`; a long streamed body through `WasiClient`; the client and conformance checks reused on a host; a browser example |
+| Framework validation | the A2A and MCP migrations. turul-a2a's own server has been run on these crates for measurement by that repository ([turul-rt's record](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/a2a-integration)), not verified here; turul-mcp-framework has not. Proxy support and HTTP/2 (ADR-004) have no way through for a client that uses them |
+| Multicore | the screen's differences are unconfirmed; 12 cores and unrestricted need a second load machine |
+| Streaming producers | the already-ready and externally woken cases are built and not measured |
+| Newest-task slot | the private slot was screened only, not confirmed against the shared one |
+| Unexplained | three rejected Tokio rows and a run with 25 connection resets on macOS |
+| Verification | a public-API report for tokio types; a pipelined request's client leaving; silent TLS peers under the TCP user timeout; ARM64 |
 
 ## Results
 
@@ -105,4 +112,4 @@ Later studies, on newer turul-rt revisions and its experimental drivers, are in 
 
 ## Limits of this evidence
 
-One machine (macOS, Apple silicon), loopback, load and server sharing its cores. These compare servers here; they are not deployment capacity.
+Loopback, with the load and the server on one machine, so the figures compare servers and are not deployment capacity. The final comparisons are from one Linux x86_64 machine (load on its other die); the studies above are from macOS on Apple silicon. Loads simulate the frameworks' traffic. Benchmarks and concurrency have had no independent reproduction.

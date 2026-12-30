@@ -6,21 +6,26 @@
 
 ## The three comparisons
 
-Native's default against Tokio's default, a named profile against Tokio's default, and a profile against stable Tokio tuned for the load are reported apart ([`park-review.md`](park-review.md)). The runs that answer them are on version 4 of the loads: 2026-12-29, this repository's harness at `b452cee` on turul-rt `4843717`, one binary for every server, Linux 9900X, four workers held to four processors and unpinned, ten paired rounds, every row validated. turul-rt holds the rows and the arms: [against Tokio's defaults](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/corrected-defaults) and [tuned against tuned](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/tuned-screen). Each p50, p99 and the CPU a request is judged against the limits; the counts are pass / fail / inconclusive, and an inconclusive measure is not a pass.
+**Qualification is not met.** This section is the final result; research is parked ([`park-review.md`](park-review.md)) and every later section is an earlier study, superseded by it where the two differ.
 
-| Comparison | MCP (`mcp-long`) | A2A (`a2a-live`, 50,000 and 100,000/s) | Combined |
+Native's default against Tokio's default, a named profile against Tokio's default, and tuned native against stable Tokio tuned for the load, always apart. 2026-12-30, this repository's harness at `e80d2bc` on turul-rt `78b2e48`, loads version 4, Linux 9900X, four workers held to four processors and unpinned, ten paired rounds, 4 s of warm-up and 8.5 s measured, 330 rows, every one validated. turul-rt ran and owns them: rows, arms and every figure are in [its record](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/three-comparisons). Counts are pass / fail / inconclusive over each p50, p99 and the CPU a request; an inconclusive measure is not a pass, and the figures were not independently checked.
+
+| Load | Native default / Tokio default | Native profile / Tokio default | Tuned native / tuned Tokio |
 | --- | --- | --- | --- |
-| Native default (`balanced`) against Tokio default | 30,000/s: **met**, 13/0/0 | not met: 7/3/5 and 6/4/5; `control` p99 1.67× and 1.55× | 50,000/s: not met, 19/2/2; call and poll p50 1.34× and 1.36× |
-| Profile against Tokio default | `mixed-compute`, 30,000/s: **met**, 13/0/0 | `io-responsive`: not met, 7/7/1 and 7/5/3; `control` p99 1.53× and 1.23× | `mixed-compute`, 50,000/s: not met, 22/0/1: nothing fails, one inconclusive |
-| Tuned native against tuned stable Tokio | `mixed-compute`: not met, 30,000/s 5/0/8, 40,000/s 8/1/4 | short turns: not met, 7/5/3 and 5/1/9 | short turns, 50,000/s: not met, 16/1/6; 75,000/s not compared |
+| `mcp-long` 30,000/s | 13/0/0 | 13/0/0 | 10/0/3 |
+| `mcp-long` 40,000/s | 12/0/1 | 13/0/0 | 11/1/1 |
+| `combined` 50,000/s | 19/0/4 | 23/0/0 | 13/1/9 |
+| `combined` 75,000/s | 12/5/6 | 21/1/1 | 20/1/2 |
+| `a2a-live` 50,000/s | 7/5/3 | 7/6/2 | 7/6/2 |
+| `a2a-live` 100,000/s | 6/4/5 | 7/3/5 | 9/2/4 |
+| `mcp-stream` 19,000/s | 2/4/1 | 4/3/0 | 3/1/3 |
 
-- The loads **simulate** A2A and MCP traffic over `turul-rpc`; neither framework has been migrated. The `a2a-live` load is not only I/O: it includes 500 computing calls a second.
-- The tuned arms were chosen by a screen at the same revisions, under a rule fixed before it. Short turns are settings, with a shared newest-task slot, not a named profile. Tokio's computing arm puts `block_in_place` around computing calls, which changes application code; native's arms are settings only.
-- Where computing and responsive calls share the workers, native's p99 is a fraction of Tokio's defaults. Against `block_in_place` that margin is gone: the computing loads are about level, with some tails ahead and some medians behind. On `a2a-live` native is behind on the request tails at 50,000/s. Held-stream events arrive sooner on native at the median, and CPU a request is level.
-- **Not compared:** `mcp-long` 60,000/s and `combined` 100,000/s against the defaults were past capacity for every server; `combined` 75,000/s tuned had one native round with `control` p99 48 ms against about 1.5 ms. turul-rt traced it to the load's start, not to scheduling: about 1,100 connections against a listen queue of 128 on both backends drop first packets, and once a retry outlasted the 2 s warm-up, so the backlog was answered inside the window. The warm-up is 4 s since, and a row answering over 1.02 times its offered rate is refused. The queue is 1,024 by default from turul-rt `27bbb21`, so later rows are not opened under the same conditions as these.
-- **Past capacity native degrades worse than Tokio** on the computing loads: `control` p99 45 to 730 ms against 12 to 22 ms.
-- No pinned rows were taken, so no profile is judged in both placements.
-- The sections below are earlier studies, at earlier revisions and some under earlier rules.
+- The loads **simulate** A2A and MCP traffic over `turul-rpc`; neither framework has been migrated. Profiles are `mixed-compute` for `mcp-long` and `combined` and `io-responsive` for the others; tuned arms are settings, and tuned Tokio uses `block_in_place` on the computing loads.
+- Tuned against tuned, `a2a-live` 50,000/s is where native is behind: p99 of send, poll, control and stream 1.27 to 1.56 times, and the release of a cancelled request 2.03 times. Held-stream p99 from due is 1.17 and 1.24 times on `combined`, progress p99 1.19 on `mcp-stream`. CPU a request is 0.99 to 1.02 times.
+- On the computing loads native's defaults and profile are far ahead of Tokio's defaults; against `block_in_place` the lead is small or not settled.
+- From when a held frame is due, native is far ahead at p50 (about 50 to 170 µs against 800). Tokio's millisecond timer is the likely reason, not measured, so it is read as a timer difference and not scheduling.
+
+**Task classes and workers of their own** (turul-rt `96bd2a4`, this repository `f7c6f58`; [record](https://github.com/aussierobots/turul-rt/tree/main/benchmarks/runtime-contract/traces/classification)). Within capacity nothing was promoted: compute and `Control` workers raised the mean p50 and p99, and no profile changed. In an overload burst `mixed-compute` without compute workers took about 3 s at control p99, against 234 µs with two compute workers and 201 µs for Tokio with a pool of the same size, both completing about half as many computations (273 and 274 a second against 529). 13 of those 50 rows did not validate, so this is diagnostic and no equality is established.
 
 ## Linux, pinned cores (`linux-*.tsv`, turul-rt `7a86038`)
 
@@ -558,7 +563,7 @@ benchmarks/rpc/summary.py --base tokio two.tsv
 
 CPU a request and requests a second come from the server's own counts, so they hold across machines. The server listens on the network while a run lasts: use a private one. Not yet run across two machines; only the command path has been exercised, on one.
 
-## Where it stands
+## Where the earlier studies stood (superseded)
 
 On the stock reactor Turul native is at 0.95 to 0.96 of Turul tokio's throughput saturated, with 3.6% more CPU a request, and at parity or better in CPU at 75,000 a second. With edge-read and the three changes it is at tokio: throughput 0.998, CPU 1.005 saturated, 0.944 at 75,000 a second. Those saturated figures are taken at the loopback ceiling, under a load that two workers can absorb: they compare the servers there, not their capacity, and the larger lever is how many workers are active. Whether either backend can serve more than the other is not known, and p99 at a fixed rate is not settled.
 
@@ -826,6 +831,8 @@ The same rows. The handler waits on the runtime's timer for each event's due tim
 - **Against a compute pool.** No Tokio server in these rows had one. The later runs that did, at `turul-http` `8119498`, keep the `combined` due-to-receipt lead: turul-rt's `traces/fairness/`.
 
 ## Linux, qualification of each workload
+
+Superseded by [the three comparisons](#the-three-comparisons); these rows are on version-1 loads.
 
 2026-12-27, `turul-http` `b87b0e7`, turul-rt `a4c50e3` for the confirmation runs. turul-rt ran and owns them: candidates, rule, rows and scores are in its `benchmarks/runtime-contract/traces/qualification/`. Each side had the same number of candidates, tuned per workload, then ten paired rounds at two loads under a four-CPU mask and again with one worker pinned to each CPU.
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Proposed (2026-12-26). D2, D3, D5, D6 and D7 are built, with the maintainer's approval, and so is the fix for a silent TLS peer |
+| Status | Proposed (2026-12-26). D2 to D7 and D9 are built, with the maintainer's approval, and so is the fix for a silent TLS peer |
 | Date | 2026-12-26 |
 | Deciders | Nick (maintainer of turul-a2a and turul-mcp-framework) |
 | Repository | `aussierobots/turul-http`, `docs/adr/ADR-005-admission-limits.md` |
@@ -13,7 +13,7 @@
 
 The maintainer asks for configurable admission limits, set through the existing `Config`, `ClientConfig` and builders. `turul-http` owns HTTP, TLS, pool and body limits; turul-rt owns tasks, scopes, blocking work and DNS lookups; A2A and MCP quotas stay in the frameworks. No limit is held twice.
 
-### What the code does today
+### What the code did when this was proposed
 
 Read at `de80308`.
 
@@ -49,7 +49,7 @@ Every task the crates spawn for themselves. `RequestContext::spawn` is the handl
 | `wasi/client.rs`, two | Writes the request body; reads the response body |
 | `fetch/mod.rs` | Reads the response body |
 
-turul-rt states that the task limit it will propose counts only work that reserves a place first: `spawn` stays uncounted and cannot fail, so none of these changes. Were a spawn ever refused, two things would break. The connection's failure watcher would be lost, and with it the cleanup. And any task holding a `BodySender`, a handler's producers included, would drop it, which **ends the body as a finished one**: a truncated request or response would look complete. A runtime limit that can refuse a spawn therefore needs this ADR revisited.
+turul-rt's task limit counts only work that reserves a place first: `spawn` stays uncounted and cannot fail, so none of these changes. Were a spawn ever refused, two things would break. The connection's failure watcher would be lost, and with it the cleanup. And any task holding a `BodySender`, a handler's producers included, would drop it, which **ends the body as a finished one**: a truncated request or response would look complete. A runtime limit that can refuse a spawn therefore needs this ADR revisited.
 
 ## Decision drivers
 
@@ -209,3 +209,4 @@ Each through the public API on both backends (`tests/limits.rs`, `tests/stalls.r
 | 2026-12-28 | D9: a limit on an unread request body once the response has begun, approved by the maintainer. |
 | 2026-12-29 | The listen backlog and TCP keepalive are the runtime's settings (`Net::listener`, `Net::with_tcp`), approved by the maintainer for the backlog; no setting here duplicates them. The user timeout they put on connections a client opens (30 s, Linux) is apart from D7 `write_timeout`, which is the server's. |
 | 2026-12-29 | `request_timeout` is off by default (ADR-001 D5), decided by the maintainer, so nothing by default ends a handler that never answers while its client waits. |
+| 2026-12-31 | Status and context brought up to the code: D2 to D7 and D9 built; the table describes the code before them; turul-rt's reservation limit exists. No decision changes. |
