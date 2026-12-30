@@ -57,7 +57,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
-| CI and pins | PASS at the revision given | pin turul-rt `7a86038`; every gate in one run from clean clones (macOS), and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `b5f036d` |
+| CI and pins | PASS at the revision given | pin turul-rt `e0eab67`, dependencies at `cargo update`; every gate in one run from clean clones (macOS), none skipped, and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `d60f42b` |
 | Shutdown with a TLS peer still in its handshake | PASS | `tests/stalls.rs`, on both backends; failed first with 3.001 s of 3 s on native | `d457714` |
 | A peer that stops reading | PASS | `tests/stalls.rs`, plain and TLS on both backends: dropped, its place reused and its request cancelled; a slow reader, a silent stream and a handshake are not. Cost ([performance.md](performance.md), turul-rt `2dc6f69`): no CPU difference shown; on `mcp-long` whole-run notify p99 1.57×, cause not looked into; TLS not measured | `d457714` |
 | A client that leaves with its request body unread | PASS | `unread_body_timeout` (30 s, provisional) and reading away a dropped body: `tests/unread.rs` on both backends, plain and TLS, each part broken once and caught | this change |
