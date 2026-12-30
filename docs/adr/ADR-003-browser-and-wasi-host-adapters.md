@@ -67,6 +67,7 @@ Proposed:
 - The `fetch` client has not been run in a worker scope or against a body limit.
 - A long streamed body has not been sent or read by `WasiClient`.
 - Confirmation asks for the existing client and conformance checks to be reused where a host can express them and the rest to be listed. Neither is done: the host checks are their own.
+- **Deferred research: browser-hosted servers** (2026-12-30, not started; nothing is implemented and parking does not wait for it). Whether a server built as a `wasi:http` component can also run inside a browser is assessed once, in [RT ADR-014](https://github.com/aussierobots/turul-rt/blob/main/docs/adr/ADR-014-webassembly-backend.md), "Deferred research: browser-hosted servers". This record decides nothing about it.
 
 ## Confirmation
 
@@ -85,3 +86,4 @@ Run on the host, not only compiled. Under `wasmtime`: a request served and one m
 | 2026-12-25 | Open: a long streamed body through `WasiClient` added to what has not been run. |
 | 2026-12-25 | Open: the Confirmation's reuse of the client and conformance checks added as not done. Trailers and a silent stream's departed reader, not run when the WASI adapter was built, are now run by `check-wasm.sh`. |
 | 2026-12-29 | `ServeConfig::request_timeout` is off by default, as the native server's is (ADR-001 D5). |
+| 2026-12-30 | Browser-hosted servers recorded as deferred research, by reference to RT ADR-014 (maintainer). |
