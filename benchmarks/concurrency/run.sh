@@ -30,9 +30,9 @@ OUT=benchmarks/concurrency/$STUDY.tsv
 TARGET=$(cargo metadata --no-deps --format-version 1 | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 SCRATCH=$(mktemp -d)
 trap 'rm -rf "$SCRATCH"' EXIT
-cargo build --release -p turul-http-concurrency --features turul-rt/tokio >&2
+cargo build --release -p turul-http-concurrency --features turul-rt/tokio,turul-rt/experimental-reference-scheduler >&2
 cp "$TARGET/release/turul-http-concurrency" "$SCRATCH/tokio"
-cargo build --release -p turul-http-concurrency >&2
+cargo build --release -p turul-http-concurrency --features turul-rt/experimental-reference-scheduler >&2
 cp "$TARGET/release/turul-http-concurrency" "$SCRATCH/native"
 
 {

@@ -6,7 +6,7 @@ Usage: ceiling.py ceiling|fixed|mixed|agent|check OUT.tsv LOAD_BINARY NAME=SERVE
 A server whose name starts with `tokio` runs on the tokio backend; any other on native worker-local-handoff with DRIVER
 (reactor-home), or, with DRIVER `default`, on native with no setting at all, which is its default. Each KEY=VALUE sets TURUL_RT_TOKIO_KEY or TURUL_RT_NATIVE_KEY for that server (a KEY starting TURUL_ is
 set as written, as TURUL_RPC_COMPUTE_WORKERS; TURUL_RPC_TASK_CLASSES=1 spawns `work` calls with the computing class and
-TURUL_RPC_CONTROL_CLASS=1 the control probe's `status` calls with the control class, both off otherwise): `CANDIDATE=reference`,
+TURUL_RPC_CONTROL_CLASS=1 the control probe's `status` calls with the control class, both off otherwise): `CANDIDATE=reference` (in a binary built with `turul-rt/experimental-reference-scheduler`),
 `TURN=adaptive:1000`, `EVENT_INTERVAL=7` (which needs a tokio binary built with turul-rt-tokio's `tuning`).
 LOAD_BINARY is this package built for tokio: it drives the harness loads, so they cost every server the same. `oha`, a
 load generator that shares no code with these crates, must be on the path. RUNS (3), DURATION (8), CASES (a

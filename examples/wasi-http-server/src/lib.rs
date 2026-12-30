@@ -70,17 +70,13 @@ async fn route(
                     if sender.send(event).await.is_err() {
                         return;
                     }
-                    runtime
-                        .sleep_until(runtime.now() + Duration::from_millis(200))
-                        .await;
+                    runtime.sleep(Duration::from_millis(200)).await;
                 }
             });
             Response::new(body)
         }
         "/slow" => {
-            runtime
-                .sleep_until(runtime.now() + Duration::from_secs(10))
-                .await;
+            runtime.sleep(Duration::from_secs(10)).await;
             text(StatusCode::OK, "too late".to_owned())
         }
         "/call" => call(runtime, query).await,

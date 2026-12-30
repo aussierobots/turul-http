@@ -18,7 +18,6 @@ let mut frames = streams
 let (events, response) = EventStream::response(stream, cx.shutdown());
 // On the request's scope: it ends when the response does, or when the client goes away.
 cx.spawn(async move {
-    let runtime = RuntimeHandle::current();
     while let Some(frame) = poll_fn(|cx| frames.as_mut().poll_next(cx)).await {
         let event = Event {
             data: frame.to_json().to_string(),
@@ -28,9 +27,7 @@ cx.spawn(async move {
         if events.send(&event).await.is_err() {
             return;
         }
-        runtime
-            .sleep_until(runtime.now() + Duration::from_millis(20))
-            .await;
+        sleep(Duration::from_millis(20)).await;
     }
 });
 ```

@@ -58,9 +58,9 @@ loads="${LOADS:-concurrent:75000 concurrent:115000 stream:11000 stream:16000 mix
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
+cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio,turul-rt/experimental-reference-scheduler
 cp "$target/release/turul-http-rpc" "$scratch/tokio"
-cargo build --release --quiet -p turul-http-rpc ${COUNTERS:+--features counters}
+cargo build --release --quiet -p turul-http-rpc --features turul-rt/experimental-reference-scheduler ${COUNTERS:+--features counters}
 cp "$target/release/turul-http-rpc" "$scratch/native"
 # `hyper` is the control: plain tokio and hyper, for the request and response workloads.
 case " ${SERVERS:-} " in

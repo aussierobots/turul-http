@@ -6,6 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset TURUL_BACKEND # a run is native unless this script says otherwise
 
+# `reference` is built into the backend only with this feature.
+REFERENCE=turul-rt/experimental-reference-scheduler
 CANDIDATES="${CANDIDATES:-reference borrowed worker-local borrowed-slots worker-local-slots worker-local-handoff worker-local-watched worker-local-selective owned owned-lending}"
 for candidate in $CANDIDATES; do
     echo "== candidate: $candidate"
@@ -17,8 +19,8 @@ for candidate in $CANDIDATES; do
     done
     cargo test --release \
         -p turul-http --features turul-http/hyper,turul-http/conformance \
-        -p turul-sse --features turul-sse/stream
-    cargo test --release -p turul-http-concurrency
-    cargo test --release -p turul-http-soak
-    cargo test --release -p turul-http-rpc
+        -p turul-sse --features turul-sse/stream,$REFERENCE
+    cargo test --release -p turul-http-concurrency --features "$REFERENCE"
+    cargo test --release -p turul-http-soak --features "$REFERENCE"
+    cargo test --release -p turul-http-rpc --features "$REFERENCE"
 done

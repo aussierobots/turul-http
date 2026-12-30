@@ -1,18 +1,13 @@
 //! `/slow` answers after a while, and any other path opens a stream that stays idle until the server shuts down.
 
-use std::time::Duration;
-
 use turul_http::prelude::*;
 use turul_rt::prelude::*;
 use turul_sse::{EventStream, StreamConfig};
 
 pub async fn serve(request: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
-    let runtime = RuntimeHandle::current();
     match request.uri().path() {
         "/slow" => {
-            runtime
-                .sleep_until(runtime.now() + Duration::from_millis(300))
-                .await;
+            sleep(Duration::from_millis(300)).await;
             Response::new(Body::from("finished"))
         }
         _ => {

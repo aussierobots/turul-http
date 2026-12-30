@@ -14,7 +14,7 @@ out="${1:?the file to write}"
 target=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
-cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio
+cargo build --release --quiet -p turul-http-rpc --features turul-rt/tokio,turul-rt/experimental-reference-scheduler
 cp "$target/release/turul-http-rpc" "$scratch/server"
 scripts/env.sh > "${out%.tsv}.env"
 : > "$out"
