@@ -33,7 +33,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Item | Status | Evidence | Revision |
 | --- | --- | --- | --- |
 | TLS on the native server and client, with client certificates | PASS | `tests/tls.rs`; the conformance and server-sent event suites over TLS on both backends. HTTP/2 is deferred (ADR-004) | `b5f036d` |
-| Full gates on Linux | PASS | all 31 gates from clean clones, none skipped, beside turul-rt `7a86038`: bare metal AMD Ryzen 9 9900X, Ubuntu 26.04.1, x86_64, rustc 1.100.1, with wasmtime 52.0.1, Chrome 159 and cargo-deny 0.22.3; as reported by the session on that machine | `b5f036d` |
+| Full gates on Linux | PASS | all 36 gates from clean clones, none skipped, 2,611 tests with none failed or ignored, beside turul-rt `e0eab67`: AMD Ryzen 9 9900X, Ubuntu 26.04.1, x86_64, rustc 1.101.0, wasmtime 52.0.1, Chrome 159 and cargo-deny 0.22.3; as reported by the session on that machine | `9801f94` |
 | The ADRs agree with the runtime ADRs | PARTIAL | read clause by clause against turul-rt `06e82e8`; at `e0eab67` only what these records cite was rechecked (the accepted facade ADR, sockets and builders, the lookup bound, reservations), not every later runtime amendment | `e0eab67` |
 | Preludes name no backend | PASS | `check-independence.sh`, `tests/prelude.rs` | `01853fa` |
 | Builders, selection and socket ownership consistent | PASS | `tests/two_runtimes.rs` | `1a0453f` |
@@ -53,7 +53,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | System calls at 1,000 clients | PASS | measured; no target; Y1 | `6227918` |
 | Compile times on the facade | PASS | measured; no target; C1 | `cf55d27` |
 | Packaging of `turul-http` and `turul-sse` | PASS | `check-package.sh`, turul-rt `06e82e8` | `01853fa` |
-| CI and pins | PASS at the revision given | pin turul-rt `e0eab67`, dependencies at `cargo update`; every gate in one run from clean clones (macOS), none skipped, and hosted CI, Clippy, Safe Rust, Loom and Coverage green (Linux) | `d60f42b` |
+| CI and pins | PASS at the revision given | pin turul-rt `e0eab67`, dependencies at `cargo update`; every gate in one run from clean clones on macOS, none skipped, at `d60f42b` (only documents have changed since), and on Linux at `9801f94` | `9801f94` |
 | Shutdown with a TLS peer still in its handshake | PASS | `tests/stalls.rs`, on both backends; failed first with 3.001 s of 3 s on native | `d457714` |
 | A peer that stops reading | PASS | `tests/stalls.rs`, plain and TLS on both backends: dropped, its place reused and its request cancelled; a slow reader, a silent stream and a handshake are not. Cost ([performance.md](performance.md), turul-rt `2dc6f69`): no CPU difference shown; on `mcp-long` whole-run notify p99 1.57×, cause not looked into; TLS not measured | `d457714` |
 | A client that leaves with its request body unread | PASS | `unread_body_timeout` (30 s, provisional) and reading away a dropped body: `tests/unread.rs` on both backends, plain and TLS, each part broken once and caught | this change |
