@@ -7,7 +7,7 @@
 [![Coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Faussierobots%2Fturul-http%2Fcommits%2Fmain%2Fstatus&query=%24.statuses%5B0%5D.description&label=coverage)](https://github.com/aussierobots/turul-http/actions/workflows/coverage.yml?query=branch%3Amain)
 [![MSRV](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.rust-version&label=MSRV)](Cargo.toml)
 [![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#licence)
-[![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
+[![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre-release)](#status)
 
 **A safe Rust HTTP client and server, purpose-built for MCP servers, A2A agents and streaming applications.**
 
@@ -16,31 +16,34 @@ An agent holds event streams open while it answers short status and cancel reque
 ```mermaid
 flowchart TB
     subgraph apps["Your application"]
-        direction TB
+        direction LR
         mcp(["MCP server"])
         a2a(["A2A agent"])
         live(["Streaming API"])
+        mcp ~~~ a2a ~~~ live
     end
 
     subgraph http["turul-http and turul-sse"]
-        direction TB
+        direction LR
         core["HTTP client<br/>and server"]
         stream["Streaming, SSE<br/>and backpressure"]
         cancel["Request-scoped<br/>cancellation"]
         tls["TLS and<br/>mutual TLS ★"]
         limits["Connection and<br/>stream limits ★"]
+        core ~~~ stream ~~~ cancel ~~~ tls ~~~ limits
     end
 
     subgraph rt["turul-rt"]
-        direction TB
+        direction LR
         runtime["Tasks, timeouts<br/>and cancellation"]
     end
 
     subgraph runs["Where it runs"]
-        direction TB
+        direction LR
         native["Linux and macOS<br/>server and client"]
         wasi["WASI preview 2<br/>server and client"]
         web["Browser<br/>fetch client only"]
+        native ~~~ wasi ~~~ web
     end
 
     apps ==> http ==> rt ==> runs
