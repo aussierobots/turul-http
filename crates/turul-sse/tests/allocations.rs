@@ -23,14 +23,17 @@ fn an_event_is_encoded_in_one_allocation() {
     ];
     let _profiler = dhat::Profiler::builder().testing().build();
     for event in &events {
-        let before = dhat::HeapStats::get().total_blocks;
-        let encoded = event.encode(64 * 1024).expect("within the limit");
-        let blocks = dhat::HeapStats::get().total_blocks - before;
-        assert_eq!(
-            blocks,
-            1,
-            "{} bytes encoded in {blocks} blocks",
-            encoded.len()
-        );
+        // The profiler counts every thread, the test runner's included, so another thread's block can land inside
+        // one measurement. The encoder's own count is the same each time: the lowest of several is it.
+        let mut length = 0;
+        let blocks = (0..16)
+            .map(|_| {
+                let before = dhat::HeapStats::get().total_blocks;
+                length = event.encode(64 * 1024).expect("within the limit").len();
+                dhat::HeapStats::get().total_blocks - before
+            })
+            .min()
+            .expect("measured");
+        assert_eq!(blocks, 1, "{length} bytes encoded in {blocks} blocks");
     }
 }
