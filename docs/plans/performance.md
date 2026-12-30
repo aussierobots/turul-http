@@ -874,3 +874,22 @@ turul-http `6ed61cc` (before) against `b817709` (after), turul-rt `7cf613c`, cle
 
 Timer registrations for 1,000 streamed requests, native: the keep-alive's fell from 15,742 to 1,001; the connections' stayed 81. The listen queue there was 1,024, as asked (`somaxconn` 4,096). Wake-ups, with the streamed call alone at 18,900/s, voluntary switches a request: native 0.737 to 0.697, its I/O thread's 0.187 to 0.155; Tokio 0.380 to 0.373. The raw rows are on that machine and not in the repository.
 
+## HTTP from one core to twelve, and unrestricted (2026-12-30, screening)
+
+turul-http `6f56107`, turul-rt `e644614`, one clean build on the AMD 9900X. `ceiling.py agent`, 3 rounds, native and Tokio, each with its defaults and tuned; the server on one thread of each of N physical cores, or unrestricted (no affinity or worker count, 24 workers). The load shared the machine: rows at 12 cores and unrestricted are contended. Tuned `mcp-stream` settings were not screened for that load. **Screening only: nothing is sized from three rounds.** 226 of 252 rows validated.
+
+p99 µs, native / Tokio / tuned native / tuned Tokio:
+
+| Load, operation | 4 cores | 8 cores | 12 cores | unrestricted |
+| --- | --- | --- | --- | --- |
+| `mcp-long-50k` `progress` | 13,800 / 43,100 / 10,600 / 15,000 | 2,220 / 13,600 / 2,020 / 3,060 | 1,930 / 10,500 / 1,340 / 2,000 | 1,830 / 9,440 / 549 / 539 |
+| `mcp-long-50k` `control` | 4,140 / 14,200 / 2,130 / 2,940 | 1,690 / 11,000 / 981 / 806 | 1,450 / 9,700 / 624 / 447 | 1,470 / 8,730 / 303 / 260 |
+| `mcp-stream-19k` `control` | 250 / 123 / 60 / 61 | 164 / 81 / 48 / 48 | 116 / 74 / 56 / 50 | — |
+| `a2a-live-50k` `stream` | — | 305 / 899 / 415 / 818 | 231 / 528 / 297 / 513 | — |
+
+What looks worth confirming: Tokio's default is far behind on `mcp-long` and the tuned pair is close; native's default is behind Tokio's on `mcp-stream` `control` and on held-stream delivery in `a2a-live` (148 against 19 µs at 2 cores, 83 to 86 against 22 to 28 at 4 to 12). CPU a request is within about 10% on the restricted `mcp-long` and `a2a-live` rows, but not everywhere: `mcp-stream` at 12 cores 59.7 / 66.8 / 69.3 / 72.2 µs; unrestricted, `mcp-stream` 81.9 / 72.3 / 91.0 / 79.9 and `a2a-live` 34.9 / 33.8 / 38.9 / 32.6.
+
+Echo as fast as it can be offered, defaults, native / Tokio: 1 core 122k / 123k a second (p99 8.3 / 171 ms), 4 cores 478k / 485k (4.6 / 14.8 ms), 12 cores contended 865k / 1,052k (4.1 / 2.4 ms).
+
+**What failed.** At 1 and 2 cores `mcp-long-50k` mostly did not validate, and neither did Tokio's default on `a2a-live` and `mcp-stream` at 1 core, or the overload case at 1 and 4 cores (one cancelling client on each backend): the harness reported clients that left with no release of their handlers. Whether those handlers were released late or not at all is not established. The 1-core rows that did validate are saturated (p50 over 1 s) and compare nothing. No overload-and-recovery figure is valid below 12 cores, and the 12-core one was not an overload. The raw rows are on that machine and not in the repository.
+

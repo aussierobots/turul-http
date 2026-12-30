@@ -927,9 +927,9 @@ def agent(name, loads, scratch, live_case=False):
                    # A stream that never sent all that was due has events in no other figure.
                    live_failures=int(streamed["failures"]) + int(streamed["unfinished"]))
     releases = verify.within(driver_samples(released_at).get("release", []), window_from, window_to)
-    row.update(release_p50_us=round(at(releases, 0.5)), release_samples=len(releases),
+    row.update(release_p50_us=at(releases, 0.5), release_samples=len(releases),
                cancel_unstarted=cancelled.get("unstarted", "-"))
-    row.update(release_p99_us=round(at(releases, 0.99)), cancel_failures=cancelled["failures"],
+    row.update(release_p99_us=at(releases, 0.99), cancel_failures=cancelled["failures"],
                cancel_errors=cancelled.get("failure_classes", "-"),
                errors=",".join(f"{k}:{v['errors']}" for k, v in seen.items() if v["errors"] != "-") or "-")
     row["failures"] = sum(int(v) for k, v in row.items() if k.endswith("_failures"))
