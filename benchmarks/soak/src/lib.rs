@@ -618,10 +618,9 @@ pub fn run_disconnects_against_nothing(duration: Duration) -> u64 {
     let (handle, net) = (runtime.handle(), runtime.net());
     let counters = Arc::new(Counters::default());
     runtime.block_on(async {
-        // Bind and drop a listener to get a port nothing is listening on.
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let addr = listener.local_addr().expect("an address");
-        drop(listener);
+        // A port that was bound and freed can be handed to a test running beside this one. Port 1 takes privilege to
+        // bind, so nothing here can.
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
         let until = handle.now() + duration;
         disconnect_loop(handle.clone(), net, addr, Arc::clone(&counters), until, 1).await;
     });

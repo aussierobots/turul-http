@@ -119,9 +119,9 @@ fn a_server_that_is_not_there_is_classified_by_its_error() {
         .build()
         .expect("a runtime");
     let report = runtime.block_on(async {
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let addr = listener.local_addr().expect("an address");
-        drop(listener);
+        // A port that was bound and freed can be handed to a test running beside this one. Port 1 takes privilege to
+        // bind, so nothing here can.
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
         drive(
             runtime.net(),
             addr,
@@ -133,7 +133,13 @@ fn a_server_that_is_not_there_is_classified_by_its_error() {
         )
         .await
     });
-    assert!(report.failures() > 0 && report.operations == 0);
+    assert!(
+        report.failures() > 0 && report.operations == 0,
+        "{} failures, {} operations: {:?}",
+        report.failures(),
+        report.operations,
+        report.first_details
+    );
     assert!(
         report
             .classes
