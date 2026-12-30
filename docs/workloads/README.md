@@ -30,7 +30,7 @@ A client's `send` takes a pooled connection or makes one, and resolves with the 
 
 ## Persistent connections
 
-Both sides keep connections open without being asked. A client reuses one only after its response body has been read to the end; dropping a body early closes the connection. The limits and idle timeouts are in the [README](../../README.md#limits-and-timeouts).
+Both sides keep connections open without being asked. A client reuses one only after its response body has been read to the end; dropping a body early closes the connection. The limits and idle timeouts are in the [README](../configuration.md#limits-and-timeouts).
 
 ## Zero configuration and overrides
 
@@ -55,7 +55,7 @@ Profiles are experimental: none has qualified, and none is recommended over the 
 
 ## TLS
 
-Wrap the listener in `TlsListener` and the connector in `TlsConnector`; the rest of the program is unchanged ([README](../../README.md#where-it-runs), and `rpc-stream` for a run of it). You supply the `rustls` configuration. A client without a TLS connector refuses `https`. Verified client certificates are read with `cx.peer_certificates()`; what they permit is yours to decide.
+Wrap the listener in `TlsListener` and the connector in `TlsConnector`; the rest of the program is unchanged ([TLS](../tls-and-clients.md#tls), and `rpc-stream` for a run of it). You supply the `rustls` configuration. A client without a TLS connector refuses `https`. Verified client certificates are read with `cx.peer_certificates()`; what they permit is yours to decide.
 
 ## WebAssembly: the browser and WASI
 
