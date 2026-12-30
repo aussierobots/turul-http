@@ -12,6 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Dependencies updated to their latest compatible versions, and turul-rt moved to `e0eab67`.
 - RPC benchmark: held streams count the events of the same window as the rest of an `agent` row (from `WARM` to half a second before `DURATION`), not from 2 s to the end.
 - RPC benchmark: `WORKERS=auto` (`serve auto`) sets no worker count, and the row records how many the server runs with.
 - From turul-rt: `RuntimeHandle::timeout` sets a timer only when what it bounds has to wait, so an event sent at once costs none.\n- `Event::encode` costs one heap block an event, where one with several fields or lines cost six or more.
