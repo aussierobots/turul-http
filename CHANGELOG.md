@@ -12,7 +12,7 @@ Format inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `Event::encode` costs one heap block an event, where one with several fields or lines cost six or more.
+- From turul-rt: `RuntimeHandle::timeout` sets a timer only when what it bounds has to wait, so an event sent at once costs none.\n- `Event::encode` costs one heap block an event, where one with several fields or lines cost six or more.
 - The client pool sweeps every authority once in as many releases as it holds connections, not on each release. A dead connection of an authority no longer used may be counted by `idle_connections` until then.
 - `Body::heartbeat`, and so every event stream, keeps one timer for the body in place of setting one after each frame. Keep-alives are sent as before.
 - From turul-rt: native workers steal half of a queue at a time by default (`TURUL_RT_NATIVE_STEAL=one` restores one task at a time). Measurements recorded before this used the earlier default.
