@@ -891,5 +891,18 @@ What looks worth confirming: Tokio's default is far behind on `mcp-long` and the
 
 Echo as fast as it can be offered, defaults, native / Tokio: 1 core 122k / 123k a second (p99 8.3 / 171 ms), 4 cores 478k / 485k (4.6 / 14.8 ms), 12 cores contended 865k / 1,052k (4.1 / 2.4 ms).
 
+Held streams in `a2a-live-50k`, medians of the validated rows, µs, three rows each. **Delivery** is from a frame being sent to its receipt; **due to receipt** adds how late the server sent it, and is what a held stream is judged by. These rows counted the streams' events from 2 s, not from the 4 s of the rest of the row, which was corrected afterwards.
+
+| Cores | native delivery p99 | native due p50 / p99 | Tokio delivery p99 | Tokio due p50 / p99 |
+| --- | --- | --- | --- | --- |
+| 2 | 148 | 113 / 1,981 | 19 | 775 / 1,699 |
+| 4 | 83 | 52 / 809 | 22 | 853 / 1,646 |
+| 6 | 28 | 49 / 201 | 29 | 876 / 1,572 |
+| 8 | 85 | 50 / 216 | 27 | 822 / 1,604 |
+| 12 (contended) | 86 | 48 / 232 | 28 | 844 / 1,635 |
+| unrestricted (contended) | 35 | 36 / 127 | 37 | 827 / 1,547 |
+
+So the delivery figure alone misleads: from due to receipt native is ahead at 4 cores and up, at p50 by an order of magnitude, and behind only at 2 cores' p99. Tuned native is like native; tuned Tokio is like Tokio. At 1 core, saturated, no default Tokio row validated.
+
 **What failed.** At 1 and 2 cores `mcp-long-50k` mostly did not validate, and neither did Tokio's default on `a2a-live` and `mcp-stream` at 1 core, or the overload case at 1 and 4 cores (one cancelling client on each backend): the harness reported clients that left with no release of their handlers. In the rows read, no handler was held: none was live, every one entered had been released, and the operations less the handlers entered are the unreported clients and those of the unmeasured first second together. Those clients gave up (after 100 ms) before their requests reached a handler, which the harness counts against a measured row. The 1-core rows that did validate are saturated (p50 over 1 s) and compare nothing. No overload-and-recovery figure is valid below 12 cores, and the 12-core one was not an overload. The raw rows are on that machine and not in the repository.
 
