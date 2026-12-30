@@ -34,7 +34,7 @@ use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
 
-const USAGE: &str = "usage: serve WORKERS|auto [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | strict ADDR COUNT CLIENTS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
+const USAGE: &str = "usage: serve WORKERS|auto [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS WARM | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | strict ADDR COUNT CLIENTS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 /// Turns on the application-optimised Tokio arm, and refuses a server it would not apply to: one built without it,
 /// one on another backend, or one whose computation goes to workers of its own.
@@ -297,15 +297,18 @@ fn load(target: Target, args: &[String], default_workers: usize) -> Result<(), F
     Ok(report.verify(workload)?)
 }
 
-/// Runs `ADDR SECONDS STREAMS`, prints the line and fails if a stream did.
+/// Runs `ADDR SECONDS STREAMS WARM`, counting the events due after `WARM` seconds and before `SECONDS`, prints the line and fails if a stream did.
 fn live(args: &[String]) -> Result<(), Failed> {
-    let [addr, seconds, streams] = args else {
+    let [addr, seconds, streams, warm] = args else {
         return Err(USAGE.into());
     };
-    let (addr, seconds, streams) = (addr.parse()?, seconds.parse()?, streams.parse()?);
+    let (addr, streams) = (addr.parse()?, streams.parse()?);
+    let run_for = Duration::try_from_secs_f64(seconds.parse()?)?;
+    let warm_up = Duration::try_from_secs_f64(warm.parse()?)?;
+    if run_for <= warm_up {
+        return Err("SECONDS must be longer than WARM".into());
+    }
     let runtime = Runtime::builder().worker_threads(4).build()?;
-    let warm_up = Duration::from_secs(2);
-    let run_for = Duration::from_secs(seconds);
     let followed = runtime.block_on(follow(
         runtime.net(),
         addr,
@@ -317,7 +320,7 @@ fn live(args: &[String]) -> Result<(), Failed> {
     println!(
         "events={}\tper_s={}\tdelivery_p50_us={}\tdelivery_p99_us={}\tlate_p50_us={}\tlate_p99_us={}\tdue_p50_us={}\tdue_p99_us={}\toutstanding={}\tunfinished={}\tfailures={}",
         followed.events,
-        followed.events / run_for.saturating_sub(warm_up).as_secs().max(1),
+        (followed.events as f64 / (run_for - warm_up).as_secs_f64()).round(),
         at(&followed.delivery_micros, 0.5),
         at(&followed.delivery_micros, 0.99),
         at(&followed.late_micros, 0.5),

@@ -840,7 +840,7 @@ def check(name, loads, scratch, live_case=False):
     cancel = harness(addr, "cancel", CANCELLING, 2)
     live = None
     if live_case:
-        live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION), str(LIVE_STREAMS)]),
+        live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION), str(LIVE_STREAMS), str(WARM)]),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
         started.append(live)
     asked = [part for spec in loads.values() for part in (spec["path"], spec["body"])]
@@ -877,7 +877,7 @@ def agent(name, loads, scratch, live_case=False):
     live_streams = LIVE_STREAMS if live_case else 0
     live = None
     if live_streams:
-        live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION), str(live_streams)]),
+        live = subprocess.Popen(pinned(LOAD_CPUS, [load_binary, "live", addr, str(DURATION - 0.5), str(live_streams), str(WARM)]),
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment("tokio"))
         started.append(live)
     records = {label: os.path.join(scratch, f"{label}.db") for label in loads}

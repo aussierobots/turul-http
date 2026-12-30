@@ -887,7 +887,7 @@ p99 µs, native / Tokio / tuned native / tuned Tokio:
 | `mcp-stream-19k` `control` | 250 / 123 / 60 / 61 | 164 / 81 / 48 / 48 | 116 / 74 / 56 / 50 | — |
 | `a2a-live-50k` `stream` | — | 305 / 899 / 415 / 818 | 231 / 528 / 297 / 513 | — |
 
-What looks worth confirming: Tokio's default is far behind on `mcp-long` and the tuned pair is close; native's default is behind Tokio's on `mcp-stream` `control` and on held-stream delivery in `a2a-live` (148 against 19 µs at 2 cores, 83 to 86 against 22 to 28 at 4 to 12). CPU a request is within about 10% on the restricted `mcp-long` and `a2a-live` rows, but not everywhere: `mcp-stream` at 12 cores 59.7 / 66.8 / 69.3 / 72.2 µs; unrestricted, `mcp-stream` 81.9 / 72.3 / 91.0 / 79.9 and `a2a-live` 34.9 / 33.8 / 38.9 / 32.6.
+What looks worth confirming: Tokio's default is far behind on `mcp-long` and the tuned pair is close; native's default is behind Tokio's on `mcp-stream` `control` and on held-stream delivery in `a2a-live`, the time from a frame being sent to its receipt (148 against 19 µs at 2 cores, 83 to 86 against 22 to 28 at 4 to 12). That leaves out how late the server's timer sent the frame; from due to receipt is a separate figure. CPU a request is within about 10% on the restricted `mcp-long` and `a2a-live` rows, but not everywhere: `mcp-stream` at 12 cores 59.7 / 66.8 / 69.3 / 72.2 µs; unrestricted, `mcp-stream` 81.9 / 72.3 / 91.0 / 79.9 and `a2a-live` 34.9 / 33.8 / 38.9 / 32.6.
 
 Echo as fast as it can be offered, defaults, native / Tokio: 1 core 122k / 123k a second (p99 8.3 / 171 ms), 4 cores 478k / 485k (4.6 / 14.8 ms), 12 cores contended 865k / 1,052k (4.1 / 2.4 ms).
 
