@@ -34,7 +34,7 @@ use turul_rt::{CancellationToken, Runtime};
 
 type Failed = Box<dyn std::error::Error>;
 
-const USAGE: &str = "usage: serve WORKERS [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | strict ADDR COUNT CLIENTS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
+const USAGE: &str = "usage: serve WORKERS|auto [COALESCE] | load ADDR WORKLOAD SECONDS ACTIVE [WORKERS [RATE]] | live ADDR SECONDS STREAMS | check ADDR PATH BODY | probe ADDR SECONDS PATH BODY [PATH BODY ...] | strict ADDR COUNT CLIENTS PATH BODY [PATH BODY ...] | direct WORKLOAD SECONDS ACTIVE [WORKERS]";
 
 /// Turns on the application-optimised Tokio arm, and refuses a server it would not apply to: one built without it,
 /// one on another backend, or one whose computation goes to workers of its own.
@@ -61,8 +61,12 @@ fn block_in_place(backend: &str) -> Result<(), Failed> {
     }
 }
 
-fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
-    let mut builder = Runtime::builder().worker_threads(workers);
+/// `workers` unset leaves their number to the runtime.
+fn serve(workers: Option<usize>, coalesce: Option<usize>) -> Result<(), Failed> {
+    let mut builder = Runtime::builder();
+    if let Some(workers) = workers {
+        builder = builder.worker_threads(workers);
+    }
     // Workers for the computing class, beside the ones that serve.
     if let Ok(count) = std::env::var("TURUL_RPC_CPU_WORKERS") {
         builder = builder.compute_workers(count.parse()?);
@@ -95,6 +99,12 @@ fn serve(workers: usize, coalesce: Option<usize>) -> Result<(), Failed> {
             .into_iter()
             .map(|(name, value)| format!("{name}={}", value.replace(char::is_whitespace, "_")))
             .collect();
+        // How many it runs with, asked for or not.
+        let workers = runtime
+            .settings()
+            .into_iter()
+            .find_map(|(name, value)| (name == "workers").then(|| value.to_string()))
+            .ok_or("the runtime reports no worker count")?;
         println!(
             "settings http_rev={} rt_rev={} backend={} workers={workers} cpu_workers={} compute_runtime={} task_classes={} control_class={} block_in_place={in_place} rt_settings={}",
             option_env!("TURUL_HTTP_REV").unwrap_or("unknown"),
@@ -388,7 +398,11 @@ fn main() -> Result<(), Failed> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first() {
         Some((mode, rest)) if mode == "serve" => serve(
-            rest.first().map_or(Ok(4), |workers| workers.parse())?,
+            match rest.first().map(String::as_str) {
+                None => Some(4),
+                Some("auto") => None,
+                Some(workers) => Some(workers.parse()?),
+            },
             rest.get(1).map(|bytes| bytes.parse()).transpose()?,
         ),
         Some((mode, rest)) if mode == "load" => {

@@ -53,7 +53,8 @@ computing calls at their own rates.
 Rows of each pair by run in `summary.py --base tokio`.
 
 Cores. On Linux, SERVER_CPUS and LOAD_CPUS (`taskset` lists) pin the server and everything that loads it, and each
-row of `fixed` or `agent` records them and the server's context switches a second; WORKERS (4) is its worker count.
+row of `fixed` or `agent` records them and the server's context switches a second; WORKERS (4) is its worker count,
+and `auto` leaves that to the runtime, a row then carrying the count the server says it runs with.
 SERVER_CPUS is a mask its threads may move within: WORKER_CPUS also gives each worker thread one processor of its own.
 macOS cannot pin, so on a machine with two levels of core such a row says what share of the server's CPU time was on the
 faster one, `server_fast_core_pct`.
@@ -97,6 +98,8 @@ DURATION = int(os.environ.get("DURATION", verify.DURATION))
 WARM = float(os.environ.get("WARM", verify.WARM))
 ONLY = [c for c in os.environ.get("CASES", "").split(",") if c]
 SERVER_WORKERS = os.environ.get("WORKERS", "4")
+if SERVER_WORKERS == "auto" and os.environ.get("WORKER_CPUS"):
+    sys.exit("WORKER_CPUS gives each worker a processor, which needs their number: set WORKERS")
 LINUX = sys.platform == "linux"
 SERVER_CPUS = os.environ.get("SERVER_CPUS", "")
 LOAD_CPUS = os.environ.get("LOAD_CPUS", "")
@@ -194,7 +197,8 @@ def scheduling(pid):
 
 
 def scheduling_row(before, after):
-    row = {"workers": SERVER_WORKERS}
+    # Left to the runtime, the count is the one the server reported, which the row already carries.
+    row = {} if SERVER_WORKERS == "auto" else {"workers": SERVER_WORKERS}
     if SERVER_CPUS and not REMOTE:
         row.update(server_cpus=SERVER_CPUS, load_cpus=LOAD_CPUS or "-")
     if WORKER_CPUS:
