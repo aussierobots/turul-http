@@ -912,6 +912,7 @@ dependencies = [
  "futures-io",
  "http-body",
  "rustix",
+ "serde",
  "serde_json",
  "thiserror",
  "turul-http",

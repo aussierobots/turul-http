@@ -17,6 +17,7 @@
 //! expected answers are checked against the JSON-RPC messages they have to be. A stamped event is compared as a message,
 //! its stamp apart.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::future::{pending, poll_fn};
@@ -32,6 +33,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_core::Stream;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use turul_http::hyper::{Client, Config, Server};
 use turul_http::{
@@ -750,8 +752,18 @@ async fn handle(
 }
 
 /// The class of task a framework would give the message, by the method it names, where it is not the ordinary one.
+/// Only the name is read, borrowed from the body: the rest is skipped, as by a framework that parses it once later.
 fn class_by_method(body: &str) -> Option<TaskClass> {
-    match serde_json::from_str::<Value>(body).ok()?["method"].as_str()? {
+    #[derive(Deserialize)]
+    struct Named<'a> {
+        #[serde(borrow)]
+        method: Cow<'a, str>,
+    }
+    // A derived struct would also be read from an array, by position.
+    if !body.trim_start().starts_with('{') {
+        return None;
+    }
+    match serde_json::from_str::<Named>(body).ok()?.method.as_ref() {
         "work" => Some(TaskClass::Cpu),
         "status" => Some(TaskClass::Control),
         _ => None,
@@ -2294,6 +2306,20 @@ mod tests {
             class_by_method(r#"{"method":"echo","params":{"method":"work"}}"#),
             None
         );
+        // A name written with an escape is the same name, and only an object names a method.
+        assert_eq!(
+            class_by_method(r#"{"method":"w\u006frk"}"#),
+            Some(TaskClass::Cpu)
+        );
+        for unnamed in [
+            r#"[{"method":"work"}]"#,
+            r#"["work"]"#,
+            r#"{"method":1}"#,
+            r#"{"id":1}"#,
+            r#"{"method":"work""#,
+        ] {
+            assert_eq!(class_by_method(unnamed), None, "{unnamed}");
+        }
     }
 
     use super::*;
