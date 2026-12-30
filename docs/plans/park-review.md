@@ -50,7 +50,7 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Boundaries with frameworks and execution providers in the ADRs | PASS | ADR-001 D12; no API or dependency; providers and frameworks untried | this change |
 | Configurable limits, with validation | PASS | `tests/limits.rs` on both backends; `adr-traceability.md`, ADR-005 | `cea981b` |
 | SSE throughput, cost, latency and coalescing | PASS | measured with no failed stream; no target was set; below | `d689020` |
-| HTTP on 1, 2, 4, 6, 8, 12 physical cores and unrestricted, native and tuned Tokio on equal processors | SCREENED | 226 of 252 rows; clients that left with no release reported at 1 to 4 cores is open; 12 cores and unrestricted are contended without a second load machine; material differences not yet confirmed (`performance.md`) | turul-http `6f56107`, turul-rt `e644614` |
+| HTTP on 1, 2, 4, 6, 8, 12 physical cores and unrestricted, native and tuned Tokio on equal processors | SCREENED | 226 of 252 rows; the rows that failed at 1 to 4 cores are clients that gave up before their request reached a handler on a saturated server, with no handler held; 12 cores and unrestricted are contended without a second load machine; material differences not yet confirmed (`performance.md`) | turul-http `6f56107`, turul-rt `e644614` |
 | 2-minute soaks | PASS | native with its new default, and tokio: no error, no leaked handler, memory 1.06× and 1.05× | this change, turul-rt `f616a98` |
 | Overload and recovery | PASS for echo load, one server at a time | O1; under computing load see O2 | `84cb32a` |
 | 30-minute soaks | DEFERRED | the maintainer limits these first tests to short runs | |
