@@ -6,73 +6,157 @@
 [![Safe Rust](https://github.com/aussierobots/turul-http/actions/workflows/safety.yml/badge.svg?branch=main)](https://github.com/aussierobots/turul-http/actions/workflows/safety.yml?query=branch%3Amain)
 [![Coverage](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Faussierobots%2Fturul-http%2Fcommits%2Fmain%2Fstatus&query=%24.statuses%5B0%5D.description&label=coverage)](https://github.com/aussierobots/turul-http/actions/workflows/coverage.yml?query=branch%3Amain)
 [![MSRV](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.rust-version&label=MSRV)](Cargo.toml)
-[![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#license)
+[![Licence](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.license&label=licence)](#licence)
 [![Development status: pre-release](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Faussierobots%2Fturul-http%2Fmain%2FCargo.toml&query=%24.workspace.package.version&label=pre--release)](#status)
 
-An HTTP/1.1 server and client, streaming bodies and server-sent events for Rust, on [turul-rt](https://github.com/aussierobots/turul-rt). A native program runs on Turul Native or on Tokio; on WebAssembly, the same handlers run over `wasi:http`, and a browser page calls with `fetch`.
+**A safe Rust HTTP client and server, purpose-built for MCP servers, A2A agents and streaming applications.**
 
-> **Pre-release, for research and development.** Version 0.0.1, not on crates.io, not ready for production, and the API will change.
+An agent holds event streams open while it answers short status and cancel requests. turul-http is made for that: write a handler as an async function and stream from it, with request and response bodies, server-sent events and TLS. Work started for a request stops with it, a slow reader makes the sender wait, and a first program needs no configuration. It runs on [turul-rt](https://github.com/aussierobots/turul-rt), natively and on WebAssembly.
 
-## What you get
+```mermaid
+flowchart TB
+    subgraph apps["Your application"]
+        direction TB
+        mcp(["MCP server"])
+        a2a(["A2A agent"])
+        live(["Streaming API"])
+    end
 
-- A server and a client over HTTP/1.1, with or without TLS.
-- Request and response bodies that stream, with backpressure.
-- Server-sent events, to send and to read.
-- Work that is cancelled when its request ends: the client leaves, a deadline passes or the server shuts down.
-- Limits and timeouts with defaults, so a first program needs no configuration.
-- No `unsafe` code in these crates, and no runtime backend named in yours.
+    subgraph http["turul-http and turul-sse"]
+        direction TB
+        core["HTTP client<br/>and server"]
+        stream["Streaming, SSE<br/>and backpressure"]
+        cancel["Request-scoped<br/>cancellation"]
+        tls["TLS and<br/>mutual TLS ★"]
+        limits["Connection and<br/>stream limits ★"]
+    end
 
-Not built: HTTP/2 and proxy support.
+    subgraph rt["turul-rt"]
+        direction TB
+        runtime["Tasks, timeouts<br/>and cancellation"]
+    end
 
-## Quick start
+    subgraph runs["Where it runs"]
+        direction TB
+        native["Linux and macOS<br/>server and client"]
+        wasi["WASI preview 2<br/>server and client"]
+        web["Browser<br/>fetch client only"]
+    end
 
-You need Rust 1.94 or later, and turul-rt cloned beside this repository:
+    apps ==> http ==> rt ==> runs
 
-```bash
-git clone https://github.com/aussierobots/turul-rt
-git clone https://github.com/aussierobots/turul-http
-cd turul-http
-cargo run -p example-http-hello-server -- 127.0.0.1:8080
+    classDef app fill:#0969da,stroke:#0a3069,color:#ffffff
+    classDef feature fill:#6639ba,stroke:#3e1f79,color:#ffffff
+    classDef nativeOnly fill:#9a6700,stroke:#4d2d00,color:#ffffff
+    classDef target fill:#1a7f37,stroke:#044f1e,color:#ffffff
+    class mcp,a2a,live app
+    class core,stream,cancel,runtime feature
+    class tls,limits nativeOnly
+    class native,wasi,web target
+    style apps fill:transparent,stroke:#8c959f
+    style http fill:transparent,stroke:#8c959f
+    style rt fill:transparent,stroke:#8c959f
+    style runs fill:transparent,stroke:#8c959f
 ```
 
-Then, from another terminal:
+<sub>★ Native only. Under WASI and in a browser the host owns the connections, the protocol, TLS and connection limits.</sub>
 
-```bash
-curl http://127.0.0.1:8080/hello
-```
+*Pre-release 0.0.1, for research and development: not on crates.io, not yet ready for production, and the API will change.*
 
-Without an address the example calls itself and exits.
+## A streaming server
 
-## In your own project
-
-The crates are not published, so depend on them by path:
-
-```toml
-[dependencies]
-turul-http = { path = "../turul-http/crates/turul-http", features = ["hyper"] }
-turul-rt = { path = "../turul-rt/crates/turul-rt" }
-```
-
-A server is an async function and a listener. This is a whole `src/main.rs`:
+This is a whole program.
 
 ```rust
 use turul_http::hyper::Server;
 use turul_http::prelude::*;
 use turul_rt::prelude::*;
+use turul_sse::{Event, EventStream, StreamConfig};
 
-async fn hello(_: Request<Body>, _: HttpRequestContext) -> Response<Body> {
-    Response::new(Body::from("hello"))
+/// Reports the progress of something slow, one event a second.
+async fn progress(_: Request<Body>, cx: HttpRequestContext) -> Response<Body> {
+    let (events, response) = EventStream::response(StreamConfig::default(), cx.shutdown());
+    // The work belongs to the request: if the client leaves, it is cancelled.
+    cx.spawn(async move {
+        for step in 1..=5 {
+            sleep(Duration::from_secs(1)).await;
+            let event = Event {
+                data: format!("step {step} of 5"),
+                ..Event::default()
+            };
+            // Waits while the client is not keeping up.
+            if events.send(&event).await.is_err() {
+                return;
+            }
+        }
+    });
+    response
 }
 
 #[turul_rt::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(([127, 0, 0, 1], 8080).into()).await?;
-    let mut server = Server::builder().listener(listener).handler(hello).build()?;
+    let mut server = Server::builder()
+        .listener(listener)
+        .handler(progress)
+        .build()?;
+    // Serves until the listener fails.
     Err(server.failed().await.into())
 }
 ```
 
-It runs on Turul Native. To run on Tokio instead, add `features = ["tokio"]` to `turul-rt` and set `TURUL_BACKEND=tokio` when you start the program.
+## Why turul-http
+
+- **Streaming first.** Bodies stream in both directions, and a slow reader makes the producer wait instead of buffering without end.
+- **Server-sent events built in.** `turul-sse` writes and reads them, with keep-alives, event ids, retry and a size limit.
+- **Work ends with its request.** What you spawn on a request is cancelled at its next await when the client leaves, a deadline you set passes or the server shuts down.
+- **TLS and mutual TLS.** `rustls` on the server and the client, and a handler can read the verified client certificate. ★
+- **Sensible defaults, configurable limits.** Connections and message sizes are capped, and a client that stops reading is dropped. Set limits on handlers, streams, timeouts and the client's pool as you need them.
+- **Portable.** Handlers and bodies carry over to WASI, and in a browser `fetch` sits behind the same client trait.
+- **Safe Rust.** These crates forbid `unsafe`; dependencies that use it are [listed](docs/plans/unsafe-audit.tsv).
+
+## Get started
+
+You need Rust 1.94 or later. The crates are not published yet, so clone both repositories and start a program beside them:
+
+```bash
+git clone https://github.com/aussierobots/turul-rt
+git clone https://github.com/aussierobots/turul-http
+cargo new hello-stream
+cd hello-stream
+```
+
+Add these under `[dependencies]` in `Cargo.toml`, and put the program above in `src/main.rs`:
+
+```toml
+turul-http = { path = "../turul-http/crates/turul-http", features = ["hyper"] }
+turul-sse = { path = "../turul-http/crates/turul-sse", features = ["stream"] }
+turul-rt = { path = "../turul-rt/crates/turul-rt" }
+```
+
+Start it with `cargo run`, then from another terminal watch the events arrive, one a second:
+
+```bash
+curl -N http://127.0.0.1:8080/
+```
+
+## Where it runs
+
+| | Linux and macOS | WASI preview 2 | Browser |
+| --- | --- | --- | --- |
+| Server | `hyper::Server` | `wasi::serve` | none |
+| Client | `hyper::Client` | `wasi::WasiClient` | `fetch::FetchClient` |
+| TLS and mutual TLS | `rustls`, configured by you | the host's | the browser's |
+| Connections and their limits | `turul-http`'s | the host's | the browser's |
+| Cargo features | `hyper`, `tls` | `wasi` | `fetch` |
+
+`turul-sse`'s encoder and decoder need no runtime and build for WebAssembly; its `EventStream` and `EventReader` are tested natively. What differs on WebAssembly is in [WebAssembly](docs/webassembly.md).
+
+## Configuration
+
+Limits and timeouts are set on the server and client builders: [every setting and its default](docs/configuration.md).
+
+**Backend.** Turul Native is the default on Linux and macOS, and your code does not name it. Tokio is an opt-in backend: add `features = ["tokio"]` to the `turul-rt` dependency and start the program with `TURUL_BACKEND=tokio`.
 
 ## Documentation
 
@@ -85,16 +169,13 @@ It runs on Turul Native. To run on Tokio instead, add `features = ["tokio"]` to 
 | See what was measured | [Performance](docs/plans/performance.md) |
 | Understand why it is built this way | [Decision records](docs/adr/README.md) |
 
-## Crates
-
-| Crate | Contains |
-| --- | --- |
-| [`turul-http`](crates/turul-http) | Handlers, bodies, server and client. Names no backend |
-| [`turul-sse`](crates/turul-sse) | Server-sent event encoder and decoder, which need no runtime; with `stream`, `EventStream` writes a response and `EventReader` reads one |
-
 ## Examples
 
-Each native example is a short program, with what it checks in its `tests/`.
+To see one run from a clone of this repository, with turul-rt cloned beside it:
+
+```bash
+cargo run -p example-sse-ticker   # streams five events, reads them back and exits
+```
 
 | Example | Shows |
 | --- | --- |
@@ -108,14 +189,21 @@ Each native example is a short program, with what it checks in its `tests/`.
 | [`sse-ticker`](examples/sse-ticker) | Stream events and read them back |
 | [`wasi-http-server`](examples/wasi-http-server) | Serve and call over `wasi:http`, built for `wasm32-wasip2` |
 
+## Crates
+
+| Crate | Contains |
+| --- | --- |
+| [`turul-http`](crates/turul-http) | Handlers, bodies, server and client. Names no backend |
+| [`turul-sse`](crates/turul-sse) | Server-sent event encoder and decoder, which need no runtime; with `stream`, `EventStream` writes a response and `EventReader` reads one |
+
 ## Status
 
-**Research is parked** (2026-12-31). The goal of beating a tuned Tokio server is [not met](docs/plans/performance.md#the-three-comparisons), and the crates are not ready for production. The next step is to try them in [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework); the [checklist](docs/plans/park-review.md) lists what is left. Also planned and not started: [HTTP/2](docs/adr/ADR-004-http2.md), and server adapters for Lambda and Cloudflare Workers.
+Research and development. Performance research is parked, and [what was measured](docs/plans/performance.md) is written down. Next comes integration with [turul-a2a](https://github.com/aussierobots/turul-a2a) and [turul-mcp-framework](https://github.com/aussierobots/turul-mcp-framework); neither runs on turul-http yet. The native server and client speak HTTP/1.1: [HTTP/2](docs/adr/ADR-004-http2.md) and proxy support are not built. CI tests Linux, and WebAssembly under Wasmtime and a headless browser. Windows is untested. Open work is in the [project checklist](docs/plans/park-review.md).
 
 ## Contributing
 
-Read [CLAUDE.md](CLAUDE.md) and run `scripts/check-changed.sh` before you push. CI builds against the turul-rt revision in [`ci/turul-rt.rev`](ci/turul-rt.rev).
+Read [CLAUDE.md](CLAUDE.md) and run `scripts/check-changed.sh` before you push. This repository is built and tested against the turul-rt revision in [`ci/turul-rt.rev`](ci/turul-rt.rev); check that one out if turul-rt's `main` does not build with it.
 
-## License
+## Licence
 
-MIT OR Apache-2.0
+[MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE)
