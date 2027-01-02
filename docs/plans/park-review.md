@@ -64,6 +64,16 @@ Saturation throughput is not a criterion: the loopback path limits it on one mac
 | Strict check of every reply, apart from the measured runs (`ceiling.py check`) | PASS | One run of `a2a-live`, `combined` and `mcp-long` at 50,000/s on both backends: every load asked 200 times, every reply correct, server and client counts equal. On Linux, every reply of every load was read whole before the final comparisons | turul-rt `81947c0`, `78b2e48` |
 
 
+## The Proposed ADRs
+
+For the maintainer to accept or not. This summarises them; each ADR decides.
+
+| ADR | Settled | Open |
+| --- | --- | --- |
+| [ADR-003](../adr/ADR-003-browser-and-wasi-host-adapters.md), browser and WASI | both adapters, built and run by `check-wasm.sh` | its "Open" list: failure after the head on WASI, `fetch` in a worker and under a body limit, long bodies through `WasiClient`, reuse of the conformance checks |
+| [ADR-004](../adr/ADR-004-http2.md), HTTP/2 | not depending on tokio or tokio-util, and no framing of our own | everything else: no implementation meets its requirements yet; ALPN, the pool, limits and request scope per stream are to be designed |
+| [ADR-005](../adr/ADR-005-admission-limits.md), admission limits | D2 to D7 and D9, built with the maintainer's approval | the 30 s values of `write_timeout` and `unread_body_timeout` are provisional |
+
 ## Deferred by name
 
 Not worked on while research is parked.
@@ -78,7 +88,7 @@ Not worked on while research is parked.
 | Streaming producers | the already-ready and externally woken cases are built and not measured |
 | Newest-task slot | the private slot was screened only, not confirmed against the shared one |
 | Unexplained | three rejected Tokio rows and a run with 25 connection resets on macOS |
-| Verification | a public-API report for tokio types; a pipelined request's client leaving; silent TLS peers under the TCP user timeout; ARM64 |
+| Verification | a public-API report for tokio types, so no tool yet checks that the public API is independent of tokio and the backends; `check-independence.sh` does not resolve the dependency tree with `tls` (looked at by hand on 2027-01-02: tokio with `sync` only, no backend); a pipelined request's client leaving; silent TLS peers under the TCP user timeout; ARM64 |
 
 ## Results
 

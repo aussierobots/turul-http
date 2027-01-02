@@ -50,3 +50,18 @@ The client is HTTP and no more. What `reqwest` does beyond it is done this way:
 | `resolve`, `dns_resolver` | your own `Connect`, wrapped in `TlsConnector`; the host name and certificate name still come from the URI |
 | `HTTP_PROXY` and `proxy` | **not supported**: a client that moves stops using a proxy |
 | HTTP/2 and its keep-alive | **not built** ([ADR-004](adr/ADR-004-http2.md)) |
+
+## What bounds each stage of a request
+
+| Stage | Bound by | Default |
+| --- | --- | --- |
+| Connecting, TLS included | `ClientConfig::connect_timeout`, and `SendOptions::deadline` | none |
+| Waiting for the response head | `SendOptions::deadline` | none |
+| Each wait for more of the body | the runtime's `timeout` around the read | none |
+| The whole exchange, body included | the runtime's `timeout`; no one setting covers it | none |
+| A response stream's lifetime, on the server | nothing of its own: `request_timeout` ends when the handler returns. End it in the task that produces it | none |
+| Server shutdown | the grace given to `Server::shutdown` | given by the caller |
+
+## A destination someone else names
+
+Where a URL comes from a peer, such as a push notification target, the client checks nothing about it: it connects to what it is given. Accepting only `https`, refusing private, loopback and link-local addresses, and deciding about redirects are the application's. Check the address that is connected to, in your own `Connect` wrapped in `TlsConnector`, since a name can resolve differently between a check and the connection.
